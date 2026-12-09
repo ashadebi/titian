@@ -1,13 +1,13 @@
 # Titian
 
-CLI bergaya vendor (Cisco/Junos) di atas klish + BIRD untuk router —
-jalan di **Debian (Linux)** maupun **FreeBSD/BSDRP**.
+Vendor-style CLI (Cisco/Junos) on top of klish + BIRD for routers —
+running on **Debian (Linux)** as well as **FreeBSD/BSDRP**.
 
-- **Branch `bsdrp`**: Titian normal untuk image BSDRP resmi (FreeBSD),
-  paket `titian` 0.1.1 (rilis 24 Nov 2026), **tanpa API**.
-  Baca `README.md` di branch itu.
-- **Branch `titian-api`**: versi lanjutan `bsdrp` dengan API HTTP+JSON
-  (94 endpoint v1) + web UI operator untuk BRAS di-enable.
-  Calon rilis 0.1.2, belum dirilis.
-- Branch `main` ini berisi dokumen lab — kerja aktif Titian ada di
-  `bsdrp` dan `titian-api`.
+- **Branch `bsdrp`**: normal Titian for the official BSDRP image (FreeBSD),
+  `titian` package 0.1.1 (released 24 Nov 2026), **without API**.
+  Read the `README.md` on that branch.
+- **Branch `titian-api`**: follow-on version of `bsdrp` with HTTP+JSON API
+  (94 v1 endpoints) + operator web UI for BRAS enabled.
+  Release candidate 0.1.2, not yet released.
+- This `main` branch holds lab documents — active Titian work lives in
+  `bsdrp` and `titian-api`.
