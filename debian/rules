@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+# debian/rules — TITIAN.
+# The build + packaging driver is debian/build.sh (plain dpkg-deb,
+# no debhelper). There is exactly one build path: this file only
+# forwards to build.sh, which also reads the version from
+# debian/changelog. Run on the Debian 13 build machine, as root:
+#   sudo debian/rules binary
+# or directly:
+#   sudo debian/build.sh --klish-tar /path/klish-2.2.5.tar.xz
+# (build.sh also runs the installer live on the build machine and
+# restarts titian.service — see doc/build-debian-package.md.)
+
+binary:
+	./debian/build.sh
+
+build:
+	./debian/build.sh
+
+clean:
+	rm -rf /tmp/titian-build-020
+
+.PHONY: binary build clean

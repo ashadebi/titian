@@ -1,0 +1,34 @@
+# TITIAN seed bird.conf -- section antar marker dikelola generator
+# (bird view: generate <section>); jangan edit manual antar marker.
+# ASN global router ini: protocol bgp memakai "local as TITIAN_ASN;".
+# Log BIRD: /var/log/bird/bird.log (rotasi: logrotate, simpan 3).
+router id @PRIMARY@;
+define TITIAN_ASN = @ASN@;
+log "/var/log/bird/bird.log" all;
+#-FUNCTION-#
+#-ENDFUNCTION-#
+#-FILTER-#
+#-ENDFILTER-#
+#-PROTOCOL-#
+protocol device {
+    scan time 10;
+}
+protocol kernel {
+    ipv4 { import none; export none; };
+}
+protocol kernel {
+    ipv6 { import none; export none; };
+}
+#-ENDPROTOCOL-#
+#-PROTOCOL-STATIC-#
+#-ENDPROTOCOL-STATIC-#
+#-BGP-#
+#-ENDBGP-#
+#-OSPF-#
+#-ENDOSPF-#
+#-DIRECT-#
+#-ENDDIRECT-#
+#-BFD-#
+#-ENDBFD-#
+#-PIPE-#
+#-ENDPIPE-#

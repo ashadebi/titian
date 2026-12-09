@@ -1,0 +1,14 @@
+[Unit]
+Description=Titian CLI (klish konfd + startup-config replay)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/titian/sbin/titian-boot.sh
+ExecStop=/bin/sh -c 'if [ -f /var/run/titian-konfd.pid ]; then kill $(cat /var/run/titian-konfd.pid) 2>/dev/null || true; rm -f /var/run/titian-konfd.pid /tmp/konfd.socket; fi'
+StandardOutput=journal
+
+[Install]
+WantedBy=multi-user.target

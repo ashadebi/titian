@@ -1,0 +1,41 @@
+#!/bin/sh
+# TITIAN 0.2.0 postinst — seed bird.conf (bila belum bermarker titian),
+# pastikan header define TITIAN_ASN + log, parse-check, enable+start service.
+set -e
+mkdir -p /var/log/bird
+if id bird >/dev/null 2>&1; then chown bird:bird /var/log/bird; fi
+chmod 0755 /var/log/bird
+BIRDCONF=/etc/bird/bird.conf
+mkdir -p "$(dirname "$BIRDCONF")"
+PRIMARY=$(hostname -I 2>/dev/null | awk '{print $1}')
+[ -n "$PRIMARY" ] || PRIMARY="192.0.2.1"
+if [ -f "$BIRDCONF" ] && grep -q '#-BGP-#' "$BIRDCONF" 2>/dev/null; then
+    :
+else
+    if [ -f "$BIRDCONF" ]; then
+        cp -f "$BIRDCONF" /opt/titian/etc/bird-backup/bird.conf.pre-titian
+    fi
+    sed -e "s/@PRIMARY@/$PRIMARY/" -e "s/@ASN@/64512/" /opt/titian/etc/bird.conf.seed > "$BIRDCONF"
+fi
+if grep -q '#-BGP-#' "$BIRDCONF" 2>/dev/null; then
+    if ! grep -q '^define TITIAN_ASN' "$BIRDCONF" 2>/dev/null; then
+        cp -f "$BIRDCONF" /opt/titian/etc/bird-backup/bird.conf.pre-asn-log
+        awk -v asn="64512" '/^router id / { print; print "define TITIAN_ASN = " asn ";"; print "log \"/var/log/bird/bird.log\" all;"; next } { print }' "$BIRDCONF" > "$BIRDCONF.tmp" && mv "$BIRDCONF.tmp" "$BIRDCONF"
+    elif ! grep -q '^log "/var/log/bird/bird.log"' "$BIRDCONF" 2>/dev/null; then
+        cp -f "$BIRDCONF" /opt/titian/etc/bird-backup/bird.conf.pre-asn-log
+        awk '/^define TITIAN_ASN/ { print; print "log \"/var/log/bird/bird.log\" all;"; next } { print }' "$BIRDCONF" > "$BIRDCONF.tmp" && mv "$BIRDCONF.tmp" "$BIRDCONF"
+    fi
+fi
+BIRDBIN=$(command -v bird || echo "")
+[ -n "$BIRDBIN" ] || { [ -x /usr/sbin/bird ] && BIRDBIN=/usr/sbin/bird; }
+if [ -n "$BIRDBIN" ] && [ -x "$BIRDBIN" ]; then
+    "$BIRDBIN" -p -c "$BIRDCONF" || echo "PERINGATAN: bird.conf gagal parse" >&2
+fi
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload || true
+    systemctl enable titian.service >/dev/null 2>&1 || true
+    systemctl start titian.service >/dev/null 2>&1 || /opt/titian/sbin/titian-boot.sh >/dev/null 2>&1 || true
+else
+    /opt/titian/sbin/titian-boot.sh >/dev/null 2>&1 || true
+fi
+exit 0

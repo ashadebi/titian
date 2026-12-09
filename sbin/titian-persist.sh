@@ -59,7 +59,19 @@ sync_debian() {
                         *) echo "Address=$rest" ;;
                     esac
                     ;;
-                'inet6 '*) echo "Address=${line#inet6 }" ;;
+                'inet6 '*)
+                    rest=${line#inet6 }
+                    case "$rest" in
+                        *' peer '*)
+                            # PtP ditulis sebagai [Address] + Peer di bawah
+                            # (sama seperti inet peer; tanpa ini networkd
+                            # menerima "Address=<addr> peer <peer>" yang
+                            # tidak valid lalu membuang alamatnya saat
+                            # reload — bug F1b)
+                            ;;
+                        *) echo "Address=$rest" ;;
+                    esac
+                    ;;
             esac
         done < "$f" 2>/dev/null
         # CATATAN: Bond= networkd TIDAK dipakai di sini — networkd hanya
@@ -92,6 +104,21 @@ sync_debian() {
                     echo ""
                     echo "[Address]"
                     echo "Address=$local/32"
+                    echo "Peer=$peer"
+                    ;;
+                'inet6 '*peer' '*)
+                    # PtP IPv6: netstate menyimpan local tanpa prefix
+                    # (titian-if.sh mencatat "inet6 <addr> peer <peer>");
+                    # kernel menerapkannya sebagai /128 — cermin harus
+                    # sama persis supaya networkd tidak membuangnya.
+                    rest=${line#inet6 }
+                    local=${rest%% peer *}
+                    local=${local%%/*}
+                    peer=${rest##* peer }
+                    peer=${peer%%/*}
+                    echo ""
+                    echo "[Address]"
+                    echo "Address=$local/128"
                     echo "Peer=$peer"
                     ;;
             esac

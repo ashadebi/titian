@@ -1,0 +1,18 @@
+titian (0.2.0) unstable; urgency=medium
+
+  * Full main-tree packaging (not just Fase 1): VXLAN, firewall
+    (nftables), checkpoint/rollback, interface rename, tuning
+    (sysctl/ethtool) and sysctl backend.
+  * klish 2.2.5 pinned (same tarball as 0.1.0).
+  * Packaging source now in debian/ (control, rules, postinst, prerm,
+    systemd unit, logrotate, bird.conf.seed) + debian/build.sh driver.
+
+ -- Titian Project <titian@localhost>  Wed, 09 Dec 2026 10:00:00 +0700
+
+titian (0.1.0) unstable; urgency=medium
+
+  * First .deb (Fase 1 only): CLI dasar + PtP + BGP/OSPF/BFD dasar.
+    VXLAN, firewall, checkpoint, rename, tuning hanya di source tree,
+    belum di biner.
+
+ -- Titian Project <titian@localhost>  Thu, 30 Oct 2026 09:04:00 +0700

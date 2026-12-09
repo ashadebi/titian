@@ -47,6 +47,9 @@ On the router machine, as root:
 The installer places the tree under `/opt/titian` (both OSes) and wires the
 `titian` command. Native `.deb`/`.pkg` packaging of this tree is maintained
 separately; this repository holds the source the packages are built from.
+To build the Debian package from this checkout, see
+`doc/build-debian-package.md` (prerequisites, `debian/build.sh`,
+install, and verification).
 
 ## Notes
 
