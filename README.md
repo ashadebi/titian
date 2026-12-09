@@ -1,27 +1,27 @@
 # BSDRP + Titian — branch `titian-api`
 
-Patch + file tambahan untuk memasang **Titian/klish** ke image **BSDRP resmi**
-(FreeBSD), **ditambah API HTTP+JSON + web UI operator** untuk BRAS.
-Branch ini BUKAN fork BSDRP — isinya hanya perubahan (patch) dan file baru
-yang diperlukan supaya checkout BSDRP resmi bisa di-build jadi image
-BSDRP+Titian. Hanya code/teks, **tanpa binary** (tanpa `.img`, `.img.xz`,
-`.pkg` hasil build).
+Patches + extra files for installing **Titian/klish** into the official **BSDRP**
+image (FreeBSD), **plus an HTTP+JSON API + operator web UI** for BRAS.
+This branch is NOT a BSDRP fork — it contains only the changes (patches) and
+new files needed so that an official BSDRP checkout can be built into a
+BSDRP+Titian image. Code/text only, **no binaries** (no built `.img`, `.img.xz`,
+`.pkg`).
 
-> **FreeBSD/BSDRP saja.** Varian Linux/Debian (`.deb`) ditunda — keputusan
-> 24 Nov 2026, dikerjakan nanti. Jangan cari `.deb` di branch ini.
+> **FreeBSD/BSDRP only.** The Linux/Debian variant (`.deb`) is postponed — decision
+> of 24 Nov 2026, to be done later. Do not look for a `.deb` on this branch.
 
-> **Calon rilis 0.1.2 — BELUM DIRILIS.** Rilis ditahan sampai API lengkap
-> selesai. Yang sudah dirilis tetap 0.1.1 (branch `bsdrp`).
+> **Release candidate 0.1.2 — NOT YET RELEASED.** The release is held until the API is
+> fully finished. What has been released is still 0.1.1 (branch `bsdrp`).
 
-- BSDRP resmi: https://github.com/ocochard/BSDRP (HEAD yang dipakai patch
-  ini: `c3d134a`, 23 Okt 2026, BSDRP 2.4 WIP)
-- Titian/klish: klish upstream **2.2.5**, paket Titian **0.1.1** (rilis,
-  branch `bsdrp`) + API di branch ini (calon **0.1.2**)
-- Status: CLI + BIRD terverifikasi (build ke-10, 11 Nov 2026); API +
-  web UI terverifikasi di guest bhyve (mock + live PPPoE + redirect
-  isolir E2E, 24–25 Nov 2026).
+- Official BSDRP: https://github.com/ocochard/BSDRP (HEAD used by this patch:
+  `c3d134a`, 23 Oct 2026, BSDRP 2.4 WIP)
+- Titian/klish: klish upstream **2.2.5**, Titian package **0.1.1** (released,
+  branch `bsdrp`) + API on this branch (candidate **0.1.2**)
+- Status: CLI + BIRD verified (build #10, 11 Nov 2026); API +
+  web UI verified in a bhyve guest (mock + live PPPoE + isolate
+  redirect E2E, 24–25 Nov 2026).
 
-## Cara pakai (ringkas)
+## Quick usage
 
 ```sh
 # 1. Clone BSDRP resmi
@@ -39,58 +39,58 @@ chmod +x bsdrp-titian/apply.sh   # bit executable tidak terbawa push GitHub;
 # 4. Build image seperti biasa (lihat docs/INSTALL.md)
 ```
 
-`apply.sh` aman diulang (patch yang sudah terpasang
-di-skip, file disalin ulang dengan isi yang sama).
+`apply.sh` is safe to re-run (already-applied patches are
+skipped, files are re-copied with identical contents).
 
-## API HTTP+JSON — titian-api
+## HTTP+JSON API — titian-api
 
-Daemon `titian-api.py` (Python 3 stdlib SAJA, tanpa dependensi pip) di
-router BSDRP. Dipakai web UI operator dan myRadDASH untuk melihat sesi
-aktif, kick, dan isolir user lewat browser — tanpa harus paham
-FreeBSD/klish. Detail lengkap: `doc/titian-api.md` (ID) /
+The `titian-api.py` daemon (Python 3 stdlib ONLY, no pip dependencies) on the
+BSDRP router. Used by the operator web UI and myRadDASH to view active
+sessions, kick, and isolate users from a browser — without having to understand
+FreeBSD/klish. Full details: `doc/titian-api.md` (ID) /
 `doc/titian-api-en.md` (EN).
 
-- **Expose**: HTTPS, `https://<IP-manajemen>:8443` (port default 8443).
-  Daemon hanya bind ke IP yang ditulis di config — `0.0.0.0` **ditolak**
-  saat start. Buka TCP 8443 di pf dari host yang berhak (mis. host
-  myRadDASH) — daemon tidak membuka pf sendiri.
-- **Auth**: bearer token per NAS. Token dibuat sekali pakai
-  `service titian-api gentoken` (hanya tampil di terminal root admin),
-  disimpan di `/usr/local/etc/titian-api.conf` (mode 600). Tanpa token
-  → 401, token salah → 403. Token tidak pernah dikembalikan API.
-- **TLS**: sertifikat self-signed dibuat otomatis saat pertama jalan
-  (`/etc/titian/*.pem`, mode 600). Sertifikat proper + pin fingerprint
-  masih TODO.
-- **Format JSON standar** (bisa dipakai developer lain):
-  sukses `{ "status": "ok", "data": {...}, "meta": {...} }`;
-  gagal `{ "status": "error", "data": null,
-  "error": { "code": "KODE_STABIL", "message": "..." } }`.
-  Semua jawaban `Content-Type: application/json; charset=utf-8`,
-  snake_case, angka tetap angka, timestamp ISO 8601 UTC, list bawa
-  `meta` (`total`, `sort`, `limit`/`offset`). Versioning di path
-  (`/api/v1/`). Kode error stabil: `unauthorized`, `forbidden`,
+- **Expose**: HTTPS, `https://<management-IP>:8443` (default port 8443).
+  The daemon only binds to the IP written in the config — `0.0.0.0` is **rejected**
+  at start. Open TCP 8443 in pf from the hosts allowed in (e.g. the
+  myRadDASH host) — the daemon does not open pf itself.
+- **Auth**: bearer token per NAS. Tokens are created once with
+  `service titian-api gentoken` (shown only in the root admin terminal),
+  stored in `/usr/local/etc/titian-api.conf` (mode 600). No token
+  → 401, wrong token → 403. Tokens are never returned by the API.
+- **TLS**: a self-signed certificate is generated automatically on first run
+  (`/etc/titian/*.pem`, mode 600). A proper certificate + fingerprint pinning
+  is still TODO.
+- **Standard JSON format** (usable by other developers):
+  success `{ "status": "ok", "data": {...}, "meta": {...} }`;
+  failure `{ "status": "error", "data": null,
+  "error": { "code": "STABLE_CODE", "message": "..." } }`.
+  Every response is `Content-Type: application/json; charset=utf-8`,
+  snake_case, numbers stay numbers, timestamps are ISO 8601 UTC, lists carry
+  `meta` (`total`, `sort`, `limit`/`offset`). Versioning in the path
+  (`/api/v1/`). Stable error codes: `unauthorized`, `forbidden`,
   `not_found`, `validation_error`, `internal_error`.
-- **Single-engine**: API tidak pernah menyentuh mpd5 / BIRD / pf /
-  dummynet langsung — semua operasi lewat backend script yang SAMA
-  dengan yang dipakai `ACTION` klish.
-- **Tidak ada yang perlu di-install tambahan di BSDRP** — Python 3.12
-  sudah ada di image, daemon melayani HTTPS sendiri (tanpa nginx/DB).
-  Setelah `pkg add`: `gentoken` → isi config (bind IP manajemen,
-  port 8443, isolir-web `103.50.129.84:80`) → `service titian-api start`
+- **Single-engine**: the API never touches mpd5 / BIRD / pf /
+  dummynet directly — every operation goes through the SAME backend scripts
+  used by klish `ACTION`s.
+- **Nothing extra needs installing on BSDRP** — Python 3.12
+  is already in the image, and the daemon serves HTTPS itself (no nginx/DB).
+  After `pkg add`: `gentoken` → fill in the config (management bind IP,
+  port 8443, isolate-web `103.50.129.84:80`) → `service titian-api start`
   + `enable`.
 
-### Endpoint (94, `/api/v1/`)
+### Endpoints (94, `/api/v1/`)
 
-| Grup | Endpoint (ringkas) |
+| Group | Endpoints (summary) |
 |---|---|
 | Health / NAS | `GET health`, `GET nas/status`, `GET system/version` |
-| Sesi BRAS | `GET sessions` (PPPoE+IPoE, bandwidth live rx/tx bps, urut pemakaian terbesar), `GET sessions/:id` |
-| Aksi tulis | `POST sessions/:id/disconnect` (kick), `POST sessions/:id/isolate`, `POST sessions/:id/unisolate` — `reason` wajib |
-| Sistem | `GET system`, `memory`, `processes`, `connections`, `storage`, `sysctl`, `logins`, `hardware` |
+| BRAS sessions | `GET sessions` (PPPoE+IPoE, live rx/tx bandwidth in bps, sorted by highest usage), `GET sessions/:id` |
+| Write actions | `POST sessions/:id/disconnect` (kick), `POST sessions/:id/isolate`, `POST sessions/:id/unisolate` — `reason` mandatory |
+| System | `GET system`, `memory`, `processes`, `connections`, `storage`, `sysctl`, `logins`, `hardware` |
 | Service & config | `GET services`, `services/:name`, `config/running`, `config/startup`, `checkpoints` |
-| Interface & jaringan | `GET interfaces`, `interfaces/:name`, `interfaces/:name/tuning`, `neighbors`, `bridges`, `vxlan`, `vxlan/:name`, `routes`, `routing`, `routing/static` |
+| Interfaces & network | `GET interfaces`, `interfaces/:name`, `interfaces/:name/tuning`, `neighbors`, `bridges`, `vxlan`, `vxlan/:name`, `routes`, `routing`, `routing/static` |
 | BIRD | `GET bird/bgp`, `bird/bgp/summary`, `bird/protocols`, `bird/protocols/:name`, `bird/routes`, `bird/routes/stats`, `bird/status`, `bird/symbols`, `bird/tables`, `bird/global`, `bird/interfaces` |
-| Routing protocol | `GET ospf` (+ interfaces/neighbors/state/topology/lsadb), `rip` (+ interfaces/neighbors), `bfd`, `bfd/sessions`, `rpki`, `babel`, `direct`, `pipe`, `device`, `kernel`, `l3vpn`, `mrt`, `bmp`, `aggregator`, `radv` |
+| Routing protocols | `GET ospf` (+ interfaces/neighbors/state/topology/lsadb), `rip` (+ interfaces/neighbors), `bfd`, `bfd/sessions`, `rpki`, `babel`, `direct`, `pipe`, `device`, `kernel`, `l3vpn`, `mrt`, `bmp`, `aggregator`, `radv` |
 | FRR | `GET frr`, `frr/bgp`, `frr/bgp/summary`, `frr/ospf`, `frr/ospf/neighbors`, `frr/routes`, `frr/version` |
 | Firewall | `GET firewall`, `firewall/filter`, `firewall/nat`, `firewall/isolated` |
 | WireGuard | `GET wireguard`, `wireguard/:name` |
@@ -98,74 +98,74 @@ FreeBSD/klish. Detail lengkap: `doc/titian-api.md` (ID) /
 | PPPoE / IPoE | `GET pppoe`, `pppoe/users`, `ipoe`, `ipoe/leases`, `ipoe/blocked` |
 | Monitoring | `GET monitoring`, `monitoring/bandwidth` |
 
-Endpoint tulis tetap hanya 3 (disconnect/isolate/unisolate). Semua menu
-CLI lain diekspos sebagai GET (baca saja); kandidat tulis didokumentasikan
-sebagai proposal, bukan diimplementasikan. Isolir = dst-nat TCP 80 **dan**
-443 ke web isolir port 80 (`103.50.129.84:80`) — klien HTTPS menerima
-respons HTTP polos (konsekuensi desain, bukan bug).
+Write endpoints remain only 3 (disconnect/isolate/unisolate). All other CLI
+menus are exposed as GET (read-only); write candidates are documented
+as proposals, not implemented. Isolate = dst-nat TCP 80 **and**
+443 to the isolate web on port 80 (`103.50.129.84:80`) — HTTPS clients receive
+a plain HTTP response (a design consequence, not a bug).
 
-## Web UI operator
+## Operator web UI
 
 `web/titian-web.py` (Python 3 stdlib + sqlite3, server-side rendered) —
-dashboard operator di host myRadDASH, port 9091. Akun lokal
-(PBKDF2-HMAC-SHA256), peran admin vs operator (operator hanya melihat NAS
-yang ditugaskan), Sesi Aktif (bandwidth live, urut pemakaian, auto-refresh
-5 detik, modal alasan wajib untuk Kick/Isolir), Klien, NAS (test koneksi,
-pin fingerprint TLS), Audit Log (tanpa tombol hapus). Tanpa menu Keuangan.
-Web hanya memanggil titian-api dari sisi server — token tidak pernah sampai
-ke browser. Detail: `web/README.md`, panduan operator di
+operator dashboard on the myRadDASH host, port 9091. Local accounts
+(PBKDF2-HMAC-SHA256), admin vs operator roles (operators only see their
+assigned NAS), Active Sessions (live bandwidth, sorted by usage, 5-second
+auto-refresh, mandatory reason modal for Kick/Isolate), Clients, NAS (connection
+test, TLS fingerprint pin), Audit Log (no delete button). No Finance menu.
+The web only calls titian-api from the server side — tokens never reach
+the browser. Details: `web/README.md`, operator guide at
 `workspace/goals/titian-router-cli-and-web-dashboard/files/panduan-operator-titian.md`.
 
-## Perubahan dari branch `bsdrp`
+## Changes from branch `bsdrp`
 
-Branch ini = `bsdrp` @ `29225eb2` (0.1.1) + 10 commit berikut (18 file:
-13 baru, 5 diubah):
+This branch = `bsdrp` @ `29225eb2` (0.1.1) + the following 10 commits (18 files:
+13 new, 5 changed):
 
-- **Daemon API** (`titian/sbin/titian-api.py`, baru): 94 endpoint v1,
-  HTTPS 8443, bearer token, JSON envelope standar, rate-limit 60,
-  redaksi secret dari respons.
-- **rc.d** (`files/BSDRP/Files/usr/local/etc/rc.d/titian-api`, baru):
-  `gentoken` / start 0 detik / status benar (fix supervisor `daemon(8)`
-  yang menahan stdio SSH).
-- **Backend**: `titian-pppoe.sh` (+`sessions-detail`),
+- **API daemon** (`titian/sbin/titian-api.py`, new): 94 v1 endpoints,
+  HTTPS 8443, bearer token, standard JSON envelope, rate-limit 60,
+  secret redaction from responses.
+- **rc.d** (`files/BSDRP/Files/usr/local/etc/rc.d/titian-api`, new):
+  `gentoken` / 0-second start / correct status (fix for the `daemon(8)` supervisor
+  holding SSH stdio).
+- **Backends**: `titian-pppoe.sh` (+`sessions-detail`),
   `titian-fw.sh` (+`isolate`/`unisolate`/`show-isolated`, state
-  `/usr/local/etc/isolated.conf`), `titian-sys.sh` (endpoint sistem).
-- **XML klish**: `titian/tree/conf-pppoe.xml`, `conf-fw.xml`
-  (perintah API di CLI).
-- **Dokumen**: `doc/titian-api.md` + `doc/titian-api-en.md`,
-  `doc/titian-api.conf.example` (isolir-web final `103.50.129.84:80`),
-  `doc/CHANGELOG.md` (0.1.2, status masih terbuka).
-- **Web UI operator** (`web/`, baru): `titian-web.py`, `Dockerfile`,
+  `/usr/local/etc/isolated.conf`), `titian-sys.sh` (system endpoints).
+- **klish XML**: `titian/tree/conf-pppoe.xml`, `conf-fw.xml`
+  (API commands in the CLI).
+- **Documents**: `doc/titian-api.md` + `doc/titian-api-en.md`,
+  `doc/titian-api.conf.example` (final isolate-web `103.50.129.84:80`),
+  `doc/CHANGELOG.md` (0.1.2, status still open).
+- **Operator web UI** (`web/`, new): `titian-web.py`, `Dockerfile`,
   `static/style.css`, `README.md`, `test-web.py`.
-- **Port**: `TITIAN_SBIN` 67→68, pkg-plist 164→165 file (CHANGELOG ikut
-  di `.pkg` di `/opt/titian/share/doc/titian/CHANGELOG.md`).
+- **Port**: `TITIAN_SBIN` 67→68, pkg-plist 164→165 files (CHANGELOG included
+  in the `.pkg` at `/opt/titian/share/doc/titian/CHANGELOG.md`).
 
-Yang TIDAK berubah dari `bsdrp`: CLI klish (59 XML / 2173 command),
-BIRD/FRR/pf/dummynet, patch BSDRP 12 file, image n314296.
+What did NOT change from `bsdrp`: klish CLI (59 XML / 2173 commands),
+BIRD/FRR/pf/dummynet, the 12-file BSDRP patch, image n314296.
 
-## Isi branch (di luar API — sama dengan `bsdrp`)
+## Branch contents (outside the API — same as `bsdrp`)
 
-| Path | Isi |
+| Path | Contents |
 |---|---|
-| `apply.sh` | Skrip pasang: terapkan patch + salin `files/` ke checkout BSDRP |
-| `patches/bsdrp-titian.patch` | Diff 12 file yang diubah vs BSDRP resmi `c3d134a` (35 KB, 859 baris) |
-| `files/BSDRP/patches/ports.titian.shar` | Port lokal `net/titian` (shar teks) — payload port = XML + sbin Titian |
-| `titian/tree/` | 59 file XML definisi perintah klish → `/opt/titian/etc/clish-en/` |
-| `titian/sbin/` | 68 script backend → `/opt/titian/sbin/` (termasuk `titian-api.py`) |
-| `titian/README.md` | Catatan sumber + hubungan dengan shar port |
-| `docs/INSTALL.md` | Panduan install/deploy lengkap (dari pengalaman build ke-10) |
+| `apply.sh` | Install script: apply patches + copy `files/` into the BSDRP checkout |
+| `patches/bsdrp-titian.patch` | Diff of the 12 changed files vs official BSDRP `c3d134a` (35 KB, 859 lines) |
+| `files/BSDRP/patches/ports.titian.shar` | Local `net/titian` port (text shar) — port payload = Titian XML + sbin |
+| `titian/tree/` | 59 klish command-definition XML files → `/opt/titian/etc/clish-en/` |
+| `titian/sbin/` | 68 backend scripts → `/opt/titian/sbin/` (including `titian-api.py`) |
+| `titian/README.md` | Source notes + relationship with the port shar |
+| `docs/INSTALL.md` | Full install/deploy guide (from the build #10 experience) |
 
-## Aturan keras
+## Hard rules
 
-- **BIRD dan FRR TIDAK BOLEH aktif bersamaan** — klish deteksi + blokir
-  keras saat commit (terverifikasi dua arah).
-- **VPP SKIP** — tidak jalan normal di FreeBSD (baris `#net/vpp` dihapus).
-- **wg-easy TIDAK BISA** (butuh Docker) — WireGuard native via klish.
-- **VXLAN multicast end-to-end BELUM TERBUKTI** — jangan diklaim.
-- Port `net/titian` resmi **tidak ada** — ini port lokal. MAINTAINER masih
-  placeholder (`titian@bsdrp.local`), jangan submit ke FreeBSD sebelum diganti.
-- API: token per NAS, config mode 600, TLS self-signed (proper cert TODO),
-  pf buka TCP 8443 hanya dari host yang berhak.
+- **BIRD and FRR MUST NOT be active at the same time** — klish detects + hard-blocks
+  it at commit (verified both ways).
+- **VPP SKIP** — does not run properly on FreeBSD (the `#net/vpp` line was removed).
+- **wg-easy NOT POSSIBLE** (needs Docker) — native WireGuard via klish.
+- **VXLAN multicast end-to-end NOT YET PROVEN** — do not claim it.
+- There is **no** official `net/titian` port — this is a local port. MAINTAINER is still
+  a placeholder (`titian@bsdrp.local`); do not submit to FreeBSD before replacing it.
+- API: token per NAS, config mode 600, self-signed TLS (proper cert TODO),
+  pf opens TCP 8443 only from the hosts allowed in.
 
-Detail lengkap: `docs/INSTALL.md` · API: `doc/titian-api.md` ·
+Full details: `docs/INSTALL.md` · API: `doc/titian-api.md` ·
 CHANGELOG: `doc/CHANGELOG.md`.

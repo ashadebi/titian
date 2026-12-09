@@ -1,33 +1,33 @@
-# TITIAN Web UI operator — Fase 2 langkah 4
+# TITIAN operator web UI — Phase 2, step 4
 
-Web UI operator Titian (BRAS): login, Dashboard, Sesi Aktif (bandwidth live,
-urut pemakaian terbesar), Klien, NAS, Audit Log, Pengguna & Peran.
-**Tidak ada menu Keuangan.**
+Titian operator web UI (BRAS): login, Dashboard, Active Sessions (live bandwidth,
+sorted by highest usage), Clients, NAS, Audit Log, Users & Roles.
+**No Finance menu.**
 
-## Stack (keputusan yang ditetapkan)
+## Stack (settled decisions)
 
-Python 3 stdlib SAJA + sqlite3, server-side rendered, vanilla JS kecil
-(auto-refresh 5 detik + modal alasan). Alasan: preseden titian-api +
-`titian-ipoe-acct.py` (stdlib saja, tanpa build step), paling sederhana
-dirawat di host 84, dan kontrak API-nya identik sehingga port ke stack
-myRadDASH (Next.js) tetap bisa dilakukan nanti tanpa mengubah API.
+Python 3 stdlib ONLY + sqlite3, server-side rendered, small vanilla JS
+(5-second auto-refresh + reason modal). Reasons: the titian-api precedent +
+`titian-ipoe-acct.py` (stdlib only, no build step), simplest to maintain
+on host 84, and its API contract is identical, so a port to the myRadDASH
+stack (Next.js) can still be done later without changing the API.
 
-## Prinsip mengikat
+## Binding principles
 
-- Single-engine: web TIDAK PERNAH menyentuh mpd5/BIRD/pf langsung —
-  hanya titian-api, dari SISI SERVER (token tidak pernah ke browser).
-- Token NAS: file `data/nas-tokens.conf` mode 600 (`nama <token>`),
-  ditulis via UI admin / CLI. DB hanya menyimpan referensi + flag.
-- TLS self-signed titian-api: diterima HANYA dengan pin fingerprint
-  SHA-256 per NAS. Tanpa fingerprint → koneksi ditolak. Pengecualian
-  `tls_insecure_lab` HANYA untuk lab — jangan dipakai produksi.
-- Kick/Isolir/Buka Isolir: alasan wajib (1–200 karakter), tercatat di
-  audit log. Audit log TIDAK BISA dihapus siapa pun (tidak ada endpoint hapus).
-- Isolir = dst-nat TCP 80 DAN 443 ke web isolir (port web server, 80),
-  tanpa blokir 443; dummynet TIDAK diubah. Web isolir default masih
-  placeholder `203.0.113.10:80` (TEST-NET-3) — belum diputuskan user.
+- Single-engine: the web NEVER touches mpd5/BIRD/pf directly —
+  only titian-api, from the SERVER SIDE (tokens never reach the browser).
+- NAS tokens: file `data/nas-tokens.conf` mode 600 (`name <token>`),
+  written via the admin UI / CLI. The DB only stores references + flags.
+- titian-api self-signed TLS: accepted ONLY with a per-NAS SHA-256
+  fingerprint pin. No fingerprint → connection refused. The
+  `tls_insecure_lab` exception is for the lab ONLY — do not use it in production.
+- Kick/Isolate/Unisolate: a reason is mandatory (1–200 characters), recorded in the
+  audit log. The audit log CANNOT be deleted by anyone (no delete endpoint).
+- Isolate = dst-nat TCP 80 AND 443 to the isolate web (web server port, 80),
+  without blocking 443; dummynet is NOT changed. The default isolate web is still
+  placeholder `203.0.113.10:80` (TEST-NET-3) — not yet decided by the user.
 
-## Jalankan lokal
+## Run locally
 
 ```sh
 python3 titian-web.py check --data ./data
@@ -36,13 +36,13 @@ python3 titian-web.py serve --data ./data --port 9091
 # buka http://127.0.0.1:9091/login
 ```
 
-Fingerprint TLS titian-api (untuk diisi di menu NAS):
+titian-api TLS fingerprint (to fill in on the NAS menu):
 
 ```sh
 python3 titian-web.py fetch-fingerprint --url https://10.0.0.1:8443
 ```
 
-## Uji (mock)
+## Tests (mock)
 
 ```sh
 python3 test-web.py   # butuh mock titian-api di ../mock/ ; hasil di test-web-log.txt
@@ -58,5 +58,5 @@ docker exec titian-web python3 /app/titian-web.py create-admin --username admin
 # password admin dicetak SEKALI di output exec — simpan, lalu jangan dicatat lagi
 ```
 
-Data persisten di `/opt/titian-web/data` (`titian-web.db` + `nas-tokens.conf`
-mode 600). Backup: salin direktori data itu.
+Persistent data in `/opt/titian-web/data` (`titian-web.db` + `nas-tokens.conf`
+mode 600). Backup: copy that data directory.

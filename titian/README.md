@@ -1,44 +1,44 @@
-# Titian CLI — sumber (source)
+# Titian CLI — source
 
-Sumber Titian/klish yang dipasang port `net/titian` ke `/opt/titian/` di image
-BSDRP. Ini file yang sama dengan yang di-vendor port sebagai payload — tapi
-di sini sebagai file mandiri, supaya bisa dibaca, di-review, dan diedit
-tanpa harus mengekstrak shar.
+The Titian/klish source that the `net/titian` port installs into `/opt/titian/` on the
+BSDRP image. These are the same files that the port vendors as its payload — but
+here as standalone files, so they can be read, reviewed, and edited
+without having to extract the shar.
 
-## Isi
+## Contents
 
-- `tree/` — 36 file XML definisi perintah klish.
-  Dipasang ke `/opt/titian/etc/clish-en/` di image. Meliputi: perintah inti
+- `tree/` — 36 klish command-definition XML files.
+  Installed into `/opt/titian/etc/clish-en/` on the image. Covers: core commands
   (`startup.xml`, `enable-mode.xml`, `configure-mode.xml`, `conf-commit.xml`),
-  routing BIRD (`bird.xml`, `en-show-routing.xml`), FRR (`conf-frr.xml`),
-  firewall/NAT pf (`conf-fw.xml`), limiter dummynet (`traffic-shape.xml`),
+  BIRD routing (`bird.xml`, `en-show-routing.xml`), FRR (`conf-frr.xml`),
+  pf firewall/NAT (`conf-fw.xml`), dummynet limiter (`traffic-shape.xml`),
   PPPoE (`conf-pppoe.xml`), WireGuard (`conf-wireguard.xml`),
-  monitoring (`conf-monitoring.xml`), interface/route/sistem
+  monitoring (`conf-monitoring.xml`), interface/route/system
   (`conf-if-*.xml`, `conf-route*.xml`, `conf-sys*.xml`, `en-show*.xml`,
   `conf-serv-ssh.xml`, `ping.xml`, `types*.xml`, `common.xml`).
-- `sbin/` — 24 script backend (POSIX sh) yang dipanggil XML.
-  Dipasang ke `/opt/titian/sbin/` di image. Contoh: `titian-bird.sh`,
+- `sbin/` — 24 backend scripts (POSIX sh) invoked by the XML.
+  Installed into `/opt/titian/sbin/` on the image. Examples: `titian-bird.sh`,
   `titian-frr.sh`, `titian-fw.sh`, `titian-traffic-shape.sh`,
   `titian-pppoe.sh`, `titian-wireguard.sh`, `titian-monitoring.sh`,
   `titian-commit.sh`, `titian-route.sh`, `titian-if.sh`.
 
-## Hubungan dengan port (shar)
+## Relationship with the port (shar)
 
-Port `net/titian` ada di `files/BSDRP/patches/ports.titian.shar`. Shar itu
-mem-vendor file XML + sbin **yang sama** sebagai payload port — saat build
-BSDRP, Makefile mengekstrak shar jadi port lokal, lalu port menginstal
-file-file ini ke `/opt/titian/` di image.
+The `net/titian` port lives in `files/BSDRP/patches/ports.titian.shar`. That shar
+vendors the **same** XML + sbin files as the port payload — when BSDRP is built,
+the Makefile extracts the shar into a local port, and the port then installs
+these files into `/opt/titian/` on the image.
 
-**Kalau mengedit XML/sbin di sini, shar-nya ikut ketinggalan.**
-Supaya build memakai versi terbaru, update juga
-`files/BSDRP/patches/ports.titian.shar` (rebuild shar dari sumber ini),
-atau catat di commit message bahwa shar perlu di-rebuild dari `titian/`.
+**If you edit the XML/sbin here, the shar falls behind.**
+For the build to use the latest version, also update
+`files/BSDRP/patches/ports.titian.shar` (rebuild the shar from this source),
+or note in the commit message that the shar needs to be rebuilt from `titian/`.
 
-## Versi
+## Versions
 
-- klish upstream: **2.2.5** (bukan "0.2.0" — itu label image BSDRP lama).
-- Paket Titian: **0.1.0**.
-- Port FreeBSD `net/titian` resmi **tidak ada** — ini port lokal yang
-  dibuat sendiri di repo BSDRP (bukan diajukan ke FreeBSD ports).
-  MAINTAINER di port masih placeholder (`titian@bsdrp.local`) — ganti
-  sebelum submit ke mana pun.
+- klish upstream: **2.2.5** (not "0.2.0" — that is an old BSDRP image label).
+- Titian package: **0.1.0**.
+- There is **no** official FreeBSD `net/titian` port — this is a local port
+  built in-house in the BSDRP repo (not submitted to FreeBSD ports).
+  The MAINTAINER in the port is still a placeholder (`titian@bsdrp.local`) — change it
+  before submitting anywhere.
