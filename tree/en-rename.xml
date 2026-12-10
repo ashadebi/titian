@@ -39,13 +39,13 @@ ATURAN AMAN (lihat header titian-rename.sh untuk detail):
 <VIEW name="enable-view">
 
     <COMMAND name="rename"
-             help="Rename interface sistem + migrasi state Titian (PERSISTEN + restart service). Contoh: rename wan0 xxve9. JANGAN rename interface mgmt/produksi">
+             help="Rename system interface + migrate Titian state (PERSISTENT + service restart). Ex: rename wan0 xxve9. Do NOT rename the mgmt/production interface">
         <PARAM name="old"
-               help="Nama interface sekarang (lihat 'show interfaces'; Tab/? untuk daftar)"
+               help="Current interface name (see 'show interfaces'; Tab/? for the list)"
                completion="${Get_if_eth}"
                ptype="IFACE_SYS"/>
         <PARAM name="new"
-               help="Nama baru (charset IFACE_SYS; belum dipakai sistem; bukan bond/vxlan/lagg/vlan/lo)"
+               help="New name (IFACE_SYS charset; not yet used by the system; not bond/vxlan/lagg/vlan/lo)"
                ptype="IFACE_SYS"/>
         <ACTION>${RT_SBIN}/titian-rename.sh "${old}" "${new}"</ACTION>
     </COMMAND>

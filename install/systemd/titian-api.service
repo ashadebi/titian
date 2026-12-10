@@ -1,0 +1,15 @@
+[Unit]
+Description=Titian API (HTTP+JSON, BRAS operator)
+After=network-online.target titian.service
+Wants=network-online.target titian.service
+
+[Service]
+Type=simple
+ExecStart=/opt/titian/sbin/titian-api.py serve --config /usr/local/etc/titian-api.conf
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

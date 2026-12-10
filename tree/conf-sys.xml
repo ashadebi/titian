@@ -62,12 +62,12 @@
      (mis. tcp_rmem) ditulis pakai tanda kutip. Arti tiap kunci:
      `show system sysctl`. -->
 	<COMMAND name="system sysctl"
-		help="Set kernel parameter (live + persisten; arti tiap kunci: show system sysctl)">
+		help="Set kernel parameter (live + persistent; meaning of each key: show system sysctl)">
 		<PARAM name="key"
 			help="MIB key, ex: net.ipv4.ip_forward (Linux) / net.inet.ip.forwarding (FreeBSD)"
 			ptype="STRING"/>
 		<PARAM name="value"
-			help="Value, ex: 1 (vektor berspasi pakai tanda kutip, ex: &quot;4096 87380 16777216&quot;)"
+			help="Value, ex: 1 (space-separated vector, use quotes, ex: &quot;4096 87380 16777216&quot;)"
 			ptype="STRING"/>
 		<CONFIG pattern="system sysctl ${key}"/>
 		<ACTION>
@@ -76,9 +76,9 @@
 	</COMMAND>
 
 	<COMMAND name="no system sysctl"
-		help="Hapus setelan sysctl Titian (cermin bersih; nilai live kembali ke nilai sebelum-set, atau bertahan sampai reboot bila nilai awal tak tercatat)">
+		help="Delete Titian sysctl setting (clean mirror; live value returns to the pre-set value, or persists until reboot if the initial value was not recorded)">
 		<PARAM name="key"
-			help="MIB key yang dihapus"
+			help="MIB key to delete"
 			ptype="STRING"/>
 		<CONFIG operation="unset" pattern="system sysctl ${key}"/>
 		<ACTION>

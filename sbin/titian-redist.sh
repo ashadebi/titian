@@ -13,16 +13,16 @@ FILTER="$ROOT/etc/bird.d/filter.conf"
 DIRECT="$ROOT/etc/bird.d/direct.conf"
 BIRD_SH="$DIR/titian-bird.sh"
 err() { echo "Error: $*" >&2; exit 33; }
-[ -f "$FILTER" ] || err "filter.conf tidak ada: $FILTER"
-[ -x "$BIRD_SH" ] || err "titian-bird.sh tidak ada: $BIRD_SH"
+[ -f "$FILTER" ] || err "filter.conf does not exist: $FILTER"
+[ -x "$BIRD_SH" ] || err "titian-bird.sh does not exist: $BIRD_SH"
 
 # apply SECTION: check dulu, lolos baru generate; gagal -> tidak terap.
 apply() {
     if ! "$BIRD_SH" check "$1" >/tmp/titian-redist-check.out 2>&1; then
         cat /tmp/titian-redist-check.out >&2
-        err "parse GAGAL section $1 (tidak ada perubahan diterapkan)"
+        err "parse FAILED section $1 (no changes applied)"
     fi
-    "$BIRD_SH" generate "$1" || err "generate $1 gagal setelah check lolos"
+    "$BIRD_SH" generate "$1" || err "generate $1 failed after check passed"
 }
 
 # --- static: guard line di ATAS bgp_export_attr (blokir SEMUA cabang static,
@@ -33,27 +33,27 @@ static_state() {
     if grep -qF -- "$GUARD" "$FILTER"; then echo "disabled"; else echo "enabled"; fi
 }
 static_enable() {
-    if [ "$(static_state)" = "enabled" ]; then echo "static export sudah aktif"; return 0; fi
+    if [ "$(static_state)" = "enabled" ]; then echo "static export already enabled"; return 0; fi
     awk -v g="$GUARD" '
         /^filter bgp_export_attr/ { infilter = 1 }
         infilter && $0 == g { next }
         { print }
-    ' "$FILTER" > "$FILTER.tmp" || err "gagal edit $FILTER"
-    mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"
+    ' "$FILTER" > "$FILTER.tmp" || err "failed to edit $FILTER"
+    mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"
     apply filter
     echo "static export: enabled"
 }
 static_disable() {
-    if [ "$(static_state)" = "disabled" ]; then echo "static export sudah nonaktif"; return 0; fi
+    if [ "$(static_state)" = "disabled" ]; then echo "static export already disabled"; return 0; fi
     awk -v g="$GUARD" '
         /^filter bgp_export_attr/ { infilter = 1; print; print g; inserted = 1; next }
         { print }
         END { if (!infilter || !inserted) exit 3 }
     ' "$FILTER" > "$FILTER.tmp"; rc=$?
     case $rc in
-        3) rm -f "$FILTER.tmp"; err "filter bgp_export_attr tidak ditemukan di $FILTER" ;;
-        0) mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"; apply filter; echo "static export: disabled" ;;
-        *) rm -f "$FILTER.tmp"; err "gagal edit $FILTER" ;;
+        3) rm -f "$FILTER.tmp"; err "filter bgp_export_attr not found in $FILTER" ;;
+        0) mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"; apply filter; echo "static export: disabled" ;;
+        *) rm -f "$FILTER.tmp"; err "failed to edit $FILTER" ;;
     esac
 }
 
@@ -63,7 +63,7 @@ direct_state() {
     if grep -q "protocol direct" "$DIRECT" 2>/dev/null && grep -qF -- "$DEVBR" "$FILTER"; then echo "enabled"; else echo "disabled"; fi
 }
 direct_enable() {
-    if [ "$(direct_state)" = "enabled" ]; then echo "direct export sudah aktif"; return 0; fi
+    if [ "$(direct_state)" = "enabled" ]; then echo "direct export already enabled"; return 0; fi
     # 1) cabang RTS_DEVICE di filter (sisip sebelum reject akhir bgp_export_attr)
     if ! grep -qF -- "$DEVBR" "$FILTER"; then
         awk -v b="$DEVBR" '
@@ -73,27 +73,27 @@ direct_enable() {
             END { if (!infilter || !inserted) exit 3 }
         ' "$FILTER" > "$FILTER.tmp"; rc=$?
         case $rc in
-            3) rm -f "$FILTER.tmp"; err "filter bgp_export_attr tidak ditemukan di $FILTER" ;;
-            0) mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER" ;;
-            *) rm -f "$FILTER.tmp"; err "gagal edit $FILTER" ;;
+            3) rm -f "$FILTER.tmp"; err "filter bgp_export_attr not found in $FILTER" ;;
+            0) mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER" ;;
+            *) rm -f "$FILTER.tmp"; err "failed to edit $FILTER" ;;
         esac
         apply filter
     fi
     # 2) protokol direct (interface PtP lab; default per-OS bila tanpa argumen)
     if [ -n "$1" ]; then iface=$1; elif [ "$(uname -s)" = "FreeBSD" ]; then iface=vtnet1; else iface=enp9s0; fi
-    printf 'protocol direct direct1 {\n    interface "%s";\n    ipv4;\n}\n' "$iface" > "$DIRECT" || err "gagal tulis $DIRECT"
+    printf 'protocol direct direct1 {\n    interface "%s";\n    ipv4;\n}\n' "$iface" > "$DIRECT" || err "failed to write $DIRECT"
     apply direct
     echo "direct export: enabled (interface $iface)"
 }
 direct_disable() {
-    if [ "$(direct_state)" = "disabled" ]; then echo "direct export sudah nonaktif"; return 0; fi
+    if [ "$(direct_state)" = "disabled" ]; then echo "direct export already disabled"; return 0; fi
     awk -v b="$DEVBR" '
         $0 == b { next }
         { print }
-    ' "$FILTER" > "$FILTER.tmp" || err "gagal edit $FILTER"
-    mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"
+    ' "$FILTER" > "$FILTER.tmp" || err "failed to edit $FILTER"
+    mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"
     apply filter
-    printf '# TITIAN bird.d/direct.conf — protokol direct nonaktif.\n' > "$DIRECT" || err "gagal tulis $DIRECT"
+    printf '# TITIAN bird.d/direct.conf — direct protocol inactive.\n' > "$DIRECT" || err "failed to write $DIRECT"
     apply direct
     echo "direct export: disabled"
 }
@@ -101,10 +101,10 @@ direct_disable() {
 redist_show() {
     echo "static export: $(static_state)"
     echo "direct export: $(direct_state)"
-    echo "--- cabang export (filter) ---"
-    grep -E "RTS_STATIC|RTS_DEVICE" "$FILTER" || echo "(tidak ada cabang RTS_*)"
+    echo "--- export branches (filter) ---"
+    grep -E "RTS_STATIC|RTS_DEVICE" "$FILTER" || echo "(no RTS_* branches)"
     echo "--- direct.conf ---"
-    cat "$DIRECT" 2>/dev/null || echo "(tidak ada direct.conf)"
+    cat "$DIRECT" 2>/dev/null || echo "(no direct.conf)"
 }
 
 case "${1:-}" in

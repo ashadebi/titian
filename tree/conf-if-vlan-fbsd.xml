@@ -184,7 +184,7 @@
     </COMMAND>
 
     <COMMAND name="mtu"
-              help="MTU: ukuran paket terbesar lewat interface (live + persisten). 1500 = default Ethernet; 9000 = jumbo, wajib didukung seluruh path.">
+              help="MTU: largest packet size through the interface (live + persistent). 1500 = Ethernet default; 9000 = jumbo, must be supported along the whole path.">
             <PARAM name="mtu"
                 help="range 68-9000"
                 ptype="MTU"/>
@@ -195,7 +195,7 @@
     </COMMAND>
 
     <COMMAND name="no mtu"
-              help="Hapus setelan MTU Titian (kembali ke nilai sebelum di-set Titian (umumnya 1500); cermin bersih)">
+              help="Delete Titian MTU setting (back to the value before Titian set it (usually 1500); clean mirror)">
         <CONFIG operation="unset" pattern="^mtu"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh mtu-del "${iface}"

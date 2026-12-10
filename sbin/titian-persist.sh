@@ -42,7 +42,7 @@ sync_debian() {
         rm -f "$net" 2>/dev/null || true
         return 0
     fi
-    mkdir -p /etc/systemd/network 2>/dev/null || { warn "tidak bisa mkdir /etc/systemd/network"; return 0; }
+    mkdir -p /etc/systemd/network 2>/dev/null || { warn "cannot mkdir /etc/systemd/network"; return 0; }
     {
         echo "[Match]"
         echo "Name=$iface"
@@ -123,7 +123,7 @@ sync_debian() {
                     ;;
             esac
         done < "$f" 2>/dev/null
-    } > "$net.tmp" 2>/dev/null && mv "$net.tmp" "$net" || { warn "gagal tulis $net"; return 0; }
+    } > "$net.tmp" 2>/dev/null && mv "$net.tmp" "$net" || { warn "failed to write $net"; return 0; }
     if command -v systemctl >/dev/null 2>&1 && systemctl is-active -q systemd-networkd 2>/dev/null; then
         networkctl reload 2>/dev/null || true
     fi
@@ -132,7 +132,7 @@ sync_debian() {
 sync_freebsd() {
     # regenerasi SELURUH blok marker dari semua state file
     local rc=/etc/rc.conf tmp
-    tmp=$(mktemp /tmp/titian-rcconf.XXXXXX) || { warn "gagal mktemp"; return 0; }
+    tmp=$(mktemp /tmp/titian-rcconf.XXXXXX) || { warn "mktemp failed"; return 0; }
     {
         # salin rc.conf tanpa blok titian lama (bila ada)
         if [ -f "$rc" ]; then
@@ -215,14 +215,14 @@ sync_freebsd() {
         echo "#-ENDTITIAN-#"
     } > "$tmp" 2>/dev/null
     if ! sh -n "$tmp" 2>/dev/null; then
-        warn "rc.conf hasil regenerasi gagal sh -n, tidak ditulis"
+        warn "regenerated rc.conf failed sh -n, not written"
         rm -f "$tmp"
         return 0
     fi
     if [ -f "$rc" ]; then
         cp -f "$rc" /etc/rc.conf.titian-bak 2>/dev/null || true
     fi
-    cat "$tmp" > "$rc" 2>/dev/null || { warn "gagal tulis $rc"; rm -f "$tmp"; return 0; }
+    cat "$tmp" > "$rc" 2>/dev/null || { warn "failed to write $rc"; rm -f "$tmp"; return 0; }
     rm -f "$tmp"
 }
 

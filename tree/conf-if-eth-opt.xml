@@ -94,9 +94,9 @@
     </COMMAND>
 
     <COMMAND name="tso"
-        help="TSO (TCP segmentation offload): NIC memotong segmen TCP besar jadi paket MTU. Efek: hemat CPU untuk trafik yang berasal dari box ini; tidak memengaruhi paket yang di-forward. Tradeoff: hampir tidak ada untuk router; off hanya bila dicurigai bug driver/NIC. Default: on.">
+        help="TSO (TCP segmentation offload): the NIC splits large TCP segments into MTU-sized packets. Effect: saves CPU for traffic originating from this box; does not affect forwarded packets. Tradeoff: almost none for a router; turn off only if a driver/NIC bug is suspected. Default: on.">
         <PARAM name="tso_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -115,7 +115,7 @@
     </COMMAND>
 
     <COMMAND name="no tso"
-        help="Hapus setelan TSO Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian TSO setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^tso"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" tso
@@ -123,9 +123,9 @@
     </COMMAND>
 
     <COMMAND name="gro"
-        help="GRO (generic receive offload): kernel menggabung paket-paket receive searah jadi satu segmen besar. Efek: hemat CPU receive. Tradeoff: aman untuk router (software, berbeda dengan LRO hardware). Default: on.">
+        help="GRO (generic receive offload): the kernel merges same-direction receive packets into one large segment. Effect: saves receive CPU. Tradeoff: safe for a router (software, unlike hardware LRO). Default: on.">
         <PARAM name="gro_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -144,7 +144,7 @@
     </COMMAND>
 
     <COMMAND name="no gro"
-        help="Hapus setelan GRO Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian GRO setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^gro"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" gro
@@ -152,9 +152,9 @@
     </COMMAND>
 
     <COMMAND name="lro"
-        help="LRO (large receive offload): HARDWARE menggabung paket receive. Efek: hemat CPU receive. Tradeoff: HARUS off di router/bridge — agregasi hardware bisa merusak semantik forwarding (paket yang harus diteruskan apa adanya ikut digabung). Pakai GRO sebagai gantinya. Default: off.">
+        help="LRO (large receive offload): HARDWARE merges receive packets. Effect: saves receive CPU. Tradeoff: MUST be off on a router/bridge — hardware aggregation can break forwarding semantics (packets that must be forwarded as-is get merged too). Use GRO instead. Default: off.">
         <PARAM name="lro_method"
-            help="on = aktif | off = nonaktif (default untuk router)"
+            help="on = enabled | off = disabled (default for router)"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -173,7 +173,7 @@
     </COMMAND>
 
     <COMMAND name="no lro"
-        help="Hapus setelan LRO Titian (kembali ke nilai sebelum di-set Titian (umumnya off); cermin bersih)">
+        help="Delete Titian LRO setting (back to the value before Titian set it (usually off); clean mirror)">
         <CONFIG operation="unset" pattern="^lro"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" lro
@@ -181,9 +181,9 @@
     </COMMAND>
 
     <COMMAND name="gso"
-        help="GSO (generic segmentation offload): versi software dari TSO di kernel. Efek: hemat CPU untuk trafik yang berasal dari box ini. Tradeoff: hampir tidak ada; off hanya bila dicurigai bug. Default: on.">
+        help="GSO (generic segmentation offload): the in-kernel software version of TSO. Effect: saves CPU for traffic originating from this box. Tradeoff: almost none; turn off only if a bug is suspected. Default: on.">
         <PARAM name="gso_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -202,7 +202,7 @@
     </COMMAND>
 
     <COMMAND name="no gso"
-        help="Hapus setelan GSO Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian GSO setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^gso"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" gso
@@ -210,9 +210,9 @@
     </COMMAND>
 
     <COMMAND name="rx"
-        help="RX checksumming: NIC menghitung checksum paket masuk. Efek: hemat CPU receive. Tradeoff: hampir tidak ada; off hanya bila dicurigai bug checksum driver. Default: on.">
+        help="RX checksumming: the NIC computes checksums of incoming packets. Effect: saves receive CPU. Tradeoff: almost none; turn off only if a driver checksum bug is suspected. Default: on.">
         <PARAM name="rx_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -233,7 +233,7 @@
     </COMMAND>
 
     <COMMAND name="no rx"
-        help="Hapus setelan RX checksumming Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian RX checksumming setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^rx "/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" rx
@@ -241,9 +241,9 @@
     </COMMAND>
 
     <COMMAND name="tx"
-        help="TX checksumming: NIC menghitung checksum paket keluar. Efek: hemat CPU transmit. Tradeoff: hampir tidak ada; off hanya bila dicurigai bug checksum driver. Default: on.">
+        help="TX checksumming: the NIC computes checksums of outgoing packets. Effect: saves transmit CPU. Tradeoff: almost none; turn off only if a driver checksum bug is suspected. Default: on.">
         <PARAM name="tx_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -262,7 +262,7 @@
     </COMMAND>
 
     <COMMAND name="no tx"
-        help="Hapus setelan TX checksumming Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian TX checksumming setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^tx"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" tx
@@ -270,9 +270,9 @@
     </COMMAND>
 
     <COMMAND name="sg"
-        help="Scatter-gather: NIC mengirim dari banyak buffer memori sekaligus. Efek: prasyarat TSO/GSO; tanpa ini offload segmentasi tidak jalan. Tradeoff: hampir tidak ada. Default: on.">
+        help="Scatter-gather: the NIC transmits from many memory buffers at once. Effect: prerequisite for TSO/GSO; without it segmentation offload does not work. Tradeoff: almost none. Default: on.">
         <PARAM name="sg_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -291,7 +291,7 @@
     </COMMAND>
 
     <COMMAND name="no sg"
-        help="Hapus setelan scatter-gather Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian scatter-gather setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^sg"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" sg
@@ -299,7 +299,7 @@
     </COMMAND>
 
     <COMMAND name="rx-usecs"
-            help="RX-usecs: jeda tunda interupsi receive dalam mikrodetik (coalescing). Efek: nilai besar = interupsi lebih jarang (hemat CPU, latensi naik); 0 = interupsi segera (latensi terendah, CPU tertinggi). Tradeoff: throughput vs latensi. Umum: 125. Default driver (biasanya 0-125 tergantung driver).">
+            help="RX-usecs: receive interrupt delay in microseconds (coalescing). Effect: large value = fewer interrupts (saves CPU, latency rises); 0 = immediate interrupt (lowest latency, highest CPU). Tradeoff: throughput vs latency. Common: 125. Driver default (usually 0-125 depending on driver).">
         <PARAM name="rx-usecval"
             help="range: 0 - 1000, best: 125"
             ptype="UINT"/>
@@ -310,7 +310,7 @@
     </COMMAND>
 
     <COMMAND name="no rx-usecs"
-        help="Hapus setelan rx-usecs Titian (kembali ke nilai sebelum di-set Titian (umumnya 0 = interupsi segera); cermin bersih)">
+        help="Delete Titian rx-usecs setting (back to the value before Titian set it (usually 0 = immediate interrupt); clean mirror)">
         <CONFIG operation="unset" pattern="^rx-usecs"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh coalesce-del "${iface}" rx-usecs
@@ -318,9 +318,9 @@
     </COMMAND>
 
     <COMMAND name="adaptive-rx"
-        help="Adaptive RX: driver menyesuaikan rx-usecs otomatis mengikuti beban (naik saat sibuk, turun saat sepi). Efek: kompromi otomatis throughput vs latensi. Tradeoff: latensi jadi tidak deterministik — matikan bila latensi harus stabil. Default: off.">
+        help="Adaptive RX: the driver adjusts rx-usecs automatically following load (up when busy, down when idle). Effect: automatic throughput vs latency compromise. Tradeoff: latency becomes non-deterministic — turn it off if latency must be stable. Default: off.">
         <PARAM name="arx_method"
-            help="on = aktif | off = nonaktif (default)"
+            help="on = enabled | off = disabled (default)"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -339,7 +339,7 @@
     </COMMAND>
 
     <COMMAND name="no adaptive-rx"
-        help="Hapus setelan adaptive-rx Titian (kembali ke nilai sebelum di-set Titian (umumnya off); cermin bersih)">
+        help="Delete Titian adaptive-rx setting (back to the value before Titian set it (usually off); clean mirror)">
         <CONFIG operation="unset" pattern="^adaptive-rx"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh coalesce-del "${iface}" adaptive-rx

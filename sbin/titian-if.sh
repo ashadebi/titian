@@ -103,37 +103,37 @@ addr_add() {
     # $1=iface $2=cidr $3=peer (boleh kosong)
     local iface=$1 cidr=$2 peer=$3
     split_cidr "$cidr"
-    valid_v4 "$ADDR" || err "alamat IPv4 tidak valid: $cidr"
+    valid_v4 "$ADDR" || err "invalid IPv4 address: $cidr"
     if [ -n "$PREFIX" ]; then
-        valid_prefix_v4 "$PREFIX" || err "prefix IPv4 tidak valid: $cidr"
+        valid_prefix_v4 "$PREFIX" || err "invalid IPv4 prefix: $cidr"
     else
         PREFIX=32
     fi
     if [ -n "$peer" ]; then
-        valid_v4 "$peer" || err "peer IPv4 tidak valid: $peer"
+        valid_v4 "$peer" || err "invalid IPv4 peer: $peer"
         if [ "$OS" = "FreeBSD" ]; then
             ifconfig "$iface" inet "$ADDR" -alias >/dev/null 2>&1
             ifconfig "$iface" inet "$ADDR" netmask 255.255.255.255 alias 2>/dev/null || \
-                ifconfig "$iface" inet "$ADDR" netmask 255.255.255.255 alias || err "gagal set PtP $ADDR peer $peer di $iface"
+                ifconfig "$iface" inet "$ADDR" netmask 255.255.255.255 alias || err "failed to set PtP $ADDR peer $peer on $iface"
             # route get TIDAK bisa jadi guard: ia fallback ke default route (exit 0)
             # meski host route belum ada. Hapus dulu (idempotent) lalu tambah.
             route delete -host "$peer" >/dev/null 2>&1 || true
-            route add -host "$peer" -iface "$iface" >/dev/null 2>&1 || err "gagal tambah route peer $peer di $iface"
+            route add -host "$peer" -iface "$iface" >/dev/null 2>&1 || err "failed to add peer route $peer on $iface"
         else
-            ip addr replace "$ADDR" peer "$peer" dev "$iface" || err "gagal set PtP $ADDR peer $peer di $iface"
+            ip addr replace "$ADDR" peer "$peer" dev "$iface" || err "failed to set PtP $ADDR peer $peer on $iface"
         fi
         state_add "$iface" "inet $ADDR peer $peer"
         return 0
     fi
     if [ "$OS" = "FreeBSD" ]; then
         ifconfig "$iface" inet "$ADDR/$PREFIX" -alias >/dev/null 2>&1
-        ifconfig "$iface" inet "$ADDR/$PREFIX" alias || err "gagal set $cidr di $iface"
+        ifconfig "$iface" inet "$ADDR/$PREFIX" alias || err "failed to set $cidr on $iface"
     else
         if [ "$PREFIX" -eq 31 ] || [ "$PREFIX" -eq 32 ]; then
             # RFC 3021: /31 tanpa broadcast; /32 juga tanpa brd
-            ip addr replace "$ADDR/$PREFIX" dev "$iface" || err "gagal set $cidr di $iface"
+            ip addr replace "$ADDR/$PREFIX" dev "$iface" || err "failed to set $cidr on $iface"
         else
-            ip addr replace "$ADDR/$PREFIX" brd + dev "$iface" || err "gagal set $cidr di $iface"
+            ip addr replace "$ADDR/$PREFIX" brd + dev "$iface" || err "failed to set $cidr on $iface"
         fi
     fi
     state_add "$iface" "inet $ADDR/$PREFIX"
@@ -157,27 +157,27 @@ addr_del() {
     # $1=iface $2=cidr $3=peer (boleh kosong)
     local iface=$1 cidr=$2 peer=$3
     split_cidr "$cidr"
-    valid_v4 "$ADDR" || err "alamat IPv4 tidak valid: $cidr"
+    valid_v4 "$ADDR" || err "invalid IPv4 address: $cidr"
     if [ -n "$peer" ]; then
-        valid_v4 "$peer" || err "peer IPv4 tidak valid: $peer"
+        valid_v4 "$peer" || err "invalid IPv4 peer: $peer"
         if [ "$OS" = "FreeBSD" ]; then
             # hapus /32 + host route (idempotent: absen = sukses)
             ifconfig "$iface" inet "$ADDR" -alias >/dev/null 2>&1 || true
             route delete -host "$peer" >/dev/null 2>&1 || true
         else
             ip addr del "$ADDR" peer "$peer" dev "$iface" 2>/dev/null || \
-                ip addr del "$ADDR" dev "$iface" || err "gagal hapus PtP $ADDR peer $peer di $iface"
+                ip addr del "$ADDR" dev "$iface" || err "failed to delete PtP $ADDR peer $peer on $iface"
         fi
         state_del "$iface" "inet $ADDR peer $peer"
         return 0
     fi
     if [ "$OS" = "FreeBSD" ]; then
-        ifconfig "$iface" inet "$ADDR" -alias || err "gagal hapus $cidr di $iface"
+        ifconfig "$iface" inet "$ADDR" -alias || err "failed to delete $cidr on $iface"
     else
         if [ -n "$PREFIX" ]; then
-            ip addr del "$ADDR/$PREFIX" dev "$iface" || err "gagal hapus $cidr di $iface"
+            ip addr del "$ADDR/$PREFIX" dev "$iface" || err "failed to delete $cidr on $iface"
         else
-            ip addr del "$ADDR" dev "$iface" || err "gagal hapus $cidr di $iface"
+            ip addr del "$ADDR" dev "$iface" || err "failed to delete $cidr on $iface"
         fi
     fi
     state_del "$iface" "inet $ADDR/"
@@ -188,26 +188,26 @@ addr6_add() {
     # $1=iface $2=cidr $3=peer (peer v6 hanya Linux; FreeBSD gated di XML)
     local iface=$1 cidr=$2 peer=$3
     split_cidr "$cidr"
-    valid_v6 "$ADDR" || err "alamat IPv6 tidak valid: $cidr"
+    valid_v6 "$ADDR" || err "invalid IPv6 address: $cidr"
     if [ -n "$PREFIX" ]; then
-        valid_prefix_v6 "$PREFIX" || err "prefix IPv6 tidak valid: $cidr"
+        valid_prefix_v6 "$PREFIX" || err "invalid IPv6 prefix: $cidr"
     else
         PREFIX=128
     fi
     if [ -n "$peer" ]; then
         if [ "$OS" = "FreeBSD" ]; then
-            err "peer IPv6 belum didukung di FreeBSD (gated)"
+            err "IPv6 peer not yet supported on FreeBSD (gated)"
         fi
-        valid_v6 "$peer" || err "peer IPv6 tidak valid: $peer"
-        ip -6 addr replace "$ADDR" peer "$peer" dev "$iface" || err "gagal set PtP v6 $ADDR peer $peer di $iface"
+        valid_v6 "$peer" || err "invalid IPv6 peer: $peer"
+        ip -6 addr replace "$ADDR" peer "$peer" dev "$iface" || err "failed to set PtP v6 $ADDR peer $peer on $iface"
         state_add "$iface" "inet6 $ADDR peer $peer"
         return 0
     fi
     if [ "$OS" = "FreeBSD" ]; then
         ifconfig "$iface" inet6 "$ADDR/$PREFIX" -alias >/dev/null 2>&1
-        ifconfig "$iface" inet6 "$ADDR/$PREFIX" alias || err "gagal set $cidr di $iface"
+        ifconfig "$iface" inet6 "$ADDR/$PREFIX" alias || err "failed to set $cidr on $iface"
     else
-        ip -6 addr replace "$ADDR/$PREFIX" dev "$iface" || err "gagal set $cidr di $iface"
+        ip -6 addr replace "$ADDR/$PREFIX" dev "$iface" || err "failed to set $cidr on $iface"
     fi
     state_add "$iface" "inet6 $ADDR/$PREFIX"
 }
@@ -216,23 +216,23 @@ addr6_del() {
     # $1=iface $2=cidr $3=peer (boleh kosong)
     local iface=$1 cidr=$2 peer=$3
     split_cidr "$cidr"
-    valid_v6 "$ADDR" || err "alamat IPv6 tidak valid: $cidr"
+    valid_v6 "$ADDR" || err "invalid IPv6 address: $cidr"
     if [ -n "$peer" ]; then
         if [ "$OS" = "FreeBSD" ]; then
-            err "peer IPv6 belum didukung di FreeBSD (gated)"
+            err "IPv6 peer not yet supported on FreeBSD (gated)"
         fi
         ip -6 addr del "$ADDR" peer "$peer" dev "$iface" 2>/dev/null || \
-            ip -6 addr del "$ADDR" dev "$iface" || err "gagal hapus PtP v6 $ADDR peer $peer di $iface"
+            ip -6 addr del "$ADDR" dev "$iface" || err "failed to delete PtP v6 $ADDR peer $peer on $iface"
         state_del "$iface" "inet6 $ADDR peer $peer"
         return 0
     fi
     if [ "$OS" = "FreeBSD" ]; then
-        ifconfig "$iface" inet6 "$ADDR" -alias || err "gagal hapus $cidr di $iface"
+        ifconfig "$iface" inet6 "$ADDR" -alias || err "failed to delete $cidr on $iface"
     else
         if [ -n "$PREFIX" ]; then
-            ip -6 addr del "$ADDR/$PREFIX" dev "$iface" || err "gagal hapus $cidr di $iface"
+            ip -6 addr del "$ADDR/$PREFIX" dev "$iface" || err "failed to delete $cidr on $iface"
         else
-            ip -6 addr del "$ADDR" dev "$iface" || err "gagal hapus $cidr di $iface"
+            ip -6 addr del "$ADDR" dev "$iface" || err "failed to delete $cidr on $iface"
         fi
     fi
     state_del "$iface" "inet6 $ADDR/"

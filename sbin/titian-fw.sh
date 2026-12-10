@@ -110,15 +110,15 @@ check_iface() {
     local ifc=$1 d
     if [ "$ifc" = "any" ]; then
         [ "$2" = "1" ] && return 0
-        err "iface 'any' tidak diizinkan di sini (lihat help: batas FreeBSD)"
+        err "iface 'any' not allowed here (see help: FreeBSD limitation)"
     fi
-    iface_exists "$ifc" || err "interface tidak ada: $ifc (lihat 'show interfaces')"
+    iface_exists "$ifc" || err "interface does not exist: $ifc (see 'show interfaces')"
     d=$(default_iface)
     if [ -n "$d" ] && [ "$ifc" = "$d" ]; then
-        err "interface $ifc adalah mgmt (rute default) — TIDAK BOLEH dipakai rule firewall/NAT"
+        err "interface $ifc is mgmt (default route) — MUST NOT be used for firewall/NAT rules"
     fi
     if [ -f "$PROT" ] && grep -qx "$ifc" "$PROT" 2>/dev/null; then
-        err "interface $ifc terproteksi (daftar $PROT) — TIDAK BOLEH dipakai rule firewall/NAT"
+        err "interface $ifc is protected (list $PROT) — MUST NOT be used for firewall/NAT rules"
     fi
 }
 
@@ -131,23 +131,23 @@ rule_add() {
     mkdir -p "$STATE_DIR" 2>/dev/null
     touch "$RULES" 2>/dev/null
     if grep -qxF "$line" "$RULES" 2>/dev/null; then
-        echo "firewall: rule sudah ada (tidak ditambah lagi): $line"
+        echo "firewall: rule already exists (not added again): $line"
         return 0
     fi
     rules_backup
     echo "$line" >> "$RULES"
     if ! apply_live; then
         rules_restore
-        err "apply backend GAGAL — netstate dipulihkan, live tidak berubah"
+        err "backend apply FAILED — netstate restored, live unchanged"
     fi
-    echo "firewall: rule ditambah: $line"
+    echo "firewall: rule added: $line"
 }
 
 rule_del() {
     # $* = baris rule kanonis — hapus bila ada (absen = pesan, exit 0)
     local line="$*" tmp
     if [ ! -f "$RULES" ] || ! grep -qxF "$line" "$RULES" 2>/dev/null; then
-        echo "firewall: rule tidak ada (tidak ada yang dihapus): $line"
+        echo "firewall: rule does not exist (nothing deleted): $line"
         return 0
     fi
     rules_backup
@@ -156,9 +156,9 @@ rule_del() {
     mv -f "$tmp" "$RULES"
     if ! apply_live; then
         rules_restore
-        err "apply backend GAGAL — netstate dipulihkan, live tidak berubah"
+        err "backend apply FAILED — netstate restored, live unchanged"
     fi
-    echo "firewall: rule dihapus: $line"
+    echo "firewall: rule deleted: $line"
 }
 
 # ---------------- validasi + add/del per jenis ----------------
@@ -166,22 +166,22 @@ rule_del() {
 add_filter() {
     # $1..$9 = chain action proto src dst sport dport in out
     local chain=$1 action=$2 proto=$3 src=$4 dst=$5 sport=$6 dport=$7 in=$8 out=$9
-    case "$chain" in forward|input|output) ;; *) err "chain tidak dikenal: $chain" ;; esac
-    case "$action" in permit|deny) ;; *) err "aksi tidak dikenal: $action" ;; esac
-    case "$proto" in tcp|udp|icmp|all) ;; *) err "proto tidak dikenal: $proto" ;; esac
-    if [ "$src" != "any" ]; then valid_cidr "$src" || err "src harus CIDR atau any: $src"; fi
-    if [ "$dst" != "any" ]; then valid_cidr "$dst" || err "dst harus CIDR atau any: $dst"; fi
+    case "$chain" in forward|input|output) ;; *) err "unknown chain: $chain" ;; esac
+    case "$action" in permit|deny) ;; *) err "unknown action: $action" ;; esac
+    case "$proto" in tcp|udp|icmp|all) ;; *) err "unknown proto: $proto" ;; esac
+    if [ "$src" != "any" ]; then valid_cidr "$src" || err "src must be CIDR or any: $src"; fi
+    if [ "$dst" != "any" ]; then valid_cidr "$dst" || err "dst must be CIDR or any: $dst"; fi
     case "$proto" in
         tcp|udp)
-            [ "$sport" != "any" ] && { valid_port "$sport" || err "sport di luar 1-65535: $sport"; }
-            [ "$dport" != "any" ] && { valid_port "$dport" || err "dport di luar 1-65535: $dport"; }
+            [ "$sport" != "any" ] && { valid_port "$sport" || err "sport out of 1-65535: $sport"; }
+            [ "$dport" != "any" ] && { valid_port "$dport" || err "dport out of 1-65535: $dport"; }
             ;;
         *)
-            [ "$sport" != "any" ] || [ "$dport" != "any" ] && err "proto $proto tidak memakai port (pakai any)"
+            [ "$sport" != "any" ] || [ "$dport" != "any" ] && err "proto $proto does not use ports (use any)"
             ;;
     esac
     if [ "$OS" = "FreeBSD" ]; then
-        [ "$out" != "any" ] && err "FreeBSD: filter tidak bisa mencocokkan out-iface (pf tidak punya padanannya) — pakai in saja"
+        [ "$out" != "any" ] && err "FreeBSD: filter cannot match out-iface (pf has no equivalent) — use in only"
         case "$chain" in
             forward|input) check_iface "$in" 0 ;;
             output) check_iface "$out" 0 ;;
@@ -200,10 +200,10 @@ del_filter() {
 add_snat() {
     # $1=srcnet $2=target(masquerade|addr) $3=out
     local src=$1 tgt=$2 out=$3 line f s o
-    valid_cidr "$src" || err "srcnet harus CIDR: $src"
-    if [ "$tgt" != "masquerade" ]; then valid_v4 "$tgt" || err "target snat harus alamat IPv4 atau masquerade: $tgt"; fi
+    valid_cidr "$src" || err "srcnet must be CIDR: $src"
+    if [ "$tgt" != "masquerade" ]; then valid_v4 "$tgt" || err "snat target must be an IPv4 address or masquerade: $tgt"; fi
     if [ "$OS" = "FreeBSD" ]; then
-        [ "$out" = "any" ] && err "FreeBSD: snat butuh out-iface eksplisit"
+        [ "$out" = "any" ] && err "FreeBSD: snat needs an explicit out-iface"
         check_iface "$out" 0
         [ "$tgt" = "masquerade" ] || true
     else
@@ -214,7 +214,7 @@ add_snat() {
         while IFS= read -r line; do
             set -- $line
             if [ "${1:-}" = "snat" ] && [ "${2:-}" = "$src" ] && [ "${4:-}" = "$out" ] && [ "${3:-}" != "$tgt" ]; then
-                err "konflik snat: ($src, out $out) sudah dipetakan ke ${3} — hapus dulu bila mau ganti target"
+                err "snat conflict: ($src, out $out) already mapped to ${3} — delete first to change the target"
             fi
         done < "$RULES"
     fi
@@ -226,16 +226,16 @@ del_snat() { rule_del "snat $1 $2 $3"; }
 add_dnat() {
     # $1=proto $2=in $3=dport $4=to $5=toport
     local proto=$1 in=$2 dport=$3 to=$4 toport=$5 line
-    case "$proto" in tcp|udp) ;; *) err "dnat hanya tcp/udp (bukan $proto)" ;; esac
+    case "$proto" in tcp|udp) ;; *) err "dnat only tcp/udp (not $proto)" ;; esac
     check_iface "$in" 0
-    valid_port "$dport" || err "dport di luar 1-65535: $dport"
-    valid_v4 "$to" || err "tujuan dnat harus IPv4: $to"
-    if [ "$toport" != "same" ]; then valid_port "$toport" || err "port tujuan di luar 1-65535: $toport"; fi
+    valid_port "$dport" || err "dport out of 1-65535: $dport"
+    valid_v4 "$to" || err "dnat target must be IPv4: $to"
+    if [ "$toport" != "same" ]; then valid_port "$toport" || err "destination port out of 1-65535: $toport"; fi
     if [ -f "$RULES" ]; then
         while IFS= read -r line; do
             set -- $line
             if [ "${1:-}" = "dnat" ] && [ "${2:-}" = "$proto" ] && [ "${3:-}" = "$in" ] && [ "${4:-}" = "$dport" ] && ( [ "${5:-}" != "$to" ] || [ "${6:-}" != "$toport" ] ); then
-                err "konflik dnat: ($proto, in $in, dport $dport) sudah dipetakan ke ${5}:${6} — hapus dulu bila mau ganti target"
+                err "dnat conflict: ($proto, in $in, dport $dport) already mapped to ${5}:${6} — delete first to change the target"
             fi
         done < "$RULES"
     fi
@@ -271,7 +271,7 @@ nft_apply() {
     local tmpfull tmpadd exists=0
     if nft list table inet titian >/dev/null 2>&1; then exists=1; fi
     if [ ! -s "$RULES" ]; then
-        if [ "$exists" = "1" ]; then nft delete table inet titian 2>/dev/null || warn "gagal hapus tabel inet titian"; fi
+        if [ "$exists" = "1" ]; then nft delete table inet titian 2>/dev/null || warn "failed to delete inet titian table"; fi
         return 0
     fi
     tmpfull=$(mktemp /tmp/titian-fw-nft.XXXXXX) || return 1
@@ -331,7 +331,7 @@ nft_apply() {
         # policy (forward drop), lalu tambah aturan.
         nft flush table inet titian 2>/dev/null || { rm -f "$tmpfull" "$tmpadd"; return 1; }
         if ! nft -c -f "$tmpadd" 2>/dev/null; then
-            warn "nft check gagal untuk aturan baru (live = tabel kosong ter-flush; jalankan apply-all lagi sesudah perbaiki netstate)"
+            warn "nft check failed for the new rules (live = flushed empty table; run apply-all again after fixing netstate)"
             rm -f "$tmpfull" "$tmpadd"; return 1
         fi
         nft -f "$tmpadd" 2>/dev/null || { rm -f "$tmpfull" "$tmpadd"; return 1; }
@@ -422,7 +422,7 @@ pf_ensure_main() {
             echo 'anchor "titian"'
             echo '#-ENDTITIAN-FW-#'
         } > /etc/pf.conf.tmp 2>/dev/null && mv -f /etc/pf.conf.tmp /etc/pf.conf
-        pfctl -n -f /etc/pf.conf 2>/dev/null || warn "pf.conf hasil edit GAGAL parse-check (anchor mungkin tidak dievaluasi — periksa manual)"
+        pfctl -n -f /etc/pf.conf 2>/dev/null || warn "edited pf.conf FAILED parse-check (anchor may not be evaluated — check manually)"
     fi
     if ! grep -q '#-TITIAN-FW-#' /etc/rc.conf 2>/dev/null; then
         cp -f /etc/rc.conf /etc/rc.conf.titian-fw-bak 2>/dev/null || true
@@ -436,7 +436,7 @@ pf_ensure_main() {
         if sh -n /etc/rc.conf.tmp 2>/dev/null; then
             mv -f /etc/rc.conf.tmp /etc/rc.conf
         else
-            warn "rc.conf hasil edit GAGAL sh -n — tidak ditulis"
+            warn "edited rc.conf FAILED sh -n — not written"
             rm -f /etc/rc.conf.tmp
         fi
     fi
@@ -451,7 +451,7 @@ pf_apply() {
     fi
     tmp=$(mktemp /tmp/titian-fw-pf.XXXXXX) || return 1
     {
-        echo "# generated by titian-fw.sh — jangan edit manual (sumber: netstate/firewall.rules)"
+        echo "# generated by titian-fw.sh — do not edit manually (source: netstate/firewall.rules)"
         # --- translation dulu (grup order pf: nat/rdr sebelum filter) ---
         while IFS= read -r line; do
             set -- $line
@@ -481,7 +481,7 @@ pf_apply() {
             if [ "$2" = "output" ]; then _dir=out; _if=${10}; fi
             # iface hilang -> lewati (pfctl gagal load bila nama tak ada)
             if ! iface_exists "$_if"; then
-                echo "# LEWATI (iface $_if hilang): $line" >&2
+                echo "# SKIPPED (iface $_if missing): $line" >&2
                 continue
             fi
             _t="$_act $_dir quick on $_if inet"
@@ -524,9 +524,9 @@ pf_apply() {
     pf_ensure_main
     # modul pf + main ruleset + anchor, lalu enable
     if ! kldstat -q -m pf 2>/dev/null; then kldload pf 2>/dev/null || true; fi
-    pfctl -f /etc/pf.conf 2>/dev/null || warn "pfctl -f /etc/pf.conf gagal (anchor mungkin tidak dievaluasi)"
+    pfctl -f /etc/pf.conf 2>/dev/null || warn "pfctl -f /etc/pf.conf failed (anchor may not be evaluated)"
     if ! pfctl -a titian -n -f "$tmp" 2>/dev/null; then
-        warn "pf anchor GAGAL parse-check — live tidak diubah"
+        warn "pf anchor FAILED parse-check — live unchanged"
         rm -f "$tmp"; return 1
     fi
     pfctl -a titian -f "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
@@ -545,15 +545,15 @@ do_show() {
     local n=0 line
     echo "== firewall Titian (backend: $([ "$OS" = "FreeBSD" ] && echo "pf anchor titian" || echo "nftables inet titian")) =="
     if [ "$OS" = "FreeBSD" ]; then
-        echo "-- forwarding: net.inet.ip.forwarding=$(sysctl -n net.inet.ip.forwarding 2>/dev/null) net.inet6.ip6.forwarding=$(sysctl -n net.inet6.ip6.forwarding 2>/dev/null) (pf TIDAK me-forward sendiri — butuh 1 untuk transit)"
+        echo "-- forwarding: net.inet.ip.forwarding=$(sysctl -n net.inet.ip.forwarding 2>/dev/null) net.inet6.ip6.forwarding=$(sysctl -n net.inet6.ip6.forwarding 2>/dev/null) (pf does not forward by itself — needs 1 for transit)"
         echo "-- pf: $(pfctl -s Running 2>&1 | head -1)"
     else
-        echo "-- forwarding: net.ipv4.ip_forward=$(sysctl -n net.ipv4.ip_forward 2>/dev/null) (butuh 1 untuk transit)"
-        if nft list table inet titian >/dev/null 2>&1; then echo "-- tabel inet titian: ADA"; else echo "-- tabel inet titian: TIDAK ADA (tanpa rule)"; fi
+        echo "-- forwarding: net.ipv4.ip_forward=$(sysctl -n net.ipv4.ip_forward 2>/dev/null) (needs 1 for transit)"
+        if nft list table inet titian >/dev/null 2>&1; then echo "-- titian inet table: PRESENT"; else echo "-- titian inet table: ABSENT (no rules)"; fi
     fi
-    echo "-- rules (urutan = prioritas; hapus dengan sintaks lengkap, bukan nomor):"
+    echo "-- rules (order = priority; delete with the full syntax, not by number):"
     if [ ! -s "$RULES" ]; then
-        echo "   (belum ada rule)"
+        echo "   (no rules yet)"
     else
         while IFS= read -r line; do
             [ -n "$line" ] || continue
@@ -570,14 +570,67 @@ do_show() {
         echo "-- live nftables:"
         nft list table inet titian 2>&1 | sed 's/^/   /'
     fi
-    [ -f "$PROT" ] && { echo "-- iface terproteksi:"; sed 's/^/   /' "$PROT"; }
+    [ -f "$PROT" ] && { echo "-- protected interfaces:"; sed 's/^/   /' "$PROT"; }
+}
+
+do_status() {
+    # Status firewall (read-only, dipakai API): forwarding + "nft: Enabled"
+    # bila tabel inet titian ada, lalu dump live per anchor (filter/nat).
+    # Format meniru cmd_status BSDRP (pf: Enabled + "-- live anchor ...").
+    if [ "$OS" = "FreeBSD" ]; then
+        echo "forwarding: net.inet.ip.forwarding=$(sysctl -n net.inet.ip.forwarding 2>/dev/null) (pf does NOT forward by itself — needs 1 for transit)"
+        if pfctl -s Running >/dev/null 2>&1; then
+            echo "pf: $(pfctl -s Running 2>&1 | head -1)"
+        else
+            echo "pf: not running"
+            exit 0
+        fi
+        echo "-- live anchor firewall (filter):"
+        pfctl -a firewall -sr 2>&1 | sed 's/^/   /'
+        echo "-- live anchor nat (nat/rdr):"
+        pfctl -a nat -sn 2>&1 | sed 's/^/   /'
+        exit 0
+    fi
+    echo "forwarding: net.ipv4.ip_forward=$(sysctl -n net.ipv4.ip_forward 2>/dev/null) (nftables does NOT forward by itself — needs 1 for transit)"
+    if nft list table inet titian >/dev/null 2>&1; then
+        echo "nft: Enabled"
+    else
+        echo "nft: not running"
+        exit 0
+    fi
+    echo "-- live anchor firewall (filter):"
+    for _c in input forward output; do
+        nft list chain inet titian "$_c" 2>/dev/null | sed 's/^/   /'
+    done
+    echo "-- live anchor nat (nat/rdr):"
+    for _c in prerouting postrouting; do
+        nft list chain inet titian "$_c" 2>/dev/null | sed 's/^/   /'
+    done
+}
+
+do_show_filter() {
+    # Satu rule filter per baris (format netstate), atau "(no filter rules)".
+    if [ -s "$RULES" ]; then
+        grep '^filter ' "$RULES" 2>/dev/null || echo "(no filter rules)"
+    else
+        echo "(no filter rules)"
+    fi
+}
+
+do_show_nat() {
+    # Satu rule NAT per baris (format netstate), atau "(no NAT rules)".
+    if [ -s "$RULES" ]; then
+        grep -E '^(snat|dnat) ' "$RULES" 2>/dev/null || echo "(no NAT rules)"
+    else
+        echo "(no NAT rules)"
+    fi
 }
 
 do_flush() {
     # hapus SEMUA rule (netstate kosong + rebuild) — dipakai `no firewall`
     rm -f "$RULES" "$RULES.bak"
-    apply_live || err "flush backend gagal"
-    echo "firewall: semua rule dihapus"
+    apply_live || err "flush backend failed"
+    echo "firewall: all rules deleted"
 }
 
 do_teardown() {
@@ -601,7 +654,7 @@ do_teardown() {
         nft delete table inet titian 2>/dev/null || true
     fi
     rm -f "$PROT"
-    echo "firewall: teardown selesai"
+    echo "firewall: teardown done"
 }
 
 case "${1:-}" in
@@ -611,10 +664,13 @@ case "${1:-}" in
     del-snat) shift; del_snat "$@" ;;
     add-dnat) shift; add_dnat "$@" ;;
     del-dnat) shift; del_dnat "$@" ;;
-    apply-all) apply_live || err "apply-all gagal" ;;
+    apply-all) apply_live || err "apply-all failed" ;;
     show) do_show ;;
+    status) do_status ;;
+    show-filter) do_show_filter ;;
+    show-nat) do_show_nat ;;
     flush) do_flush ;;
     teardown) do_teardown ;;
-    *) echo "Usage: $0 {add-filter|del-filter|add-snat|del-snat|add-dnat|del-dnat|apply-all|show|flush|teardown} ..." >&2; exit 2 ;;
+    *) echo "Usage: $0 {add-filter|del-filter|add-snat|del-snat|add-dnat|del-dnat|apply-all|show|status|show-filter|show-nat|flush|teardown} ..." >&2; exit 2 ;;
 esac
 exit 0

@@ -66,7 +66,7 @@ PATH=/sbin:/usr/sbin:/bin:/usr/bin:/usr/local/sbin:/usr/local/bin:$PATH
 OS=$(uname -s)
 
 err() { printf 'Error: %s\n' "$*" >&2; exit 33; }
-warn() { printf 'peringatan: %s\n' "$*" >&2; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
 
 iface_exists() {
     if [ "$OS" = "FreeBSD" ]; then ifconfig "$1" >/dev/null 2>&1;
@@ -202,7 +202,7 @@ write_persist_linux() {
 # Dipanggil HANYA untuk kegagalan sesudah rename OS (sebelum restart).
 # Variabel global: old, new, was_up, bak, rcbak, linkbak, persist_done.
 fail_rollback() {
-    echo "GAGAL: $1 — mengembalikan keadaan (tanpa perubahan Titian)..." >&2
+    echo "FAILED: $1 — restoring previous state (no Titian changes)..." >&2
     if iface_exists "$new"; then
         if [ "$OS" = "FreeBSD" ]; then ifconfig "$new" name "$old" 2>/dev/null || true;
         else ip link set dev "$new" name "$old" 2>/dev/null || true; fi
@@ -227,16 +227,16 @@ fail_rollback() {
 }
 
 # ================= main =================
-[ $# -eq 2 ] || err "pakai: rename <lama> <baru>"
+[ $# -eq 2 ] || err "usage: rename <old> <new>"
 old=$1; new=$2
-[ "$old" != "$new" ] || err "nama lama dan nama baru sama ($old) — tidak ada yang diubah"
-valid_name "$old" || err "nama lama '$old' bukan nama interface yang sah (charset IFACE_SYS)"
-valid_name "$new" || err "nama baru '$new' bukan nama interface yang sah (charset IFACE_SYS: huruf/angka/_ di awal, lalu huruf/angka/_/./-, maks 15 karakter)"
-is_object_or_loopback "$old" && err "rename menolak '$old' (objek Titian bond/vxlan/lagg/vlan, loopback, atau nama bertitik) — hapus + buat ulang, bukan rename"
-is_object_or_loopback "$new" && err "nama baru '$new' bertabrakan dengan namespace objek Titian/loopback (bond/vxlan/lagg/vlan/lo) atau mengandung titik — pilih nama lain"
-iface_exists "$old" || err "interface $old tidak ditemukan di sistem (lihat 'show interfaces' untuk daftar)"
-iface_exists "$new" && err "nama baru '$new' sudah dipakai sistem — pilih nama lain"
-[ -f "$STARTUP" ] || err "startup-config tidak ada — jalankan 'save' dulu (rename butuh baseline persistensi)"
+[ "$old" != "$new" ] || err "old and new names are the same ($old) — nothing changed"
+valid_name "$old" || err "old name '$old' is not a valid interface name (IFACE_SYS charset)"
+valid_name "$new" || err "new name '$new' is not a valid interface name (IFACE_SYS charset: letter/digit/_ first, then letters/digits/_/./-, max 15 characters)"
+is_object_or_loopback "$old" && err "rename refuses '$old' (Titian object bond/vxlan/lagg/vlan, loopback, or dotted name) — delete + recreate instead, not rename"
+is_object_or_loopback "$new" && err "new name '$new' collides with the Titian object/loopback namespace (bond/vxlan/lagg/vlan/lo) or contains a dot — choose another name"
+iface_exists "$old" || err "interface $old not found on the system (see 'show interfaces' for the list)"
+iface_exists "$new" && err "new name '$new' is already used by the system — choose another name"
+[ -f "$STARTUP" ] || err "startup-config does not exist — run 'save' first (rename needs a persistence baseline)"
 
 # Cegah kehilangan state live yang belum di-save pada interface yang
 # di-rename: restart sesudah rename me-replay startup-config, jadi
@@ -249,14 +249,14 @@ iface_exists "$new" && err "nama baru '$new' sudah dipakai sistem — pilih nama
 # ACTION, yang berisiko deadlock kunci konfd.)
 if [ -s "$STATE_DIR/$old.addr" ] || [ -s "$STATE_DIR/$old.tuning" ]; then
     if [ "$(count_matches "$STARTUP" "$old")" = "0" ]; then
-        err "interface $old punya state Titian (.addr/.tuning non-kosong) tapi tidak ada section/referensi di startup-config — kemungkinan konfigurasi live yang belum di-save (restart sesudah rename akan menghilangkannya). Jalankan 'save' dulu bila state masih live (bila state yatim, terapkan ulang di view lalu 'save'), baru 'rename'."
+        err "interface $old has Titian state (.addr/.tuning non-empty) but no section/reference in startup-config — possibly unsaved live configuration (restart after rename would lose it). Run 'save' first if the state is still live (if the state is orphaned, re-apply it in the view then 'save'), then 'rename'."
     fi
 fi
 
 # Backup (untuk fail_rollback) + hitung + tulis ulang startup ke temp
 # SEBELUM mutasi apa pun (rewrite gagal = tanpa perubahan).
-bak=$(mktemp /tmp/titian-rename-startup.XXXXXX) || err "gagal mktemp"
-cp "$STARTUP" "$bak" 2>/dev/null || err "gagal membackup startup-config"
+bak=$(mktemp /tmp/titian-rename-startup.XXXXXX) || err "mktemp failed"
+cp "$STARTUP" "$bak" 2>/dev/null || err "failed to back up startup-config"
 rcbak=""; linkbak=""
 if [ "$OS" = "FreeBSD" ]; then
     rcbak=$(mktemp /tmp/titian-rename-rcbak.XXXXXX) 2>/dev/null || true
@@ -267,15 +267,15 @@ else
         [ -n "$linkbak" ] && cp "/etc/systemd/network/10-titian-rename-$old.link" "$linkbak" 2>/dev/null || true
     fi
 fi
-tmpnew=$(mktemp /tmp/titian-rename-new.XXXXXX) || err "gagal mktemp"
-rewrite_startup "$STARTUP" "$tmpnew" "$old" "$new" || err "gagal menulis ulang startup-config (tanpa perubahan)"
-[ -s "$tmpnew" ] || err "hasil tulis ulang startup-config kosong (tanpa perubahan)"
+tmpnew=$(mktemp /tmp/titian-rename-new.XXXXXX) || err "mktemp failed"
+rewrite_startup "$STARTUP" "$tmpnew" "$old" "$new" || err "failed to rewrite startup-config (no changes)"
+[ -s "$tmpnew" ] || err "rewritten startup-config is empty (no changes)"
 matches=$(count_matches "$STARTUP" "$old")
 if [ "$matches" = "0" ]; then
-    cmp -s "$tmpnew" "$STARTUP" || err "self-check rewrite gagal (tanpa perubahan)"
-    echo "catatan: $old tidak punya section/referensi di startup-config (tanpa state Titian) — rename OS + aturan boot saja"
+    cmp -s "$tmpnew" "$STARTUP" || err "rewrite self-check failed (no changes)"
+    echo "note: $old has no section/reference in startup-config (no Titian state) — OS rename + boot rule only"
 else
-    echo "tulis ulang startup-config: $matches baris section/referensi $old -> $new"
+    echo "rewriting startup-config: $matches section/reference lines $old -> $new"
 fi
 
 # Siklus down -> rename -> kembalikan state admin (uniform kedua OS).
@@ -284,60 +284,60 @@ if admin_up "$old"; then was_up=1; else was_up=0; fi
 if [ "$OS" = "FreeBSD" ]; then
     ifconfig "$old" name "$new" 2>/dev/null || {
         [ "$was_up" = "1" ] && iface_up "$old"
-        err "gagal rename OS $old -> $new (tanpa perubahan Titian)"
+        err "failed to rename OS $old -> $new (no Titian changes)"
     }
 else
     ip link set dev "$old" name "$new" 2>/dev/null || {
         [ "$was_up" = "1" ] && iface_up "$old"
-        err "gagal rename OS $old -> $new (tanpa perubahan Titian)"
+        err "failed to rename OS $old -> $new (no Titian changes)"
     }
 fi
 [ "$was_up" = "1" ] && iface_up "$new"
-iface_exists "$new" || fail_rollback "rename OS dilaporkan sukses tapi $new tidak ditemukan"
-echo "rename OS: $old -> $new (state admin dikembalikan: $([ "$was_up" = "1" ] && echo up || echo down))"
+iface_exists "$new" || fail_rollback "OS rename reported success but $new was not found"
+echo "OS rename: $old -> $new (admin state restored: $([ "$was_up" = "1" ] && echo up || echo down))"
 
 # Pindah netstate keyed by name (semua <old>.* -> <new>.*).
 for _f in "$STATE_DIR/$old".*; do
     [ -e "$_f" ] || continue
     _b=${_f##*/}; _r=${_b#$old.}
-    mv "$_f" "$STATE_DIR/$new.$_r" 2>/dev/null || fail_rollback "gagal memindah netstate $_f"
+    mv "$_f" "$STATE_DIR/$new.$_r" 2>/dev/null || fail_rollback "failed to move netstate $_f"
 done
 
 # Pasang startup-config baru (mode eksplisit — pelajaran mode FreeBSD:
 # cp menularkan mode sumber; sumber di-chmod 644 dulu + chmod sesudah).
 chmod 644 "$tmpnew" 2>/dev/null || true
-cp "$tmpnew" "$STARTUP" 2>/dev/null || fail_rollback "gagal memasang startup-config baru"
+cp "$tmpnew" "$STARTUP" 2>/dev/null || fail_rollback "failed to install the new startup-config"
 chmod 644 "$STARTUP" 2>/dev/null || true
-echo "startup-config ditulis ulang ($old -> $new)"
+echo "startup-config rewritten ($old -> $new)"
 
 # Aturan persistensi boot.
 if [ "$OS" = "FreeBSD" ]; then
-    write_persist_freebsd "$old" "$new" || fail_rollback "gagal menulis aturan rename di rc.conf"
-    echo "aturan boot FreeBSD: ifconfig_<asal>_name=\"$new\" (blok #-TITIAN-RENAME-# rc.conf)"
+    write_persist_freebsd "$old" "$new" || fail_rollback "failed to write the rename rule in rc.conf"
+    echo "FreeBSD boot rule: ifconfig_<orig>_name=\"$new\" (#-TITIAN-RENAME-# block in rc.conf)"
 else
-    write_persist_linux "$old" "$new" || fail_rollback "gagal menulis berkas .link persistensi"
-    echo "aturan boot Linux: /etc/systemd/network/10-titian-rename-$new.link (match MAC)"
+    write_persist_linux "$old" "$new" || fail_rollback "failed to write the persistence .link file"
+    echo "Linux boot rule: /etc/systemd/network/10-titian-rename-$new.link (MAC match)"
 fi
 
 # Cermin: regenerasi untuk nama baru, hapus untuk nama lama
 # (best-effort — replay sesudah restart meregenerasi cermin baru).
-"$SBIN/titian-persist.sh" sync-if "$new" 2>/dev/null || warn "sync-if $new gagal (replay sesudah restart meregenerasi cermin)"
-"$SBIN/titian-persist.sh" drop-if "$old" 2>/dev/null || warn "drop-if $old gagal (cermin lama mungkin mengendap)"
+"$SBIN/titian-persist.sh" sync-if "$new" 2>/dev/null || warn "sync-if $new failed (replay after restart regenerates the mirror)"
+"$SBIN/titian-persist.sh" drop-if "$old" 2>/dev/null || warn "drop-if $old failed (old mirror may linger)"
 
 # Restart service (pola rollback) — sesi CLI terputus sesaat.
-echo "rename $old -> $new — restart service titian (sesi CLI terputus sesaat; sambung lagi lalu cek 'show interfaces')..."
+echo "rename $old -> $new — restarting titian service (CLI session drops briefly; reconnect then check 'show interfaces')..."
 echo "$(date '+%Y-%m-%d %H:%M:%S %Z') rename $old -> $new (restart issued)" >> /var/log/titian-rename.log 2>/dev/null || true
 if [ "$OS" = "FreeBSD" ]; then
-    service titian restart 2>&1 || err "restart service GAGAL — state sudah PERSISTEN-baru (startup-config + netstate + aturan boot untuk $new); perbaiki service (start akan me-replay config baru), lalu verifikasi dengan 'show interfaces'"
+    service titian restart 2>&1 || err "service restart FAILED — state is already NEW-PERSISTENT (startup-config + netstate + boot rule for $new); fix the service (start will replay the new config), then verify with 'show interfaces'"
 else
-    systemctl restart titian 2>&1 || err "restart service GAGAL — state sudah PERSISTEN-baru (startup-config + netstate + aturan boot untuk $new); perbaiki service (start akan me-replay config baru), lalu verifikasi dengan 'show interfaces'"
+    systemctl restart titian 2>&1 || err "service restart FAILED — state is already NEW-PERSISTENT (startup-config + netstate + boot rule for $new); fix the service (start will replay the new config), then verify with 'show interfaces'"
 fi
 i=0
 while [ ! -S "$SOCKFILE" ] && [ "$i" -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
 rm -f "$bak" "$rcbak" "$linkbak" "$tmpnew" 2>/dev/null || true
 if iface_exists "$new" && ! iface_exists "$old"; then
-    echo "rename OK: $old -> $new (sistem + startup-config + netstate + aturan boot; verifikasi lengkap: 'show interfaces' + 'show running-config')"
+    echo "rename OK: $old -> $new (system + startup-config + netstate + boot rule; full verification: 'show interfaces' + 'show running-config')"
 else
-    warn "verifikasi pasca-restart tidak keduanya benar ($new ada / $old hilang) — periksa 'show interfaces' + 'show running-config'"
+    warn "post-restart verification not fully true ($new present / $old gone) — check 'show interfaces' + 'show running-config'"
 fi
 exit 0

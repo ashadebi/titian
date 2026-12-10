@@ -18,7 +18,7 @@ LOG=/var/log/titian-konfd.log
 if [ -f "$PIDFILE" ]; then
     oldpid=$(cat "$PIDFILE" 2>/dev/null)
     if [ -n "$oldpid" ] && kill -0 "$oldpid" 2>/dev/null; then
-        echo "konfd sudah jalan (pid $oldpid)"
+        echo "konfd already running (pid $oldpid)"
     else
         rm -f "$PIDFILE" "$SOCKFILE"
     fi
@@ -39,7 +39,7 @@ if [ ! -f "$PIDFILE" ]; then
         cp -f /var/run/konfd.pid "$PIDFILE" 2>/dev/null || true
     fi
     if [ ! -S "$SOCKFILE" ]; then
-        echo "PERINGATAN: socket konfd tidak muncul; lihat $LOG" >&2
+        echo "WARNING: konfd socket did not appear; see $LOG" >&2
     fi
 fi
 
@@ -87,8 +87,18 @@ fi
 # (flush + generate). Ini JUGA yang membuat rollback checkpoint benar
 # untuk firewall: restore netstate titik + restart -> apply ini
 # membuang rule live yang tidak ada di titik. No-op (tabel/anchor
-# dibersihkan) bila netstate kosong. Jalan PALING AKHIR.
+# dibersihkan) bila netstate kosong. Jalan sebelum BRAS (bras butuh
+# forwarding + masquerade sesudah firewall).
 if [ -x "$ROOT/sbin/titian-fw.sh" ]; then
     "$ROOT/sbin/titian-fw.sh" apply-all 2>/dev/null || true
+fi
+
+# jaring pengaman BRAS: generate accel-ppp.conf + chap-secrets dari
+# bras.conf, terapkan tabel nft titian-bras, start accel-pppd bila
+# pppoe/ippoe di-enable. Best-effort, idempotent, tidak pernah
+# menggagalkan boot. Jalan PALING AKHIR, sesudah fw apply-all (isolir
+# butuh masquerade pool + ip_forward yang disetel di sini).
+if [ -x "$ROOT/sbin/titian-bras.sh" ]; then
+    "$ROOT/sbin/titian-bras.sh" apply-all 2>/dev/null || true
 fi
 exit 0

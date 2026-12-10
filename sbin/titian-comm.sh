@@ -15,8 +15,8 @@ ROOT=$(dirname "$DIR")
 FILTER="$ROOT/etc/bird.d/filter.conf"
 BIRD_SH="$DIR/titian-bird.sh"
 err() { echo "Error: $*" >&2; exit 33; }
-[ -f "$FILTER" ] || err "filter.conf tidak ada: $FILTER"
-[ -x "$BIRD_SH" ] || err "titian-bird.sh tidak ada: $BIRD_SH"
+[ -f "$FILTER" ] || err "filter.conf does not exist: $FILTER"
+[ -x "$BIRD_SH" ] || err "titian-bird.sh does not exist: $BIRD_SH"
 
 # norm COMM -> "TYPE|EXPR|ADDLINE-EXPR"
 #   TYPE: std|ext|large ; EXPR: (AA, NN) | (rt, AA, NN) | (AA, X, NN)
@@ -29,25 +29,25 @@ norm() {
         rt:*|ro:*)
             kind=${1%%:*}; rest=${1#*:}
             aa=${rest%%:*}; nn=${rest#*:}
-            case "$aa" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
-            case "$nn" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
+            case "$aa" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
+            case "$nn" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
             echo "ext|($kind, $aa, $nn)" ;;
         large:*)
             rest=${1#large:}
             aa=${rest%%:*}; rest2=${rest#*:}
             x=${rest2%%:*}; nn=${rest2#*:}
-            case "$aa" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
-            case "$x" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
-            case "$nn" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
+            case "$aa" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
+            case "$x" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
+            case "$nn" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
             echo "large|($aa, $x, $nn)" ;;
         *:*)
             aa=${1%%:*}; nn=${1#*:}
-            case "$aa" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
-            case "$nn" in ''|*[!0-9]*) err "community tidak valid: $1" ;; esac
-            [ "$aa" -le 65535 ] 2>/dev/null || err "AS di luar 0-65535: $1"
-            [ "$nn" -le 65535 ] 2>/dev/null || err "NN di luar 0-65535: $1"
+            case "$aa" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
+            case "$nn" in ''|*[!0-9]*) err "invalid community: $1" ;; esac
+            [ "$aa" -le 65535 ] 2>/dev/null || err "AS out of 0-65535: $1"
+            [ "$nn" -le 65535 ] 2>/dev/null || err "NN out of 0-65535: $1"
             echo "std|($aa, $nn)" ;;
-        *) err "community tidak valid: $1 (AA:NN | no-export | no-advertise | no-peer | blackhole | rt:AA:NN | large:AA:X:NN)" ;;
+        *) err "invalid community: $1 (AA:NN | no-export | no-advertise | no-peer | blackhole | rt:AA:NN | large:AA:X:NN)" ;;
     esac
 }
 
@@ -57,51 +57,51 @@ norm_action() {
         reject) echo "reject" ;;
         localpref:*)
             n=${1#localpref:}
-            case "$n" in ''|*[!0-9]*) err "aksi tidak valid: $1" ;; esac
+            case "$n" in ''|*[!0-9]*) err "invalid action: $1" ;; esac
             echo "bgp_local_pref = $n" ;;
         med:*)
             n=${1#med:}
-            case "$n" in ''|*[!0-9]*) err "aksi tidak valid: $1" ;; esac
+            case "$n" in ''|*[!0-9]*) err "invalid action: $1" ;; esac
             echo "bgp_med = $n" ;;
-        *) err "aksi tidak valid: $1 (reject | localpref:N | med:N)" ;;
+        *) err "invalid action: $1 (reject | localpref:N | med:N)" ;;
     esac
 }
 
 # apply: check dulu, lolos baru generate; gagal -> restore backup.
 apply() {
-    cp -f "$FILTER" "$FILTER.cli-bak" || err "gagal backup $FILTER"
+    cp -f "$FILTER" "$FILTER.cli-bak" || err "failed to back up $FILTER"
     if ! "$BIRD_SH" check filter >/tmp/titian-comm-check.out 2>&1; then
         cat /tmp/titian-comm-check.out >&2
         cp -f "$FILTER.cli-bak" "$FILTER"
-        err "parse GAGAL, filter.conf dikembalikan (tidak ada perubahan diterapkan)"
+        err "parse FAILED, filter.conf restored (no changes applied)"
     fi
     "$BIRD_SH" generate filter || {
-        echo "PERINGATAN: generate filter gagal setelah check lolos; backup filter: $FILTER.cli-bak" >&2
+        echo "WARNING: filter generate failed after check passed; filter backup: $FILTER.cli-bak" >&2
         exit 33
     }
 }
 
 list_add() {
     name=$1; spec=$(norm "$2"); expr=${spec#*|}
-    case "$name" in ''|*[!A-Za-z0-9_]*) err "nama list tidak valid: $name (huruf/angka/_)" ;; esac
+    case "$name" in ''|*[!A-Za-z0-9_]*) err "invalid list name: $name (letters/digits/_)" ;; esac
     line="define $name = $expr;"
-    if grep -qF -- "$line" "$FILTER"; then echo "sudah ada: $line"; return 0; fi
-    if grep -q "^define $name " "$FILTER"; then err "nama $name sudah didefinisikan dgn nilai lain (hapus dulu)"; fi
-    echo "$line" >> "$FILTER" || err "gagal tulis $FILTER"
+    if grep -qF -- "$line" "$FILTER"; then echo "already exists: $line"; return 0; fi
+    if grep -q "^define $name " "$FILTER"; then err "name $name is already defined with a different value (delete it first)"; fi
+    echo "$line" >> "$FILTER" || err "failed to write $FILTER"
     apply
 }
 
 list_del() {
     name=$1
-    case "$name" in ''|*[!A-Za-z0-9_]*) err "nama list tidak valid: $name" ;; esac
-    grep -q "^define $name " "$FILTER" || { echo "tidak ada: define $name"; return 0; }
-    grep -v "^define $name " "$FILTER" > "$FILTER.tmp" || err "gagal edit $FILTER"
-    mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"
+    case "$name" in ''|*[!A-Za-z0-9_]*) err "invalid list name: $name" ;; esac
+    grep -q "^define $name " "$FILTER" || { echo "not found: define $name"; return 0; }
+    grep -v "^define $name " "$FILTER" > "$FILTER.tmp" || err "failed to edit $FILTER"
+    mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"
     apply
 }
 
 list_show() {
-    grep '^define ' "$FILTER" || echo "(tidak ada community list)"
+    grep '^define ' "$FILTER" || echo "(no community list)"
 }
 
 # export-add COMM: sisipkan add-line ke cabang static di bgp_export_attr.
@@ -124,10 +124,10 @@ export_add() {
         }
     ' "$FILTER" > "$FILTER.tmp"; rc=$?
     case $rc in
-        2) rm -f "$FILTER.tmp"; echo "sudah ada: $add"; return 0 ;;
-        3) rm -f "$FILTER.tmp"; err "filter bgp_export_attr / cabang RTS_STATIC tidak ditemukan di $FILTER" ;;
-        0) mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"; apply ;;
-        *) rm -f "$FILTER.tmp"; err "gagal edit $FILTER" ;;
+        2) rm -f "$FILTER.tmp"; echo "already exists: $add"; return 0 ;;
+        3) rm -f "$FILTER.tmp"; err "filter bgp_export_attr / RTS_STATIC branch not found in $FILTER" ;;
+        0) mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"; apply ;;
+        *) rm -f "$FILTER.tmp"; err "failed to edit $FILTER" ;;
     esac
 }
 
@@ -146,14 +146,14 @@ export_del() {
         END { if (!skipped) exit 2 }
     ' "$FILTER" > "$FILTER.tmp"; rc=$?
     case $rc in
-        2) rm -f "$FILTER.tmp"; echo "tidak ada: $add"; return 0 ;;
-        0) mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"; apply ;;
-        *) rm -f "$FILTER.tmp"; err "gagal edit $FILTER" ;;
+        2) rm -f "$FILTER.tmp"; echo "not found: $add"; return 0 ;;
+        0) mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"; apply ;;
+        *) rm -f "$FILTER.tmp"; err "failed to edit $FILTER" ;;
     esac
 }
 
 export_show() {
-    sed -n '/^filter bgp_export_attr {/,/^}/p' "$FILTER" || echo "(filter bgp_export_attr tidak ada)"
+    sed -n '/^filter bgp_export_attr {/,/^}/p' "$FILTER" || echo "(filter bgp_export_attr does not exist)"
 }
 
 # import-add COMM ACTION: hapus match lama utk community tsb, sisip baru di atas.
@@ -176,9 +176,9 @@ import_add() {
         END { if (!inserted) exit 3 }
     ' "$FILTER" > "$FILTER.tmp"; rc=$?
     case $rc in
-        3) rm -f "$FILTER.tmp"; err "filter bgp_import_comm tidak ditemukan di $FILTER" ;;
-        0) mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"; apply ;;
-        *) rm -f "$FILTER.tmp"; err "gagal edit $FILTER" ;;
+        3) rm -f "$FILTER.tmp"; err "filter bgp_import_comm not found in $FILTER" ;;
+        0) mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"; apply ;;
+        *) rm -f "$FILTER.tmp"; err "failed to edit $FILTER" ;;
     esac
 }
 
@@ -192,14 +192,14 @@ import_del() {
         END { if (!skipped) exit 2 }
     ' "$FILTER" > "$FILTER.tmp"; rc=$?
     case $rc in
-        2) rm -f "$FILTER.tmp"; echo "tidak ada match untuk $expr"; return 0 ;;
-        0) mv "$FILTER.tmp" "$FILTER" || err "gagal tulis $FILTER"; apply ;;
-        *) rm -f "$FILTER.tmp"; err "gagal edit $FILTER" ;;
+        2) rm -f "$FILTER.tmp"; echo "no match for $expr"; return 0 ;;
+        0) mv "$FILTER.tmp" "$FILTER" || err "failed to write $FILTER"; apply ;;
+        *) rm -f "$FILTER.tmp"; err "failed to edit $FILTER" ;;
     esac
 }
 
 import_show() {
-    sed -n '/^filter bgp_import_comm {/,/^}/p' "$FILTER" || echo "(filter bgp_import_comm tidak ada)"
+    sed -n '/^filter bgp_import_comm {/,/^}/p' "$FILTER" || echo "(filter bgp_import_comm does not exist)"
 }
 
 case "${1:-}" in

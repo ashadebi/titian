@@ -27,12 +27,12 @@
 
 <VIEW name="configure-view">
     <COMMAND name="firewall"
-        help="Firewall + NAT (filter forward/input/output, snat, dnat) — IPv4 saja v1; forward default DENY, input/output default ACCEPT"
+        help="Firewall + NAT (filter forward/input/output, snat, dnat) — IPv4 only in v1; forward default DENY, input/output default ACCEPT"
         view="configure-firewall-view">
         <CONFIG priority="0x2001" pattern="^${__line}$"/>
     </COMMAND>
     <COMMAND name="no firewall"
-        help="hapus SELURUH konfigurasi firewall (semua rule)">
+        help="Delete the ENTIRE firewall configuration (all rules)">
         <CONFIG operation="unset" pattern="^firewall$"/>
         <ACTION>
             ${RT_SBIN}/titian-fw.sh flush
@@ -42,7 +42,7 @@
 
 <VIEW name="enable-view">
     <COMMAND name="show firewall"
-        help="Daftar rule firewall/NAT (urutan = prioritas) + dump backend live + status forwarding">
+        help="List firewall/NAT rules (order = priority) + live backend dump + forwarding status">
         <ACTION>${RT_SBIN}/titian-fw.sh show</ACTION>
     </COMMAND>
 </VIEW>
@@ -52,28 +52,28 @@
     depth="1">
     <NAMESPACE ref="configure-view">
         <COMMAND name="exit"
-            help="kembali ke configure-view"
+            help="Back to configure-view"
             view="configure-view"/>
         <COMMAND name="end"
-            help="kembali ke enable-view"
+            help="Back to enable-view"
             view="enable-view"/>
     </NAMESPACE>
     <HOTKEY key="^Z" cmd="exit"/>
 
     <COMMAND name="filter"
-        help="Aturan filter: chain + aksi + proto + src + dst + sport + dport + in + out (semua field wajib, pakai any bila tidak peduli; urutan dibuat = prioritas, pertama cocok menang)">
+        help="Filter rule: chain + action + proto + src + dst + sport + dport + in + out (all fields required, use any if you don't care; creation order = priority, first match wins)">
         <PARAM name="chain"
-            help="forward (transit) | input (ke guest) | output (dari guest)"
+            help="forward (transit) | input (to guest) | output (from guest)"
             ptype="FW_CHAIN"/>
         <PARAM name="action"
-            help="permit (lolos) | deny (buang)"
+            help="permit (pass) | deny (drop)"
             ptype="FW_ACTION"/>
         <PARAM name="proto"
             help="proto"
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="proto_val"
-                help="tcp | udp | icmp | all (all/icmp tidak memakai port)"
+                help="tcp | udp | icmp | all (all/icmp use no port)"
                 ptype="FW_PROTO"/>
         </PARAM>
         <PARAM name="src"
@@ -81,7 +81,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="src_val"
-                help="sumber CIDR (contoh 198.51.100.0/24) atau any"
+                help="source CIDR (ex: 198.51.100.0/24) or any"
                 ptype="FW_CIDR_OR_ANY"/>
         </PARAM>
         <PARAM name="dst"
@@ -89,7 +89,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="dst_val"
-                help="tujuan CIDR atau any"
+                help="destination CIDR or any"
                 ptype="FW_CIDR_OR_ANY"/>
         </PARAM>
         <PARAM name="sport"
@@ -97,7 +97,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="sport_val"
-                help="port sumber 1-65535 atau any (hanya tcp/udp)"
+                help="source port 1-65535 or any (tcp/udp only)"
                 ptype="FW_PORT_OR_ANY"/>
         </PARAM>
         <PARAM name="dport"
@@ -105,7 +105,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="dport_val"
-                help="port tujuan 1-65535 atau any (hanya tcp/udp)"
+                help="destination port 1-65535 or any (tcp/udp only)"
                 ptype="FW_PORT_OR_ANY"/>
         </PARAM>
         <PARAM name="in"
@@ -113,7 +113,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="in_val"
-                help="interface masuk atau any (FreeBSD: WAJIB iface, any ditolak)"
+                help="incoming interface or any (FreeBSD: MUST be iface, any rejected)"
                 ptype="FW_IFACE_OR_ANY"/>
         </PARAM>
         <PARAM name="out"
@@ -121,7 +121,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="out_val"
-                help="interface keluar atau any (FreeBSD: WAJIB any, iface ditolak)"
+                help="outgoing interface or any (FreeBSD: MUST be any, iface rejected)"
                 ptype="FW_IFACE_OR_ANY"/>
         </PARAM>
         <CONFIG pattern="^${__line}$"/>
@@ -130,7 +130,7 @@
         </ACTION>
     </COMMAND>
     <COMMAND name="no filter"
-        help="hapus aturan filter (sintaks lengkap sama dengan pembuatnya)">
+        help="Delete filter rule (full syntax identical to the one that created it)">
         <PARAM name="chain"
             help="forward | input | output"
             ptype="FW_CHAIN"/>
@@ -150,7 +150,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="src_val"
-                help="sumber CIDR atau any"
+                help="source CIDR or any"
                 ptype="FW_CIDR_OR_ANY"/>
         </PARAM>
         <PARAM name="dst"
@@ -158,7 +158,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="dst_val"
-                help="tujuan CIDR atau any"
+                help="destination CIDR or any"
                 ptype="FW_CIDR_OR_ANY"/>
         </PARAM>
         <PARAM name="sport"
@@ -166,7 +166,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="sport_val"
-                help="port sumber atau any"
+                help="source port or any"
                 ptype="FW_PORT_OR_ANY"/>
         </PARAM>
         <PARAM name="dport"
@@ -174,7 +174,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="dport_val"
-                help="port tujuan atau any"
+                help="destination port or any"
                 ptype="FW_PORT_OR_ANY"/>
         </PARAM>
         <PARAM name="in"
@@ -182,7 +182,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="in_val"
-                help="interface masuk atau any"
+                help="incoming interface or any"
                 ptype="FW_IFACE_OR_ANY"/>
         </PARAM>
         <PARAM name="out"
@@ -190,7 +190,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="out_val"
-                help="interface keluar atau any"
+                help="outgoing interface or any"
                 ptype="FW_IFACE_OR_ANY"/>
         </PARAM>
         <CONFIG operation="unset" pattern="^filter ${chain} ${action} proto ${proto_val} src ${src_val} dst ${dst_val} sport ${sport_val} dport ${dport_val} in ${in_val} out ${out_val}$"/>
@@ -200,16 +200,16 @@
     </COMMAND>
 
     <COMMAND name="snat"
-        help="Source NAT: trafik dari srcnet yang keluar via out diubah sumbernya ke target (alamat eksplisit atau masquerade = alamat iface keluar)">
+        help="Source NAT: traffic from srcnet leaving via out has its source changed to the target (explicit address or masquerade = outgoing interface address)">
         <PARAM name="srcnet"
-            help="jaringan sumber CIDR (contoh 198.51.100.0/24)"
+            help="Source network CIDR (ex: 198.51.100.0/24)"
             ptype="IP_ADDR_MASK"/>
         <PARAM name="to"
             help="to"
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="to_val"
-                help="alamat IPv4 hasil NAT atau masquerade"
+                help="Resulting IPv4 address of NAT or masquerade"
                 ptype="FW_SNAT_TARGET"/>
         </PARAM>
         <PARAM name="out"
@@ -217,7 +217,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="out_val"
-                help="interface keluar atau any (FreeBSD: WAJIB iface; masquerade FreeBSD juga wajib iface)"
+                help="outgoing interface or any (FreeBSD: MUST be iface; FreeBSD masquerade also requires iface)"
                 ptype="FW_IFACE_OR_ANY"/>
         </PARAM>
         <CONFIG pattern="^${__line}$"/>
@@ -226,16 +226,16 @@
         </ACTION>
     </COMMAND>
     <COMMAND name="no snat"
-        help="hapus aturan snat (sintaks lengkap sama dengan pembuatnya)">
+        help="Delete snat rule (full syntax identical to the one that created it)">
         <PARAM name="srcnet"
-            help="jaringan sumber CIDR"
+            help="Source network CIDR"
             ptype="IP_ADDR_MASK"/>
         <PARAM name="to"
             help="to"
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="to_val"
-                help="alamat IPv4 hasil NAT atau masquerade"
+                help="Resulting IPv4 address of NAT or masquerade"
                 ptype="FW_SNAT_TARGET"/>
         </PARAM>
         <PARAM name="out"
@@ -243,7 +243,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="out_val"
-                help="interface keluar atau any"
+                help="outgoing interface or any"
                 ptype="FW_IFACE_OR_ANY"/>
         </PARAM>
         <CONFIG operation="unset" pattern="^snat ${srcnet} to ${to_val} out ${out_val}$"/>
@@ -253,16 +253,16 @@
     </COMMAND>
 
     <COMMAND name="dnat"
-        help="Destination NAT / port forwarding: trafik masuk via in ke dport dialihkan ke alamat (+port) tujuan. BUTUH forward permit ke tujuan TERJEMAHAN agar lolos (filter melihat paket post-DNAT)">
+        help="Destination NAT / port forwarding: incoming traffic via in to dport is redirected to the destination address (+port). A forward permit to the destination is REQUIRED for it to pass (the filter sees the post-DNAT packet)">
         <PARAM name="proto"
-            help="tcp | udp (icmp tidak memakai port, tidak didukung dnat)"
+            help="tcp | udp (icmp uses no port, not supported by dnat)"
             ptype="FW_DNAT_PROTO"/>
         <PARAM name="in"
             help="in"
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="in_val"
-                help="interface masuk (wajib; dnat selalu terikat iface)"
+                help="incoming interface (required; dnat is always bound to an iface)"
                 ptype="IFACE_SYS"/>
         </PARAM>
         <PARAM name="dport"
@@ -278,7 +278,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="to_val"
-                help="alamat IPv4 tujuan"
+                help="Destination IPv4 address"
                 ptype="IP_ADDR"/>
         </PARAM>
         <PARAM name="port"
@@ -286,7 +286,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="toport_val"
-                help="port tujuan 1-65535 atau same (= port publik)"
+                help="destination port 1-65535 or same (= public port)"
                 ptype="FW_PORT_OR_SAME"/>
         </PARAM>
         <CONFIG pattern="^${__line}$"/>
@@ -295,7 +295,7 @@
         </ACTION>
     </COMMAND>
     <COMMAND name="no dnat"
-        help="hapus aturan dnat (sintaks lengkap sama dengan pembuatnya)">
+        help="Delete dnat rule (full syntax identical to the one that created it)">
         <PARAM name="proto"
             help="tcp | udp"
             ptype="FW_DNAT_PROTO"/>
@@ -304,7 +304,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="in_val"
-                help="interface masuk"
+                help="incoming interface"
                 ptype="IFACE_SYS"/>
         </PARAM>
         <PARAM name="dport"
@@ -320,7 +320,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="to_val"
-                help="alamat IPv4 tujuan"
+                help="Destination IPv4 address"
                 ptype="IP_ADDR"/>
         </PARAM>
         <PARAM name="port"
@@ -328,7 +328,7 @@
             mode="subcommand"
             ptype="SUBCOMMAND">
             <PARAM name="toport_val"
-                help="port tujuan atau same"
+                help="destination port or same"
                 ptype="FW_PORT_OR_SAME"/>
         </PARAM>
         <CONFIG operation="unset" pattern="^dnat ${proto} in ${in_val} dport ${dport_val} to ${to_val} port ${toport_val}$"/>

@@ -1,0 +1,391 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CLISH_MODULE xmlns="http://clish.sourceforge.net/XMLSchema"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://clish.sourceforge.net/XMLSchema
+                        http://clish.sourceforge.net/XMLSchema/clish.xsd">
+
+<!-- BRAS (accel-ppp PPPoE + IPoE) — Linux saja (LINUX_ONLY).
+     Engine: accel-ppp 1.15.0 (build dari source di guest — BUKAN paket
+     Debian; tidak ada di repo trixie). Backend: sbin/titian-bras.sh.
+     Pola penamaan MENGIKUTI conf-pppoe.xml BSDRP (klish 2.2.5):
+     - entry satu token (`bras`, cermin `pppoe-server` BSDRP);
+     - perintah di dalam view BARE (`enable`, `interface`, `pool`,
+       `user`, `radius-*`) — BUKAN berawalan `pppoe`/`ipoe`;
+     - IPoE di sub-view sendiri (`ipoe` -> perintah bare `enable`/`pool`);
+     - show pakai kata kedua `bras` (`show bras users`, `show bras leases`).
+     ALASAN: percobaan pertama memakai `pppoe enable` / `show pppoe users`
+     / `ipoe enable` / `show ipoe leases` GAGAL total di klish 2.2.5
+     ("Unknown command" di view, "Illegal command line" untuk show) —
+     sementara pola BSDRP di atas terbukti jalan di klish yang sama.
+     Jangan ubah kembali ke awalan `pppoe`/`ipoe` tanpa uji live.
+     Semantik cermin BSDRP (mpd5) — baca header titian-bras.sh:
+     - Isolir = dst-nat TCP 80 DAN 443 ke web isolir port 80, TANPA blokir
+       443, tc TIDAK diubah. Klien HTTPS mendapat respons HTTP polos.
+     - Sesi aktif tampil bandwidth live rx/tx bps, urut pemakaian terbesar.
+     - disconnect/isolate/unisolate WAJIB reason (satu token, wajib);
+       tercatat di syslog.
+     - Password user + radius-secret TIDAK tercatat di running-config
+       (perintah password/radius-secret TANPA <CONFIG/> — transient;
+       hidup hanya di /opt/titian/etc/bras.conf mode 600). Penyimpangan
+       sadar dari BSDRP (di sana radius-secret tercatat).
+     - Pool HARUS dalam satu /24 (masquerade diturunkan dari 3 oktet
+       pertama). Pool default PPPoE 10.99.44.10-100, IPoE 10.99.45.10-100.
+     - Rule isolir + masquerade hidup di tabel nft TERPISAH `inet
+       titian-bras` (BUKAN `inet titian` milik titian-fw.sh).
+     - `bras` view merekam dirinya sendiri (`bras` di running-config);
+       `no bras` = flush seluruh konfigurasi BRAS. -->
+
+<VIEW name="configure-view">
+    <COMMAND name="bras"
+        help="BRAS PPPoE + IPoE (accel-ppp) — Linux only"
+        view="configure-bras-view">
+        <CONFIG priority="0x2001" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="no bras"
+        help="Delete the ENTIRE BRAS configuration (users, pools, radius, isolate)">
+        <CONFIG operation="unset" pattern="^bras$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh flush
+        </ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="enable-view">
+    <COMMAND name="show bras"
+        help="BRAS summary: PPPoE/IPoE, users, RADIUS, isolate, daemon, sessions">
+        <ACTION>${RT_SBIN}/titian-bras.sh show</ACTION>
+    </COMMAND>
+    <COMMAND name="show bras sessions"
+        help="Active sessions + live rx/tx bandwidth in bps (sorted by largest usage)">
+        <ACTION>${RT_SBIN}/titian-bras.sh show-sessions</ACTION>
+    </COMMAND>
+    <COMMAND name="show bras sessions detail"
+        help="Active sessions, machine format: user|ip|iface|type|mac|uptime|rx|tx">
+        <ACTION>${RT_SBIN}/titian-bras.sh sessions-detail</ACTION>
+    </COMMAND>
+    <COMMAND name="show bras users"
+        help="List PPPoE users + static IPs (password not shown)">
+        <ACTION>${RT_SBIN}/titian-bras.sh show-users</ACTION>
+    </COMMAND>
+    <COMMAND name="show bras leases"
+        help="Active IPoE/DHCP leases">
+        <ACTION>${RT_SBIN}/titian-bras.sh show-ipoe</ACTION>
+    </COMMAND>
+    <COMMAND name="show bras isolated"
+        help="List sessions currently isolated">
+        <ACTION>${RT_SBIN}/titian-bras.sh show-isolated</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-bras-view"
+    prompt="${SYSTEM_NAME}(config-bras)# "
+    depth="1">
+    <NAMESPACE ref="configure-view"
+        help="false"
+        completion="true"/>
+
+    <COMMAND name="exit"
+        help="Back to configure-view"
+        lock="false">
+        <ACTION builtin="clish_nested_up"/>
+    </COMMAND>
+    <COMMAND name="end"
+        help="Back to enable-view"
+        view="enable-view"/>
+    <HOTKEY key="^Z" cmd="exit"/>
+
+    <COMMAND name="no"
+        help="Negate a command or set its defaults"/>
+
+    <!-- Aksi sesi (di dalam view bras; enable-view hanya untuk show) -->
+    <COMMAND name="disconnect"
+        help="Disconnect PPPoE/IPoE session (reason required, one token)">
+        <PARAM name="session"
+            help="Interface name (ppp0/ipoe0), username, or IP"
+            ptype="STRING"/>
+        <PARAM name="reason"
+            help="Reason (one token, required)"
+            ptype="STRING"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh disconnect "${session}" "${reason}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="isolate"
+        help="Isolate session: dst-nat TCP 80+443 to isolate web (reason required)">
+        <PARAM name="session"
+            help="Interface name (ppp0/ipoe0), username, or IP"
+            ptype="STRING"/>
+        <PARAM name="reason"
+            help="Reason (one token, required)"
+            ptype="STRING"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh isolate "${session}" "${reason}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="unisolate"
+        help="Un-isolate session (reason required)">
+        <PARAM name="session"
+            help="Interface name (ppp0/ipoe0), username, or IP"
+            ptype="STRING"/>
+        <PARAM name="reason"
+            help="Reason (one token, required)"
+            ptype="STRING"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh unisolate "${session}" "${reason}"
+        </ACTION>
+    </COMMAND>
+
+    <!-- PPPoE: perintah bare (cermin BSDRP) -->
+    <COMMAND name="enable"
+        help="Enable PPPoE server (accel-pppd start)">
+        <CONFIG pattern="enable"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-enable yes
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no enable"
+        help="Disable PPPoE server (accel-pppd stop if IPoE is also off)">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-enable no
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="interface"
+        help="Interface PPPoE listens on (default enp1s0)">
+        <PARAM name="iface"
+            help="Interface"
+            completion="${Get_if_eth}"
+            ptype="IFACE_SYS"/>
+        <CONFIG pattern="interface ${iface}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-interface "${iface}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="pool"
+        help="PPPoE address pool (one /24; default 10.99.44.10 10.99.44.100)">
+        <PARAM name="start"
+            help="Pool start IP"
+            ptype="IP_ADDR"/>
+        <PARAM name="end"
+            help="Pool end IP"
+            ptype="IP_ADDR"/>
+        <CONFIG pattern="pool ${start} ${end}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-pool "${start}" "${end}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no pool"
+        help="Delete PPPoE pool (back to default at next generate)">
+        <CONFIG operation="unset" pattern="^pool"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-pool
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="user"
+        help="Create PPPoE user (password is set inside the sub-view)"
+        view="configure-bras-user-view"
+        viewid="bras_user=${user}">
+        <PARAM name="user"
+            help="PPPoE user name"
+            ptype="STRING"/>
+        <CONFIG priority="0x2002" pattern="^user ${user}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh user-add "${user}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no user"
+        help="Delete PPPoE user">
+        <PARAM name="user"
+            help="User name"
+            ptype="STRING"/>
+        <CONFIG operation="unset" pattern="^user ${user}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh user-del "${user}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius-server"
+        help="RADIUS auth server (host 84; NAS must be registered in FreeRADIUS)">
+        <PARAM name="server"
+            help="IP server RADIUS"
+            ptype="IP_ADDR"/>
+        <CONFIG pattern="radius-server ${server}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-server "${server}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-server"
+        help="Delete RADIUS server (back to local chap-secrets auth)">
+        <CONFIG operation="unset" pattern="^radius-server"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-radius-server
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius-secret"
+        help="RADIUS secret (not recorded in running-config)">
+        <PARAM name="secret"
+            help="Secret RADIUS"
+            ptype="STRING"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-secret "${secret}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-secret"
+        help="Delete RADIUS secret">
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-radius-secret
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius-acct"
+        help="Enable RADIUS accounting (default: auth only)">
+        <CONFIG pattern="radius-acct"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-acct yes
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-acct"
+        help="Disable RADIUS accounting">
+        <CONFIG operation="unset" pattern="^radius-acct$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-acct no
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius-nas-ip"
+        help="NAS-IP-Address sent to RADIUS (default: interface IP)">
+        <PARAM name="ip"
+            help="IP NAS"
+            ptype="IP_ADDR"/>
+        <CONFIG pattern="radius-nas-ip ${ip}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-nas-ip "${ip}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-nas-ip"
+        help="Delete NAS-IP-Address (back to default)">
+        <CONFIG operation="unset" pattern="^radius-nas-ip"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-radius-nas-ip
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="isolir-web"
+        help="Isolate web address: ip:port (default 10.99.44.1:80)">
+        <PARAM name="addr"
+            help="ip:port web isolir (mis. 10.99.44.1:80)"
+            ptype="STRING"/>
+        <CONFIG pattern="isolir-web ${addr}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-isolir-web "${addr}"
+        </ACTION>
+    </COMMAND>
+    <!-- IPoE: sub-view sendiri -->
+    <COMMAND name="ipoe"
+        help="IPoE/DHCP (accel-ppp)"
+        view="configure-bras-ipoe-view">
+        <CONFIG priority="0x2002" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="no ipoe"
+        help="Disable IPoE (disable + pool back to default)">
+        <CONFIG operation="unset" pattern="^ipoe$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-ipoe-enable no
+        </ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-bras-ipoe-view"
+    prompt="${SYSTEM_NAME}(config-bras-ipoe)# "
+    depth="2">
+    <NAMESPACE ref="configure-bras-view"
+        help="false"
+        completion="true"/>
+
+    <COMMAND name="exit"
+        help="Back to configure-bras-view"
+        lock="false">
+        <ACTION builtin="clish_nested_up"/>
+    </COMMAND>
+    <COMMAND name="end"
+        help="Back to enable-view"
+        view="enable-view"/>
+    <HOTKEY key="^Z" cmd="exit"/>
+
+    <COMMAND name="no"
+        help="Negate a command or set its defaults"/>
+
+    <COMMAND name="enable"
+        help="Enable IPoE/DHCP server (accel-pppd start)">
+        <CONFIG pattern="ipoe enable"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-ipoe-enable yes
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no enable"
+        help="Disable IPoE/DHCP server">
+        <CONFIG operation="unset" pattern="^ipoe enable$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-ipoe-enable no
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="pool"
+        help="IPoE address pool (one /24; default 10.99.45.10 10.99.45.100)">
+        <PARAM name="start"
+            help="Pool start IP"
+            ptype="IP_ADDR"/>
+        <PARAM name="end"
+            help="Pool end IP"
+            ptype="IP_ADDR"/>
+        <CONFIG pattern="ipoe pool ${start} ${end}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-ipoe-pool "${start}" "${end}"
+        </ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-bras-user-view"
+    prompt="${SYSTEM_NAME}(config-bras-user-${bras_user})# "
+    depth="2">
+    <NAMESPACE ref="configure-bras-view"
+        help="false"
+        completion="true"/>
+
+    <COMMAND name="exit"
+        help="Back to configure-bras-view"
+        lock="false">
+        <ACTION builtin="clish_nested_up"/>
+    </COMMAND>
+    <COMMAND name="end"
+        help="Back to enable-view"
+        view="enable-view"/>
+    <HOTKEY key="^Z" cmd="exit"/>
+
+    <COMMAND name="no"
+        help="Negate a command or set its defaults"/>
+
+    <COMMAND name="password"
+        help="User password (not recorded in running-config)">
+        <PARAM name="password"
+            help="Password"
+            ptype="STRING"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh user-set-password "${bras_user}" "${password}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="ip"
+        help="User static IP (default: from pool)">
+        <PARAM name="ip"
+            help="IP statis"
+            ptype="IP_ADDR"/>
+        <CONFIG pattern="ip ${ip}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh user-set-ip "${bras_user}" "${ip}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no ip"
+        help="Delete static IP (back to pool)">
+        <CONFIG operation="unset" pattern="^ip"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh user-del-ip "${bras_user}"
+        </ACTION>
+    </COMMAND>
+</VIEW>
+
+</CLISH_MODULE>

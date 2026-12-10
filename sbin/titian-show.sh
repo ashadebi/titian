@@ -193,13 +193,13 @@ if_detail() {
     # $1=iface [$2=detail]
     local iface=$1 detail=${2:-}
     if [ "$OS" = "FreeBSD" ]; then
-        ifconfig "$iface" 2>/dev/null || { echo "Error: interface $iface tidak ditemukan di sistem (lihat 'show interfaces' untuk daftar)." >&2; exit 33; }
+        ifconfig "$iface" 2>/dev/null || { echo "Error: interface $iface not found on the system (see 'show interfaces' for the list)." >&2; exit 33; }
         if [ -n "$detail" ]; then
-            echo "(detail hardware setara ethtool/udev tidak tersedia di FreeBSD; pakai pciconf -lv)"
+            echo "(ethtool/udev-equivalent hardware detail is not available on FreeBSD; use pciconf -lv)"
         fi
     else
         if [ ! -d "/sys/class/net/$iface" ]; then
-            echo "Error: interface $iface tidak ditemukan di sistem (lihat 'show interfaces' untuk daftar)." >&2; exit 33
+            echo "Error: interface $iface not found on the system (see 'show interfaces' for the list)." >&2; exit 33
         fi
         printf "\n"
         ip -d link show "$iface"

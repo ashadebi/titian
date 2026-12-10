@@ -174,7 +174,7 @@
     </COMMAND>
 
     <COMMAND name="mtu"
-              help="MTU: ukuran paket terbesar lewat interface (live + persisten). 1500 = default Ethernet; 9000 = jumbo, wajib didukung seluruh path (kalau tidak, paket besar di-drop/difragmentasi).">
+              help="MTU: largest packet size through the interface (live + persistent). 1500 = Ethernet default; 9000 = jumbo, must be supported along the whole path (otherwise large packets are dropped/fragmented).">
             <PARAM name="mtu"
                 help="range 68-9000"
                 ptype="MTU"/>
@@ -190,7 +190,7 @@
     </COMMAND>
 
     <COMMAND name="no mtu"
-              help="Hapus setelan MTU Titian (kembali ke nilai sebelum di-set Titian (umumnya 1500); cermin bersih)">
+              help="Delete Titian MTU setting (back to the value before Titian set it (usually 1500); clean mirror)">
         <CONFIG operation="unset" pattern="^mtu"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh mtu-del "${iface}"
@@ -199,7 +199,7 @@
 
 
     <COMMAND name="qlen"
-        help="Transmit Queue Length: panjang antrean kirim (live + persisten). Antrean besar menahan burst tapi menambah latensi antre (bufferbloat). Default 1000 (1G), 10000 (10G).">
+        help="Transmit Queue Length: transmit queue length (live + persistent). A large queue absorbs bursts but adds queueing latency (bufferbloat). Default 1000 (1G), 10000 (10G).">
         <PARAM name="qlen_method"
             help="Method qlen"
             ptype="SUBCOMMAND"
@@ -224,7 +224,7 @@
     </COMMAND>
 
     <COMMAND name="no qlen"
-        help="Hapus setelan qlen Titian (kembali ke nilai sebelum di-set Titian (umumnya 1000); cermin bersih)">
+        help="Delete Titian qlen setting (back to the value before Titian set it (usually 1000); clean mirror)">
         <CONFIG operation="unset" pattern="^qlen"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh qlen-del "${iface}"
@@ -232,7 +232,7 @@
     </COMMAND>
 
     <COMMAND name="speed"
-              help="Link speed + duplex yang dilaporkan driver (live + persisten). WAJIB untuk bonding 802.3ad di atas virtio: driver bonding butuh speed/duplex non-nol untuk kalkulasi LACP port key — tanpa ini slave MII down dan tidak ada LACPDU yang dikirim (log: failed to get link speed/duplex). Nilai arbitrer untuk link virtual, tapi HARUS sama di semua slave satu bond. Duplex default full bila tidak disebut.">
+              help="Link speed + duplex reported by the driver (live + persistent). REQUIRED for 802.3ad bonding on virtio: the bonding driver needs non-zero speed/duplex to calculate the LACP port key — without it the slave is MII down and no LACPDU is sent (log: failed to get link speed/duplex). Arbitrary value for virtual links, but it MUST be the same on all slaves of one bond. Duplex defaults to full if not specified.">
             <PARAM name="speed_val"
                 help="speed Mb/s: 10, 100, 1000, 2500, 5000, 10000, 25000, 40000, 50000, 100000"
                 ptype="SPEED"/>
@@ -242,7 +242,7 @@
                 mode="subcommand"
                 ptype="SUBCOMMAND">
             <PARAM name="duplex_val"
-                help="full atau half"
+                help="full or half"
                 ptype="SUBCOMMAND"/>
         </PARAM>
         <CONFIG pattern="^speed"/>
@@ -252,7 +252,7 @@
     </COMMAND>
 
     <COMMAND name="no speed"
-              help="Hapus setelan speed Titian (persistensi dihapus; nilai live bertahan sampai reboot karena driver tidak punya operasi unset — lihat panduan)">
+              help="Delete Titian speed setting (persistence removed; live value persists until reboot because the driver has no unset operation — see the guide)">
         <CONFIG operation="unset" pattern="^speed"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh speed-del "${iface}"

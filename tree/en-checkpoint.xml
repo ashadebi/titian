@@ -34,38 +34,38 @@ SEMANTIK ROLLBACK (baca sebelum pakai):
          butuh prefix ini agar checkpoint save/list/delete ter-resolve,
          mengikuti pola community/show/generate di tree lain) -->
     <COMMAND name="checkpoint"
-             help="Checkpoint management (titik simpan bernama)"/>
+             help="Checkpoint management (named save points)"/>
 
     <COMMAND name="checkpoint save"
-             help="Simpan running-config saat ini sebagai titik bernama (beku; save biasa tidak mengubahnya)">
+             help="Save the current running-config as a named point (frozen; a normal save does not change it)">
         <PARAM name="name"
-               help="Nama titik [A-Za-z0-9_-]+"
+               help="Point name [A-Za-z0-9_-]+"
                ptype="CHECKPOINT_NAME"/>
         <ACTION>${RT_SBIN}/titian-checkpoint.sh save "${name}"</ACTION>
     </COMMAND>
 
     <COMMAND name="checkpoint list"
-             help="Daftar titik checkpoint (nama + waktu dibuat WIB; * = sama dengan running-config saat ini)">
+             help="List checkpoint points (name + creation time WIB; * = same as current running-config)">
         <ACTION>${RT_SBIN}/titian-checkpoint.sh list</ACTION>
     </COMMAND>
 
     <COMMAND name="checkpoint delete"
-             help="Hapus satu titik checkpoint">
+             help="Delete one checkpoint point">
         <PARAM name="name"
-               help="Nama titik [A-Za-z0-9_-]+"
+               help="Point name [A-Za-z0-9_-]+"
                ptype="CHECKPOINT_NAME"/>
         <ACTION>${RT_SBIN}/titian-checkpoint.sh delete "${name}"</ACTION>
     </COMMAND>
 
     <COMMAND name="show checkpoints"
-             help="Daftar titik checkpoint (sama dengan checkpoint list)">
+             help="List checkpoint points (same as checkpoint list)">
         <ACTION>${RT_SBIN}/titian-checkpoint.sh list</ACTION>
     </COMMAND>
 
     <COMMAND name="rollback"
-             help="Kembali ke titik checkpoint bernama; tanpa nama = kembali ke startup-config (buang perubahan running yang belum di-save). PERSISTEN: running-config + bird.conf + bird.d + netstate + sysctl dikembalikan ke isi titik, startup-config ditulis dari titik + restart service + birdc configure, bertahan melewati reboot">
+             help="Return to a named checkpoint point; without a name = return to startup-config (discard running changes not yet saved). PERSISTENT: running-config + bird.conf + bird.d + netstate + sysctl are restored to the point's contents, startup-config is written from the point + service restart + birdc configure, survives reboot">
         <PARAM name="name"
-               help="Nama titik [A-Za-z0-9_-]+ (kosong = startup-config)"
+               help="Point name [A-Za-z0-9_-]+ (empty = startup-config)"
                ptype="CHECKPOINT_NAME"
                optional="true"/>
         <ACTION>${RT_SBIN}/titian-checkpoint.sh rollback "${name}"</ACTION>
