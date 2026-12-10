@@ -18,13 +18,13 @@ case "${1:-}" in
         _tz=$(readlink /etc/localtime 2>/dev/null | sed 's|^/usr/share/zoneinfo/||')
         if [ -z "$_tz" ]; then
             if [ -f /etc/localtime ]; then
-                _tz="(tidak dapat ditentukan dari /etc/localtime — atur dengan 'system time-zone <zona>')"
+                _tz="(cannot be determined from /etc/localtime — set with 'system time-zone <zone>')"
             else
-                _tz="(belum diatur — atur dengan 'system time-zone <zona>')"
+                _tz="(not set yet — set with 'system time-zone <zone>')"
             fi
         fi
-        echo "Waktu lokal: $(date)"
-        echo "Zona waktu: $_tz"
+        echo "Local time: $(date)"
+        echo "Timezone: $_tz"
         echo "UTC.......: $(TZ=UTC date)"
         ;;
     *) echo "usage: $PROG show" >&2; exit 2 ;;

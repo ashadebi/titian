@@ -70,56 +70,56 @@ dellines_f() {
 
 # Validator dasar (disalin dari titian-bgp.sh — dipakai validator B5).
 valid_uint() { # valid_uint <nilai> <label> — bilangan >= 0
-    case "$1" in ''|*[!0-9]*) err "$2 harus bilangan >= 0: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$2 must be a number >= 0: $1" ;; esac
 }
 valid_u32() { # valid_u32 <nilai> <label> — 0..4294967295
     valid_uint "$1" "$2"
-    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 harus 0..4294967295: $1"
+    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 must be 0..4294967295: $1"
 }
 valid_asn() { # valid_asn <nilai> <label> — AS 1..4294967295
     valid_uint "$1" "$2"
-    [ "$1" -ge 1 ] 2>/dev/null || err "$2 harus 1..4294967295 (AS 0 tidak valid): $1"
-    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 harus 1..4294967295: $1"
+    [ "$1" -ge 1 ] 2>/dev/null || err "$2 must be 1..4294967295 (AS 0 is invalid): $1"
+    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 must be 1..4294967295: $1"
 }
 valid_ipv4() { # valid_ipv4 <nilai> <label> — 4 oktet 0..255
     _v="$1"; _l="$2"
-    case "$_v" in *:*|*[!0-9.]*) err "$_l harus alamat IPv4: $_v" ;; esac
+    case "$_v" in *:*|*[!0-9.]*) err "$_l must be an IPv4 address: $_v" ;; esac
     _o1=$(echo "$_v" | cut -d. -f1); _o2=$(echo "$_v" | cut -d. -f2)
     _o3=$(echo "$_v" | cut -d. -f3); _o4=$(echo "$_v" | cut -d. -f4)
-    [ "$(echo "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l harus alamat IPv4 (4 oktet): $_v"
+    [ "$(echo "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l must be an IPv4 address (4 octet): $_v"
     for _o in "$_o1" "$_o2" "$_o3" "$_o4"; do
-        case "$_o" in ''|*[!0-9]*) err "$_l harus alamat IPv4: $_v" ;; esac
-        [ "$_o" -le 255 ] 2>/dev/null || err "$_l harus alamat IPv4 (oktet 0..255): $_v"
+        case "$_o" in ''|*[!0-9]*) err "$_l must be an IPv4 address: $_v" ;; esac
+        [ "$_o" -le 255 ] 2>/dev/null || err "$_l must be an IPv4 address (octet 0..255): $_v"
     done
 }
 valid_name() { # valid_name <nilai> <label> — simbol BIRD [A-Za-z0-9_]
-    case "$1" in ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;; esac
+    case "$1" in ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;; esac
 }
 valid_symbol() { # valid_symbol <nilai> <label> — simbol BIRD boleh '-' (fungsi; bird_ident ubah '-' -> '_' saat generate)
-    case "$1" in ''|*[!A-Za-z0-9_-]*) err "$2 harus nama BIRD [A-Za-z0-9_-]: $1" ;; esac
+    case "$1" in ''|*[!A-Za-z0-9_-]*) err "$2 must be a BIRD name [A-Za-z0-9_-]: $1" ;; esac
 }
 re_escape() { # re_escape <TEKS> — escape karakter spesial BRE agar pola upsert cocok persis (bukan regex)
     printf '%s' "$1" | sed 's/[][\\.^$*]/\\&/g'
 }
 valid_prefix() { # valid_prefix <nilai> <label> — CIDR IPv4
     _v="$1"; _l="$2"
-    case "$_v" in */*) ;; *) err "$_l harus prefix CIDR: $_v" ;; esac
+    case "$_v" in */*) ;; *) err "$_l must be a prefix CIDR: $_v" ;; esac
     _ip=${_v%/*}; _len=${_v#*/}
     valid_ipv4 "$_ip" "$_l"
-    case "$_len" in ''|*[!0-9]*) err "$_l panjang prefix harus bilangan: $_v" ;; esac
-    [ "$_len" -le 32 ] 2>/dev/null || err "$_l panjang prefix harus 0..32: $_v"
+    case "$_len" in ''|*[!0-9]*) err "$_l prefix length must be a number: $_v" ;; esac
+    [ "$_len" -le 32 ] 2>/dev/null || err "$_l prefix length must be 0..32: $_v"
 }
 
 # --- B12: validator tambahan, SALINAN titian-bgp.sh (drift B5: salinan ini
 # dulu tidak punya IPv6/RD/bytestring/define; ditambah untuk 5-45/5-64/65/66) ---
 valid_ipv6() { # valid_ipv6 <nilai> <label> — IPv6, '::' maks sekali, grup 1-4 hex
     _v="$1"; _l="$2"
-    case "$_v" in *:*) ;; *) err "$_l harus alamat IPv6: $_v" ;; esac
-    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l harus alamat IPv6 (karakter tidak valid): $_v" ;; esac
-    case "$_v" in *[!:]:) err "$_l harus alamat IPv6 (':' tunggal di akhir): $_v" ;; esac
-    case "$_v" in :[!:]*) err "$_l harus alamat IPv6 (':' di awal tanpa '::'): $_v" ;; esac
+    case "$_v" in *:*) ;; *) err "$_l must be an IPv6 address: $_v" ;; esac
+    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l must be an IPv6 address (invalid character): $_v" ;; esac
+    case "$_v" in *[!:]:) err "$_l must be an IPv6 address (':' tunggal at the end): $_v" ;; esac
+    case "$_v" in :[!:]*) err "$_l must be an IPv6 address (':' at the start without '::'): $_v" ;; esac
     _t=${_v#*::}
-    case "$_t" in *::*) err "$_l harus alamat IPv6 ('::' hanya boleh sekali): $_v" ;; esac
+    case "$_t" in *::*) err "$_l must be an IPv6 address ('::' only allowed sekali): $_v" ;; esac
     _dc=0; case "$_v" in *::*) _dc=1 ;; esac
     _ng=0; _r="$_v"
     case "$_r" in *.*)
@@ -131,22 +131,22 @@ valid_ipv6() { # valid_ipv6 <nilai> <label> — IPv6, '::' maks sekali, grup 1-4
     while [ -n "$_r" ]; do
         case "$_r" in *:*) _g=${_r%%:*}; _r=${_r#*:} ;; *) _g="$_r"; _r="" ;; esac
         [ -z "$_g" ] && continue
-        case "$_g" in ?|??|???|????) ;; *) err "$_l harus alamat IPv6 (grup 1-4 digit hex): $_v" ;; esac
+        case "$_g" in ?|??|???|????) ;; *) err "$_l must be an IPv6 address (group 1-4 digits hex): $_v" ;; esac
         _ng=$((_ng + 1))
     done
     if [ "$_dc" = "1" ]; then
-        [ "$_ng" -le 7 ] 2>/dev/null || err "$_l harus alamat IPv6 (terlalu banyak grup untuk '::'): $_v"
+        [ "$_ng" -le 7 ] 2>/dev/null || err "$_l must be an IPv6 address (too many group for '::'): $_v"
     else
-        [ "$_ng" -eq 8 ] 2>/dev/null || err "$_l harus alamat IPv6 (tanpa '::' harus 8 grup): $_v"
+        [ "$_ng" -eq 8 ] 2>/dev/null || err "$_l must be an IPv6 address (without '::' must be 8 group): $_v"
     fi
 }
 valid_prefix6() { # valid_prefix6 <nilai> <label> — CIDR IPv6
     _v="$1"; _l="$2"
-    case "$_v" in */*) ;; *) err "$_l harus prefix CIDR IPv6: $_v" ;; esac
+    case "$_v" in */*) ;; *) err "$_l must be a prefix CIDR IPv6: $_v" ;; esac
     _ip=${_v%/*}; _len=${_v#*/}
     valid_ipv6 "$_ip" "$_l"
-    case "$_len" in ''|*[!0-9]*) err "$_l panjang prefix harus bilangan: $_v" ;; esac
-    [ "$_len" -le 128 ] 2>/dev/null || err "$_l panjang prefix harus 0..128: $_v"
+    case "$_len" in ''|*[!0-9]*) err "$_l prefix length must be a number: $_v" ;; esac
+    [ "$_len" -le 128 ] 2>/dev/null || err "$_l prefix length must be 0..128: $_v"
 }
 valid_prefix_any() { # <nilai> <label> — CIDR IPv4 atau IPv6
     case "$1" in *:*)
@@ -162,17 +162,17 @@ valid_ip_any() { # <nilai> <label> — IPv4 atau IPv6 (salinan titian-bgp.sh, B1
 }
 valid_rd() { # <nilai> <label> — RD: ASN:u32 | ASN4:u16 | IP:u32
     _b8v="$1"; _b8l="$2"
-    case "$_b8v" in *:*) ;; *) err "$_b8l harus RD (ASN:u32 | ASN4:u16 | IP:u32): $_b8v" ;; esac
+    case "$_b8v" in *:*) ;; *) err "$_b8l must be an RD (ASN:u32 | ASN4:u16 | IP:u32): $_b8v" ;; esac
     _b8r1=${_b8v%%:*}; _b8r2=${_b8v#*:}
-    case "$_b8r2" in *:*|''|*[!0-9]*) err "$_b8l RD bagian kedua harus angka: $_b8v" ;; esac
+    case "$_b8r2" in *:*|''|*[!0-9]*) err "$_b8l RD section second must be a number: $_b8v" ;; esac
     case "$_b8r1" in *.*)
         valid_ipv4 "$_b8r1" "$_b8l (RD IP)"
-        [ "$_b8r2" -le 65535 ] 2>/dev/null || err "$_b8l RD bentuk IP:u32 butuh u32 0..65535: $_b8v" ;;
+        [ "$_b8r2" -le 65535 ] 2>/dev/null || err "$_b8l RD IP:u32 form requires u32 0..65535: $_b8v" ;;
         *)
-        case "$_b8r1" in ''|*[!0-9]*) err "$_b8l RD ASN harus angka: $_b8v" ;; esac
-        [ "$_b8r1" -le 4294967295 ] 2>/dev/null || err "$_b8l RD ASN harus 0..4294967295: $_b8v"
-        [ "$_b8r2" -le 4294967295 ] 2>/dev/null || err "$_b8l RD bagian kedua harus 0..4294967295: $_b8v"
-        { [ "$_b8r1" -le 65535 ] 2>/dev/null || [ "$_b8r2" -le 65535 ] 2>/dev/null; } || err "$_b8l RD butuh bentuk ASN:u32 (ASN 0..65535) atau ASN4:u16 (u16 0..65535): $_b8v" ;;
+        case "$_b8r1" in ''|*[!0-9]*) err "$_b8l RD ASN must be a number: $_b8v" ;; esac
+        [ "$_b8r1" -le 4294967295 ] 2>/dev/null || err "$_b8l RD ASN must be 0..4294967295: $_b8v"
+        [ "$_b8r2" -le 4294967295 ] 2>/dev/null || err "$_b8l RD section second must be 0..4294967295: $_b8v"
+        { [ "$_b8r1" -le 65535 ] 2>/dev/null || [ "$_b8r2" -le 65535 ] 2>/dev/null; } || err "$_b8l RD requires form ASN:u32 (ASN 0..65535) or ASN4:u16 (u16 0..65535): $_b8v" ;;
     esac
 }
 valid_bytestring() { # <nilai> <label> — bytestring (Bab 5.2 No 20)
@@ -180,16 +180,16 @@ valid_bytestring() { # <nilai> <label> — bytestring (Bab 5.2 No 20)
     case "$_b8v" in
         from_hex\(\"*\"\))
             _b8h=$(printf '%s' "$_b8v" | sed 's/^from_hex("//; s/")$//')
-            case "$_b8h" in ''|*[!0-9a-fA-F.:-]*) err "$_b8l from_hex: isi harus digit hex + pemisah . : - : $_b8v" ;; esac
-            case "$_b8h" in *[0-9a-fA-F]*) ;; *) err "$_b8l from_hex: butuh minimal 1 digit hex: $_b8v" ;; esac ;;
+            case "$_b8h" in ''|*[!0-9a-fA-F.:-]*) err "$_b8l from_hex: fill must be digit hex + separator . : - : $_b8v" ;; esac
+            case "$_b8h" in *[0-9a-fA-F]*) ;; *) err "$_b8l from_hex: requires at least 1 digit hex: $_b8v" ;; esac ;;
         'hex:'*)
             _b8h=${_b8v#hex:}
-            case "$_b8h" in ''|*[!0-9a-fA-F:]*) err "$_b8l bytestring hex: harus byte hex dipisah ':' (mis. hex:0e:10:20): $_b8v" ;; esac ;;
+            case "$_b8h" in ''|*[!0-9a-fA-F:]*) err "$_b8l bytehex string: must be byte hex separated ':' (e.g. hex:0e:10:20): $_b8v" ;; esac ;;
         *)
-            case "$_b8v" in *[!0-9a-fA-F]*) err "$_b8l bytestring tanpa prefix hex: wajib string hex (tanpa spasi): $_b8v" ;; esac
+            case "$_b8v" in *[!0-9a-fA-F]*) err "$_b8l bytestring without prefix hex: must hex string (without spaces): $_b8v" ;; esac
             _b8n=${#_b8v}
-            [ $(( _b8n % 2 )) -eq 0 ] || err "$_b8l bytestring tanpa prefix hex: jumlah digit harus genap: $_b8v"
-            [ "$_b8n" -ge 32 ] || err "$_b8l bytestring tanpa prefix hex: wajib >= 16 byte (32 digit hex); yang pendek wajib prefix hex: : $_b8v" ;;
+            [ $(( _b8n % 2 )) -eq 0 ] || err "$_b8l bytestring without prefix hex: number digit must be even: $_b8v"
+            [ "$_b8n" -ge 32 ] || err "$_b8l bytestring without hex prefix: must be >= 16 bytes (32 hex digits); short ones must have a hex: prefix: $_b8v" ;;
     esac
 }
 define_exists() {
@@ -209,25 +209,25 @@ valid_int_component() {
             return 0 ;;
     esac
     case "$_b8c" in
-        0x*) case "$_b8c" in 0x*[!0-9a-fA-F]*) err "$_b8l komponen int hex tidak valid: $_b8c" ;; esac; return 0 ;;
+        0x*) case "$_b8c" in 0x*[!0-9a-fA-F]*) err "$_b8l invalid hex int component: $_b8c" ;; esac; return 0 ;;
         ''|*[!0-9]*) ;;
         *) valid_u32 "$_b8c" "$_b8l"; return 0 ;;
     esac
     # Karakter yang diizinkan: digit/nama/+-*/.- (kurung dicek seimbang di bawah).
     _b8noparens=$(printf '%s' "$_b8c" | tr -d '()')
     case "$_b8noparens" in
-        *[!0-9A-Za-z_+*/.-]*) err "$_b8l komponen int mengandung karakter tidak valid: $_b8c" ;;
+        *[!0-9A-Za-z_+*/.-]*) err "$_b8l int component contains an invalid character: $_b8c" ;;
     esac
     # Kurung harus seimbang.
     _b8o=$(printf '%s' "$_b8c" | tr -cd '(' | wc -c); _b8cl=$(printf '%s' "$_b8c" | tr -cd ')' | wc -c)
-    [ "$_b8o" = "$_b8cl" ] || err "$_b8l komponen int kurung tidak seimbang: $_b8c"
+    [ "$_b8o" = "$_b8cl" ] || err "$_b8l component int kurung unbalanced: $_b8c"
     case "$_b8c" in
         *[-+*/]*) return 0 ;;  # ekspresi (mengandung operator)
         *'('*) return 0 ;;     # ekspresi berkurung
         *')'*) return 0 ;;
     esac
     # Kata tunggal = nama define (wajib terdaftar).
-    define_exists "$_b8c" || err "$_b8l komponen int '$_b8c' bukan angka/ekspresi/define terdaftar (define di global -> define-add, atau define-int di BGP)"
+    define_exists "$_b8c" || err "$_b8l int component '$_b8c' is not a registered number/expression/define (define in global -> define-add, or define-int in BGP)"
 }
 # split_set_elements <ISI-DALAM-[...]> — cetak tiap elemen per baris,
 # pisah koma di kedalaman kurung 0.
@@ -254,45 +254,45 @@ valid_set_elem_norange() {
     _b8t="$1"; _b8e="$2"; _b8l="$3"
     case "$_b8e" in
         '*') return 0 ;;
-        '['*']') err "$_b8l elemen set tidak boleh set bersarang: $_b8e" ;;
+        '['*']') err "$_b8l element set must not set bersarang: $_b8e" ;;
     esac
     case "$_b8t" in
         int-set) valid_int_component "$_b8e" "$_b8l"; return 0 ;;
         pair-set)
-            case "$_b8e" in '('*')') ;; *) _b8e2="$_b8e"; case "$_b8e2" in *[!0-9A-Za-z_]* ) err "$_b8l elemen pair-set harus (AA,NN) atau nama define: $_b8e" ;; esac; define_exists "$_b8e" || err "$_b8l elemen pair-set '$_b8e' bukan (AA,NN)/define terdaftar"; return 0 ;; esac
+            case "$_b8e" in '('*')') ;; *) _b8e2="$_b8e"; case "$_b8e2" in *[!0-9A-Za-z_]* ) err "$_b8l element pair-set must be (AA,NN) or define name: $_b8e" ;; esac; define_exists "$_b8e" || err "$_b8l element pair-set '$_b8e' not (AA,NN)/define registered"; return 0 ;; esac
             _b8p=${_b8e#(}; _b8p=${_b8p%)}
-            case "$_b8p" in *,*) ;; *) err "$_b8l elemen pair-set harus (AA,NN): $_b8e" ;; esac
+            case "$_b8p" in *,*) ;; *) err "$_b8l element pair-set must be (AA,NN): $_b8e" ;; esac
             valid_int_component "${_b8p%%,*}" "$_b8l"; valid_int_component "${_b8p#*,}" "$_b8l"; return 0 ;;
         quad-set) valid_ipv4 "$_b8e" "$_b8l"; return 0 ;;
         ip-set) valid_ip_any "$_b8e" "$_b8l"; return 0 ;;
         prefix-set) valid_prefix_any "$_b8e" "$_b8l"; return 0 ;;
         ec-set)
-            case "$_b8e" in '('*')') ;; *) case "$_b8e" in *[!0-9A-Za-z_]* ) err "$_b8l elemen ec-set harus (rt|ro, A, B) atau nama define: $_b8e" ;; esac; define_exists "$_b8e" || err "$_b8l elemen ec-set '$_b8e' bukan (rt|ro, A, B)/define terdaftar"; return 0 ;; esac
+            case "$_b8e" in '('*')') ;; *) case "$_b8e" in *[!0-9A-Za-z_]* ) err "$_b8l element ec-set must be (rt|ro, A, B) or define name: $_b8e" ;; esac; define_exists "$_b8e" || err "$_b8l element ec-set '$_b8e' not (rt|ro, A, B)/define registered"; return 0 ;; esac
             _b8p=${_b8e#(}; _b8p=${_b8p%)}
-            case "$_b8p" in *,*,*) ;; *) err "$_b8l elemen ec-set harus (rt|ro, A, B): $_b8e" ;; esac
+            case "$_b8p" in *,*,*) ;; *) err "$_b8l element ec-set must be (rt|ro, A, B): $_b8e" ;; esac
             _b8k=${_b8p%%,*}; _b8r=${_b8p#*,}; _b8a=${_b8r%%,*}; _b8b=${_b8r#*,}
-            case "$_b8k" in rt|ro) ;; *) err "$_b8l elemen ec-set tipe harus rt|ro: $_b8e" ;; esac
+            case "$_b8k" in rt|ro) ;; *) err "$_b8l element ec-set type must be rt|ro: $_b8e" ;; esac
             # A10: (rt, *, 3) DILARANG — wildcard ASN butuh wildcard juga di B.
-            case "$_b8a" in '*') case "$_b8b" in '*') ;; *) err "$_b8l elemen ec-set (rt, *, X) dilarang docs A10 — pakai (rt, *, *): $_b8e" ;; esac ;; esac
+            case "$_b8a" in '*') case "$_b8b" in '*') ;; *) err "$_b8l element ec-set (rt, *, X) dilarang docs A10 — use (rt, *, *): $_b8e" ;; esac ;; esac
             valid_int_component "$_b8a" "$_b8l"; valid_int_component "$_b8b" "$_b8l"; return 0 ;;
         lc-set)
-            case "$_b8e" in '('*')') ;; *) case "$_b8e" in *[!0-9A-Za-z_]* ) err "$_b8l elemen lc-set harus (A,B,C) atau nama define: $_b8e" ;; esac; define_exists "$_b8e" || err "$_b8l elemen lc-set '$_b8e' bukan (A,B,C)/define terdaftar"; return 0 ;; esac
+            case "$_b8e" in '('*')') ;; *) case "$_b8e" in *[!0-9A-Za-z_]* ) err "$_b8l element lc-set must be (A,B,C) or define name: $_b8e" ;; esac; define_exists "$_b8e" || err "$_b8l element lc-set '$_b8e' not (A,B,C)/define registered"; return 0 ;; esac
             _b8p=${_b8e#(}; _b8p=${_b8p%)}
-            case "$_b8p" in *,*,*) ;; *) err "$_b8l elemen lc-set harus (A,B,C): $_b8e" ;; esac
+            case "$_b8p" in *,*,*) ;; *) err "$_b8l element lc-set must be (A,B,C): $_b8e" ;; esac
             _b8a=${_b8p%%,*}; _b8r=${_b8p#*,}; _b8b=${_b8r%%,*}; _b8c=${_b8r#*,}
             # A10: field spesifik sesudah wildcard dilarang.
-            case "$_b8a" in '*') case "$_b8b$_b8c" in '**') ;; *) err "$_b8l elemen lc-set wildcard di A butuh wildcard juga di B,C: $_b8e" ;; esac ;; esac
-            case "$_b8b" in '*') case "$_b8c" in '*') ;; *) err "$_b8l elemen lc-set wildcard di B butuh wildcard juga di C: $_b8e" ;; esac ;; esac
+            case "$_b8a" in '*') case "$_b8b$_b8c" in '**') ;; *) err "$_b8l element lc-set wildcard in A requires wildcard also in B,C: $_b8e" ;; esac ;; esac
+            case "$_b8b" in '*') case "$_b8c" in '*') ;; *) err "$_b8l element lc-set wildcard in B requires wildcard also in C: $_b8e" ;; esac ;; esac
             valid_int_component "$_b8a" "$_b8l"; valid_int_component "$_b8b" "$_b8l"; valid_int_component "$_b8c" "$_b8l"; return 0 ;;
         enum-set)
-            case "$_b8e" in [A-Za-z_][A-Za-z0-9_]*) ;; *) err "$_b8l elemen enum-set harus nama enum/define [A-Za-z_][A-Za-z0-9_]*: $_b8e" ;; esac
+            case "$_b8e" in [A-Za-z_][A-Za-z0-9_]*) ;; *) err "$_b8l element enum-set must be a enum name/define [A-Za-z_][A-Za-z0-9_]*: $_b8e" ;; esac
             return 0 ;;
         rd-set)
-            case "$_b8e" in *[!0-9A-Za-z_:.]* ) err "$_b8l elemen rd-set harus RD (ASN:u32|ASN4:u16|IP:u32) atau nama define: $_b8e" ;; esac
+            case "$_b8e" in *[!0-9A-Za-z_:.]* ) err "$_b8l element rd-set must be an RD (ASN:u32|ASN4:u16|IP:u32) or define name: $_b8e" ;; esac
             case "$_b8e" in *:* ) valid_rd "$_b8e" "$_b8l"; return 0 ;; esac
-            define_exists "$_b8e" || err "$_b8l elemen rd-set '$_b8e' bukan RD/define terdaftar"; return 0 ;;
+            define_exists "$_b8e" || err "$_b8l element rd-set '$_b8e' not RD/define registered"; return 0 ;;
     esac
-    err "$_b8l tipe set tidak dikenal: $_b8t"
+    err "$_b8l unknown set type: $_b8t"
 }
 # valid_set_elem <TYPESET> <ELEM> <label> — elemen set, termasuk range
 # bentuk X..Y (mis. 3..5, (3,4)..(4,8)).
@@ -308,7 +308,7 @@ valid_set_elem() {
                     valid_set_elem_norange "$_b8t" "$_b8x" "$_b8l"
                     valid_set_elem_norange "$_b8t" "$_b8y" "$_b8l"
                     return 0 ;;
-                    *) err "$_b8l range .. antar elemen hanya didukung untuk int-set/pair-set: $_b8e" ;;
+                    *) err "$_b8l range .. between element only supported for int-set/pair-set: $_b8e" ;;
                 esac ;;
             esac
             # B9: `..` di DALAM komponen, mis. (65000,100..109) atau
@@ -321,20 +321,20 @@ valid_set_elem() {
 
 valid_set_typeset() { # <TYPESET> <label>
     case "$1" in
-        enum-set) err "$2: enum-set TIDAK ada di BIRD 2.20 (tidak ada sintaks 'enum set' / variabel enum — nilai enum dipakai inline, mis. bgp_origin ~ [ORIGIN_IGP,ORIGIN_EGP])" ;;
+        enum-set) err "$2: enum-set does NOT exist in BIRD 2.20 (no 'enum set' syntax / enum variables — enum values are used inline, e.g. bgp_origin ~ [ORIGIN_IGP,ORIGIN_EGP])" ;;
         int-set|pair-set|quad-set|ip-set|prefix-set|ec-set|lc-set|rd-set) ;;
-        *) err "$2 tipe set harus int-set|pair-set|quad-set|ip-set|prefix-set|ec-set|lc-set|rd-set: $1" ;;
+        *) err "$2 type set must be int-set|pair-set|quad-set|ip-set|prefix-set|ec-set|lc-set|rd-set: $1" ;;
     esac
 }
 
 valid_set_literal() { # <TYPESET> <LITERAL> <label>
     _b8t="$1"; _b8lit="$2"; _b8l="$3"
     valid_set_typeset "$_b8t" "$_b8l"
-    case "$_b8lit" in '['*']') ;; *) err "$_b8l literal set harus [elemen,...] satu token tanpa spasi: $_b8lit" ;; esac
+    case "$_b8lit" in '['*']') ;; *) err "$_b8l literal set must be [element,...] one token without spaces: $_b8lit" ;; esac
     _b8inner=${_b8lit#\[}; _b8inner=${_b8inner%\]}
-    [ -n "$_b8inner" ] || err "$_b8l literal set kosong [] tidak didukung — hapus deklarasi var-set bila tidak butuh"
+    [ -n "$_b8inner" ] || err "$_b8l literal set empty [] not supported — delete declaration var-set if not needed"
     split_set_elements "$_b8inner" | while IFS= read -r _b8el; do
-        [ -n "$_b8el" ] || err "$_b8l literal set mengandung elemen kosong: $_b8lit"
+        [ -n "$_b8el" ] || err "$_b8l literal set contain element empty: $_b8lit"
         valid_set_elem "$_b8t" "$_b8el" "$_b8l"
     done || exit 33
 }
@@ -352,7 +352,7 @@ method_elem_bird() {
         case "$_b8o:$_b8vt" in
             bgp_community:pair|bgp_community:pair-set|bgp_community:clist|bgp_cluster_list:quad|bgp_cluster_list:quad-set|bgp_cluster_list:clist|bgp_ext_community:ec|bgp_ext_community:ec-set|bgp_ext_community:eclist|bgp_large_community:lc|bgp_large_community:lc-set|bgp_large_community:lclist)
                 printf '%s' "$_b8a"; return 0 ;;
-            *) err "method: variabel $_b8a (tipe $_b8vt) bukan elemen/set $_b8o" ;;
+            *) err "method: variable $_b8a (type $_b8vt) not element/set $_b8o" ;;
         esac
     }
     case "$_b8o" in
@@ -362,7 +362,7 @@ method_elem_bird() {
                 *:*)
                     valid_community "$_b8a" "method bgp_community"
                     printf '( %s, %s )' "${_b8a%%:*}" "${_b8a#*:}"; return 0 ;;
-                *) err "method: bgp_community.add/.delete butuh pair (AA,NN) atau AA:NN: $_b8a" ;;
+                *) err "method: bgp_community.add/.delete requires pair (AA,NN) or AA:NN: $_b8a" ;;
             esac ;;
         bgp_cluster_list) valid_ipv4 "$_b8a" "method bgp_cluster_list"; printf '%s' "$_b8a"; return 0 ;;
         bgp_ext_community) valid_ec "$_b8a" "method bgp_ext_community"; printf '( %s )' "$(printf '%s' "${_b8a#(}" | sed 's/)$//; s/,/, /g')"; return 0 ;;
@@ -377,38 +377,38 @@ method_elem_bird() {
 
 method_to_bird() {
     _b8mc="$1"; _b8vl="$2"
-    case "$_b8mc" in *.*'('*')') ;; *'.empty') ;; *'.empty()') ;; *) err "method: bentuk harus OBJ.METHOD(args) atau OBJ.empty: $_b8mc" ;; esac
+    case "$_b8mc" in *.*'('*')') ;; *'.empty') ;; *'.empty()') ;; *) err "method: form must be OBJ.METHOD(args) or OBJ.empty: $_b8mc" ;; esac
     _b8obj=${_b8mc%%.*}; _b8rest=${_b8mc#*.}
-    case "$_b8obj" in bgp_community|bgp_ext_community|bgp_large_community|bgp_cluster_list|bgp_path) ;; *) err "method: objek harus bgp_community|bgp_ext_community|bgp_large_community|bgp_cluster_list|bgp_path: $_b8mc" ;; esac
+    case "$_b8obj" in bgp_community|bgp_ext_community|bgp_large_community|bgp_cluster_list|bgp_path) ;; *) err "method: object must be bgp_community|bgp_ext_community|bgp_large_community|bgp_cluster_list|bgp_path: $_b8mc" ;; esac
     case "$_b8rest" in *'('*) _b8m=${_b8rest%%'('*}; _b8args=${_b8rest#*'('}; _b8args=${_b8args%')'} ;; *) _b8m="$_b8rest"; _b8args="" ;; esac
-    case "$_b8m" in add|delete|filter|prepend|empty) ;; *) err "method: METHOD harus add|delete|filter|prepend|empty: $_b8mc" ;; esac
+    case "$_b8m" in add|delete|filter|prepend|empty) ;; *) err "method: METHOD must be add|delete|filter|prepend|empty: $_b8mc" ;; esac
     case "$_b8m" in
         empty)
-            [ -z "$_b8args" ] || err "method: .empty tidak pakai argumen: $_b8mc"
+            [ -z "$_b8args" ] || err "method: .empty not use argument: $_b8mc"
             printf '%s.empty' "$_b8obj"; return 0 ;;
         prepend)
-            [ "$_b8obj" = "bgp_path" ] || err "method: .prepend hanya untuk bgp_path: $_b8mc"
-            [ -n "$_b8args" ] || err "method: .prepend butuh ASN: $_b8mc"
-            case "$_b8args" in *,*) err "method: .prepend hanya 1 ASN: $_b8mc" ;; esac
-            _b8vt=$(var_type "$_b8vl" "$_b8args") && { [ "$_b8vt" = "int" ] || err "method: .prepend argumen variabel harus int: $_b8mc"; printf '%s.prepend(%s)' "$_b8obj" "$_b8args"; return 0; }
+            [ "$_b8obj" = "bgp_path" ] || err "method: .prepend only for bgp_path: $_b8mc"
+            [ -n "$_b8args" ] || err "method: .prepend requires ASN: $_b8mc"
+            case "$_b8args" in *,*) err "method: .prepend only 1 ASN: $_b8mc" ;; esac
+            _b8vt=$(var_type "$_b8vl" "$_b8args") && { [ "$_b8vt" = "int" ] || err "method: .prepend argument variable must be int: $_b8mc"; printf '%s.prepend(%s)' "$_b8obj" "$_b8args"; return 0; }
             valid_asn "$_b8args" "method prepend"
             printf '%s.prepend(%s)' "$_b8obj" "$_b8args"; return 0 ;;
         add)
-            [ "$_b8obj" != "bgp_path" ] || err "method: bgp_path tidak punya .add — pakai .prepend(ASN): $_b8mc"
-            [ -n "$_b8args" ] || err "method: .add butuh 1 elemen: $_b8mc"
+            [ "$_b8obj" != "bgp_path" ] || err "method: bgp_path does not have .add — use .prepend(ASN): $_b8mc"
+            [ -n "$_b8args" ] || err "method: .add requires 1 element: $_b8mc"
             _b8marg=$(method_elem_bird "$_b8obj" "$_b8args" "$_b8vl") || exit 33
             printf '%s.add(%s)' "$_b8obj" "$_b8marg"; return 0 ;;
         delete)
-            [ -n "$_b8args" ] || err "method: .delete butuh argumen: $_b8mc"
+            [ -n "$_b8args" ] || err "method: .delete requires an argument: $_b8mc"
             if [ "$_b8obj" = "bgp_path" ]; then
-                _b8vt=$(var_type "$_b8vl" "$_b8args") && { [ "$_b8vt" = "int" ] || err "method: bgp_path.delete argumen variabel harus int: $_b8mc"; printf '%s.delete(%s)' "$_b8obj" "$_b8args"; return 0; }
+                _b8vt=$(var_type "$_b8vl" "$_b8args") && { [ "$_b8vt" = "int" ] || err "method: bgp_path.delete argument variable must be int: $_b8mc"; printf '%s.delete(%s)' "$_b8obj" "$_b8args"; return 0; }
                 valid_asn "$_b8args" "method bgp_path.delete"
                 printf '%s.delete(%s)' "$_b8obj" "$_b8args"; return 0
             fi
             _b8marg=$(method_elem_bird "$_b8obj" "$_b8args" "$_b8vl") || exit 33
             printf '%s.delete(%s)' "$_b8obj" "$_b8marg"; return 0 ;;
         filter)
-            [ -n "$_b8args" ] || err "method: .filter butuh argumen: $_b8mc"
+            [ -n "$_b8args" ] || err "method: .filter requires an argument: $_b8mc"
             if [ "$_b8obj" = "bgp_path" ]; then
                 valid_bgpmask "$_b8args" "method bgp_path.filter"
                 printf '%s.filter(%s)' "$_b8obj" "$(bgpmask_to_bird "$_b8args")"; return 0
@@ -418,8 +418,8 @@ method_to_bird() {
                 valid_set_literal "$_b8ts" "$_b8args" "method $_b8obj.filter"
                 printf '%s.filter(%s)' "$_b8obj" "$_b8args"; return 0 ;;
                 *)
-                _b8vt=$(var_type "$_b8vl" "$_b8args") || err "method: .filter argumen harus set literal [...] atau variabel set: $_b8mc"
-                case "$_b8vt" in *-set) ;; *) err "method: .filter argumen $_b8args harus variabel set (tipe $_b8vt): $_b8mc" ;; esac
+                _b8vt=$(var_type "$_b8vl" "$_b8args") || err "method: .filter argument must be set literal [...] or variable set: $_b8mc"
+                case "$_b8vt" in *-set) ;; *) err "method: .filter argument $_b8args must be variable set (type $_b8vt): $_b8mc" ;; esac
                 printf '%s.filter(%s)' "$_b8obj" "$_b8args"; return 0 ;;
             esac ;;
     esac
@@ -438,25 +438,25 @@ valid_net_literal() { # valid_net_literal <RINGKAS> <label>
         rd,*)  # B12/5-65 KOREKSI: BIRD 2.20.0 MENOLAK literal `rd ...` di filter
             # (bird -p: "syntax error, unexpected RD"). Cocokkan VPN via
             # net.type=NET_VPN4|NET_VPN6 + net.rd=RD (keduanya rc=0).
-            err "$_nll literal VPN rd,RD,PREFIX DITOLAK BIRD 2.20.0 (bird -p: unexpected RD) — cocokkan VPN via net.type=NET_VPN4|NET_VPN6 + net.rd=RD: $_nl" ;;
+            err "$_nll VPN literal rd,RD,PREFIX rejected BIRD 2.20.0 (bird -p: unexpected RD) — match VPN via net.type=NET_VPN4|NET_VPN6 + net.rd=RD: $_nl" ;;
         *',from,'*)
             _nld=${_nl%%,from,*}; _nls=${_nl#*,from,}
-            case "$_nls" in *,*) err "$_nll literal SADR harus DST,from,SRC (tepat 3 bagian): $_nl" ;; esac
-            [ -n "$_nld" ] && [ -n "$_nls" ] || err "$_nll literal SADR harus DST,from,SRC: $_nl"
+            case "$_nls" in *,*) err "$_nll literal SADR must be DST,from,SRC (exactly 3 section): $_nl" ;; esac
+            [ -n "$_nld" ] && [ -n "$_nls" ] || err "$_nll literal SADR must be DST,from,SRC: $_nl"
             valid_prefix6 "$_nld" "$_nll"; valid_prefix6 "$_nls" "$_nll" ;;
         *',max,'*',as,'*)
             _nlp=${_nl%%,max,*}; _nlr=${_nl#*,max,}; _nlm=${_nlr%%,as,*}; _nla=${_nlr#*,as,}
-            case "$_nla" in *,*) err "$_nll literal ROA harus PREFIX,max,MAXLEN,as,ASN (tepat 5 bagian): $_nl" ;; esac
-            [ -n "$_nlp" ] && [ -n "$_nlm" ] && [ -n "$_nla" ] || err "$_nll literal ROA harus PREFIX,max,MAXLEN,as,ASN: $_nl"
+            case "$_nla" in *,*) err "$_nll literal ROA must be a prefix,max,MAXLEN,as,ASN (exactly 5 section): $_nl" ;; esac
+            [ -n "$_nlp" ] && [ -n "$_nlm" ] && [ -n "$_nla" ] || err "$_nll literal ROA must be a prefix,max,MAXLEN,as,ASN: $_nl"
             valid_prefix_any "$_nlp" "$_nll"
-            case "$_nlm" in ''|*[!0-9]*) err "$_nll literal ROA maxlen harus bilangan: $_nl" ;; esac
+            case "$_nlm" in ''|*[!0-9]*) err "$_nll literal ROA maxlen must be a number: $_nl" ;; esac
             _nlplen=${_nlp#*/}
-            [ "$_nlm" -ge "$_nlplen" ] 2>/dev/null || err "$_nll literal ROA maxlen harus >= panjang prefix ($_nlplen): $_nl"
+            [ "$_nlm" -ge "$_nlplen" ] 2>/dev/null || err "$_nll literal ROA maxlen must be >= prefix length ($_nlplen): $_nl"
             case "$_nlp" in *:*)
-                [ "$_nlm" -le 128 ] 2>/dev/null || err "$_nll literal ROA maxlen harus 0..128: $_nl" ;;
-                *) [ "$_nlm" -le 32 ] 2>/dev/null || err "$_nll literal ROA maxlen harus 0..32: $_nl" ;; esac
+                [ "$_nlm" -le 128 ] 2>/dev/null || err "$_nll literal ROA maxlen must be 0..128: $_nl" ;;
+                *) [ "$_nlm" -le 32 ] 2>/dev/null || err "$_nll literal ROA maxlen must be 0..32: $_nl" ;; esac
             valid_asn "$_nla" "$_nll" ;;
-        *) err "$_nll bukan literal net SADR/VPN/ROA (bentuk: DST,from,SRC | rd,RD,PREFIX | PREFIX,max,MAXLEN,as,ASN): $_nl" ;;
+        *) err "$_nll is not an SADR/VPN/ROA net literal (form: DST,from,SRC | rd,RD,PREFIX | PREFIX,max,MAXLEN,as,ASN): $_nl" ;;
     esac
 }
 net_literal_to_bird() { # net_literal_to_bird <RINGKAS> -> bentuk BIRD (sudah divalidasi)
@@ -483,7 +483,7 @@ prefix_value_to_bird() { # prefix_value_to_bird <ATTR> <NILAI> <label> -> bentuk
 # Semua gagal -> rc 33 via err. Dipakai saat filter-add (fail fast) DAN
 # saat generate (intent bisa diedit tangan; generate memvalidasi ulang).
 valid_op() { # valid_op <op> <label> — operator perbandingan
-    case "$1" in '='|'!='|'<'|'>'|'<='|'>=') ;; *) err "$2 harus =|!=|<|>|<=|>=: $1" ;; esac
+    case "$1" in '='|'!='|'<'|'>'|'<='|'>=') ;; *) err "$2 must be =|!=|<|>|<=|>=: $1" ;; esac
 }
 
 valid_prefix_pattern() { # valid_prefix_pattern <nilai> <label>
@@ -492,13 +492,13 @@ valid_prefix_pattern() { # valid_prefix_pattern <nilai> <label>
     case "$_v" in
         *{*})
             _base=${_v%%\{*}; _rng=${_v#*\{}; _rng=${_rng%\}}
-            case "$_rng" in *,*) ;; *) err "$_l pola {low,high} butuh koma: $_v" ;; esac
+            case "$_rng" in *,*) ;; *) err "$_l pattern {low,high} requires comma: $_v" ;; esac
             _lo=${_rng%%,*}; _hi=${_rng#*,}
-            case "$_lo" in ''|*[!0-9]*) err "$_l low harus bilangan: $_v" ;; esac
-            case "$_hi" in ''|*[!0-9]*) err "$_l high harus bilangan: $_v" ;; esac
-            [ "$_lo" -le 32 ] 2>/dev/null || err "$_l low harus 0..32: $_v"
-            [ "$_hi" -le 32 ] 2>/dev/null || err "$_l high harus 0..32: $_v"
-            [ "$_lo" -le "$_hi" ] 2>/dev/null || err "$_l low harus <= high (low>high tidak valid): $_v"
+            case "$_lo" in ''|*[!0-9]*) err "$_l low must be a number: $_v" ;; esac
+            case "$_hi" in ''|*[!0-9]*) err "$_l high must be a number: $_v" ;; esac
+            [ "$_lo" -le 32 ] 2>/dev/null || err "$_l low must be 0..32: $_v"
+            [ "$_hi" -le 32 ] 2>/dev/null || err "$_l high must be 0..32: $_v"
+            [ "$_lo" -le "$_hi" ] 2>/dev/null || err "$_l low must be <= high (low>high is invalid): $_v"
             valid_prefix "$_base" "$_l"
             ;;
         *+)
@@ -516,13 +516,13 @@ valid_prefix_pattern_any() { # <nilai> <label> — pola prefix v4 ATAU v6 (+|-|{
         case "$_b8v" in
             *{*})
                 _b8base=${_b8v%%\{*}; _b8rng=${_b8v#*\{}; _b8rng=${_b8rng%\}}
-                case "$_b8rng" in *,*) ;; *) err "$_b8l pola {low,high} butuh koma: $_b8v" ;; esac
+                case "$_b8rng" in *,*) ;; *) err "$_b8l pattern {low,high} requires comma: $_b8v" ;; esac
                 _b8lo=${_b8rng%%,*}; _b8hi=${_b8rng#*,}
-                case "$_b8lo" in ''|*[!0-9]*) err "$_b8l low harus bilangan: $_b8v" ;; esac
-                case "$_b8hi" in ''|*[!0-9]*) err "$_b8l high harus bilangan: $_b8v" ;; esac
-                [ "$_b8lo" -le 128 ] 2>/dev/null || err "$_b8l low harus 0..128: $_b8v"
-                [ "$_b8hi" -le 128 ] 2>/dev/null || err "$_b8l high harus 0..128: $_b8v"
-                [ "$_b8lo" -le "$_b8hi" ] 2>/dev/null || err "$_b8l low harus <= high: $_b8v"
+                case "$_b8lo" in ''|*[!0-9]*) err "$_b8l low must be a number: $_b8v" ;; esac
+                case "$_b8hi" in ''|*[!0-9]*) err "$_b8l high must be a number: $_b8v" ;; esac
+                [ "$_b8lo" -le 128 ] 2>/dev/null || err "$_b8l low must be 0..128: $_b8v"
+                [ "$_b8hi" -le 128 ] 2>/dev/null || err "$_b8l high must be 0..128: $_b8v"
+                [ "$_b8lo" -le "$_b8hi" ] 2>/dev/null || err "$_b8l low must be <= high: $_b8v"
                 valid_prefix6 "$_b8base" "$_b8l" ;;
             *+) valid_prefix6 "${_b8v%+}" "$_b8l" ;;
             *-) valid_prefix6 "${_b8v%-}" "$_b8l" ;;
@@ -534,7 +534,7 @@ valid_prefix_pattern_any() { # <nilai> <label> — pola prefix v4 ATAU v6 (+|-|{
 
 valid_bgpmask() { # valid_bgpmask <mask-koma> <label> — elemen: * ? ASN ASN+ A..B
     _v="$1"; _l="$2"
-    [ -n "$_v" ] || err "$_l butuh mask (mis. *,65001,*)"
+    [ -n "$_v" ] || err "$_l requires mask (e.g. *,65001,*)"
     _rest="$_v"
     while [ -n "$_rest" ]; do
         case "$_rest" in *,*) _one=${_rest%%,*}; _rest=${_rest#*,} ;; *) _one="$_rest"; _rest="" ;; esac
@@ -545,7 +545,7 @@ valid_bgpmask() { # valid_bgpmask <mask-koma> <label> — elemen: * ? ASN ASN+ A
             *..*)
                 _a=${_one%%..*}; _b=${_one#*..}
                 valid_asn "$_a" "$_l"; valid_asn "$_b" "$_l"
-                [ "$_a" -le "$_b" ] 2>/dev/null || err "$_l range harus A<=B: $_one" ;;
+                [ "$_a" -le "$_b" ] 2>/dev/null || err "$_l range must be A<=B: $_one" ;;
             *) valid_asn "$_one" "$_l" ;;
         esac
     done
@@ -557,72 +557,72 @@ bgpmask_to_bird() { # <mask-koma> -> "[= e1 e2 ... =]"
 
 valid_community() { # valid_community <nilai> <label> — AA:NN, 0..65535 (salinan bgp, B9)
     _v="$1"; _l="$2"
-    case "$_v" in *:*) ;; *) err "$_l harus AS:NN: $_v" ;; esac
+    case "$_v" in *:*) ;; *) err "$_l must be AS:NN: $_v" ;; esac
     _a=${_v%%:*}; _n=${_v#*:}
-    case "$_a" in ''|*[!0-9]*) err "$_l AS harus angka: $_v" ;; esac
-    case "$_n" in ''|*[!0-9]*) err "$_l NN harus angka: $_v" ;; esac
-    [ "$_a" -le 65535 ] 2>/dev/null || err "$_l AS harus 0..65535: $_v"
-    [ "$_n" -le 65535 ] 2>/dev/null || err "$_l NN harus 0..65535: $_v"
+    case "$_a" in ''|*[!0-9]*) err "$_l AS must be a number: $_v" ;; esac
+    case "$_n" in ''|*[!0-9]*) err "$_l NN must be a number: $_v" ;; esac
+    [ "$_a" -le 65535 ] 2>/dev/null || err "$_l AS must be 0..65535: $_v"
+    [ "$_n" -le 65535 ] 2>/dev/null || err "$_l NN must be 0..65535: $_v"
 }
 valid_ext_community() { # rt:AA:NN | ro:AA:NN (salinan bgp, B9)
     _v="$1"; _l="$2"
-    case "$_v" in rt:*|ro:*) ;; *) err "$_l harus rt:AA:NN atau ro:AA:NN: $_v" ;; esac
+    case "$_v" in rt:*|ro:*) ;; *) err "$_l must be rt:AA:NN or ro:AA:NN: $_v" ;; esac
     _rest=${_v#*:}; _a=${_rest%%:*}; _n=${_rest#*:}
-    case "$_a" in ''|*[!0-9]*) err "$_l AA harus angka: $_v" ;; esac
-    case "$_n" in ''|*[!0-9]*) err "$_l NN harus angka: $_v" ;; esac
-    [ "$_a" -le 4294967295 ] 2>/dev/null || err "$_l AA harus 0..4294967295: $_v"
-    [ "$_n" -le 4294967295 ] 2>/dev/null || err "$_l NN harus 0..4294967295: $_v"
+    case "$_a" in ''|*[!0-9]*) err "$_l AA must be a number: $_v" ;; esac
+    case "$_n" in ''|*[!0-9]*) err "$_l NN must be a number: $_v" ;; esac
+    [ "$_a" -le 4294967295 ] 2>/dev/null || err "$_l AA must be 0..4294967295: $_v"
+    [ "$_n" -le 4294967295 ] 2>/dev/null || err "$_l NN must be 0..4294967295: $_v"
 }
 valid_large_community() { # large:AA:X:NN (salinan bgp, B9)
     _v="$1"; _l="$2"
-    case "$_v" in large:*) ;; *) err "$_l harus large:AA:X:NN: $_v" ;; esac
+    case "$_v" in large:*) ;; *) err "$_l must be large:AA:X:NN: $_v" ;; esac
     _rest=${_v#large:}; _a=${_rest%%:*}; _rest2=${_rest#*:}
     _x=${_rest2%%:*}; _n=${_rest2#*:}
     for _p in "$_a" "$_x" "$_n"; do
-        case "$_p" in ''|*[!0-9]*) err "$_l harus large:AA:X:NN angka semua: $_v" ;; esac
-        [ "$_p" -le 4294967295 ] 2>/dev/null || err "$_l harus 0..4294967295: $_v"
+        case "$_p" in ''|*[!0-9]*) err "$_l must be large:AA:X:NN number all: $_v" ;; esac
+        [ "$_p" -le 4294967295 ] 2>/dev/null || err "$_l must be 0..4294967295: $_v"
     done
 }
 valid_ec() { # <nilai> <label> — EC (rt|ro, A, B) (salinan bgp, B9)
     _ev="$1"; _el="$2"
-    case "$_ev" in '('*')') ;; *) err "$_el harus EC (rt|ro, A, B): $_ev" ;; esac
+    case "$_ev" in '('*')') ;; *) err "$_el must be EC (rt|ro, A, B): $_ev" ;; esac
     _ee=${_ev#(}; _ee=${_ee%)}
-    case "$_ee" in *,*,*) ;; *) err "$_el EC harus tepat 3 komponen: $_ev" ;; esac
+    case "$_ee" in *,*,*) ;; *) err "$_el EC must be exactly 3 component: $_ev" ;; esac
     _ek=${_ee%%,*}; _erest=${_ee#*,}
-    case "$_ek" in rt|ro) ;; *) err "$_el EC tipe harus rt|ro: $_ev" ;; esac
+    case "$_ek" in rt|ro) ;; *) err "$_el EC type must be rt|ro: $_ev" ;; esac
     _ea=${_erest%%,*}; _eb=${_erest#*,}
-    case "$_eb" in *,*) err "$_el EC harus tepat 3 komponen: $_ev" ;; esac
-    case "$_ea" in ''|*[!0-9]*) err "$_el EC A harus angka: $_ev" ;; esac
-    case "$_eb" in ''|*[!0-9]*) err "$_el EC B harus angka: $_ev" ;; esac
-    [ "$_ea" -le 4294967295 ] 2>/dev/null || err "$_el EC A harus 0..4294967295: $_ev"
-    [ "$_eb" -le 4294967295 ] 2>/dev/null || err "$_el EC B harus 0..4294967295: $_ev"
-    { [ "$_ea" -le 65535 ] 2>/dev/null || [ "$_eb" -le 65535 ] 2>/dev/null; } || err "$_el EC butuh bentuk (rt|ro, ASN16, u32) atau (rt|ro, ASN32, u16): $_ev"
+    case "$_eb" in *,*) err "$_el EC must be exactly 3 component: $_ev" ;; esac
+    case "$_ea" in ''|*[!0-9]*) err "$_el EC A must be a number: $_ev" ;; esac
+    case "$_eb" in ''|*[!0-9]*) err "$_el EC B must be a number: $_ev" ;; esac
+    [ "$_ea" -le 4294967295 ] 2>/dev/null || err "$_el EC A must be 0..4294967295: $_ev"
+    [ "$_eb" -le 4294967295 ] 2>/dev/null || err "$_el EC B must be 0..4294967295: $_ev"
+    { [ "$_ea" -le 65535 ] 2>/dev/null || [ "$_eb" -le 65535 ] 2>/dev/null; } || err "$_el EC requires form (rt|ro, ASN16, u32) or (rt|ro, ASN32, u16): $_ev"
 }
 valid_pair() { # <nilai> <label> — pair (AA,NN), tiap komponen 0..65535 (salinan bgp, B16: accessor/print literal pair)
     _b8pv="$1"; _b8pl="$2"
-    case "$_b8pv" in '('*')') ;; *) err "$_b8pl harus pair (AA,NN): $_b8pv" ;; esac
+    case "$_b8pv" in '('*')') ;; *) err "$_b8pl must be a pair (AA,NN): $_b8pv" ;; esac
     _b8pe=${_b8pv#(}; _b8pe=${_b8pe%)}
-    case "$_b8pe" in *,*) ;; *) err "$_b8pl pair harus tepat 2 komponen: $_b8pv" ;; esac
+    case "$_b8pe" in *,*) ;; *) err "$_b8pl pair must be exactly 2 component: $_b8pv" ;; esac
     _b8pa=${_b8pe%%,*}; _b8pn=${_b8pe#*,}
-    case "$_b8pn" in *,*) err "$_b8pl pair harus tepat 2 komponen: $_b8pv" ;; esac
-    case "$_b8pa" in ''|*[!0-9]*) err "$_b8pl pair AS harus angka: $_b8pv" ;; esac
-    case "$_b8pn" in ''|*[!0-9]*) err "$_b8pl pair NN harus angka: $_b8pv" ;; esac
-    [ "$_b8pa" -le 65535 ] 2>/dev/null || err "$_b8pl pair AS harus 0..65535: $_b8pv"
-    [ "$_b8pn" -le 65535 ] 2>/dev/null || err "$_b8pl pair NN harus 0..65535: $_b8pv"
+    case "$_b8pn" in *,*) err "$_b8pl pair must be exactly 2 component: $_b8pv" ;; esac
+    case "$_b8pa" in ''|*[!0-9]*) err "$_b8pl pair AS must be a number: $_b8pv" ;; esac
+    case "$_b8pn" in ''|*[!0-9]*) err "$_b8pl pair NN must be a number: $_b8pv" ;; esac
+    [ "$_b8pa" -le 65535 ] 2>/dev/null || err "$_b8pl pair AS must be 0..65535: $_b8pv"
+    [ "$_b8pn" -le 65535 ] 2>/dev/null || err "$_b8pl pair NN must be 0..65535: $_b8pv"
 }
 valid_lc() { # <nilai> <label> — LC (A,B,C): A 0..4294967295, B/C 0..65535 (salinan bgp, B9)
     _lv="$1"; _ll="$2"
-    case "$_lv" in '('*')') ;; *) err "$_ll harus LC (A,B,C): $_lv" ;; esac
+    case "$_lv" in '('*')') ;; *) err "$_ll must be LC (A,B,C): $_lv" ;; esac
     _le=${_lv#(}; _le=${_le%)}
-    case "$_le" in *,*,*) ;; *) err "$_ll LC harus tepat 3 komponen: $_lv" ;; esac
+    case "$_le" in *,*,*) ;; *) err "$_ll LC must be exactly 3 component: $_lv" ;; esac
     _la=${_le%%,*}; _lr=${_le#*,}; _lb=${_lr%%,*}; _lc=${_lr#*,}
-    case "$_lc" in *,*) err "$_ll LC harus tepat 3 komponen: $_lv" ;; esac
-    case "$_la" in ''|*[!0-9]*) err "$_ll LC A harus angka: $_lv" ;; esac
-    case "$_lb" in ''|*[!0-9]*) err "$_ll LC B harus angka: $_lv" ;; esac
-    case "$_lc" in ''|*[!0-9]*) err "$_ll LC C harus angka: $_lv" ;; esac
-    [ "$_la" -le 4294967295 ] 2>/dev/null || err "$_ll LC A harus 0..4294967295: $_lv"
-    [ "$_lb" -le 65535 ] 2>/dev/null || err "$_ll LC B harus 0..65535: $_lv"
-    [ "$_lc" -le 65535 ] 2>/dev/null || err "$_ll LC C harus 0..65535: $_lv"
+    case "$_lc" in *,*) err "$_ll LC must be exactly 3 component: $_lv" ;; esac
+    case "$_la" in ''|*[!0-9]*) err "$_ll LC A must be a number: $_lv" ;; esac
+    case "$_lb" in ''|*[!0-9]*) err "$_ll LC B must be a number: $_lv" ;; esac
+    case "$_lc" in ''|*[!0-9]*) err "$_ll LC C must be a number: $_lv" ;; esac
+    [ "$_la" -le 4294967295 ] 2>/dev/null || err "$_ll LC A must be 0..4294967295: $_lv"
+    [ "$_lb" -le 65535 ] 2>/dev/null || err "$_ll LC B must be 0..65535: $_lv"
+    [ "$_lc" -le 65535 ] 2>/dev/null || err "$_ll LC C must be 0..65535: $_lv"
 }
 
 # attr_kind <ATTR> -> int | pair | ip | bool | string | prefix | bgppath |
@@ -655,44 +655,44 @@ attr_kind() {
 valid_int_atom() { # valid_int_atom <OPERAND> <VARLIST> <label> — satu operand ekspresi int (B12/5-90/91, salinan titian-bgp.sh)
     _ia="$1"; _ivl="$2"; _il="$3"
     case "$_ia" in ''|*[!0-9]*) ;; *) valid_u32 "$_ia" "$_il"; return 0 ;; esac
-    case "$_ia" in 0x*) case "$_ia" in 0x*[!0-9a-fA-F]*) err "$_il operand hex tidak valid: $_ia" ;; esac; return 0 ;; esac
+    case "$_ia" in 0x*) case "$_ia" in 0x*[!0-9a-fA-F]*) err "$_il invalid hex operand: $_ia" ;; esac; return 0 ;; esac
     _ivt=$(var_type "$_ivl" "$_ia") && [ "$_ivt" = "int" ] && return 0
     define_exists "$_ia" && return 0
     [ "$(attr_kind "$_ia")" = "int" ] && return 0
     accessor_bird "$_ia" "$_ivl" >/dev/null 2>&1 && return 0  # B16/5-46..50: p.asn / c.data1 (int)
-    err "$_il operand int tidak dikenal (harus bilangan/hex/variabel-int/define/atribut-int/accessor .asn/.data): $_ia"
+    err "unknown $_il int operand (must be a number/hex/int-variable/define/int-attribute/accessor .asn/.data): $_ia"
 }
 valid_int_expr() { # valid_int_expr <NILAI> <VARLIST> <label> — literal/var/define/atribut-int/ekspresi aritmetika (+ - * / dan kurung, B12/5-90/91); otoritas akhir bird -p; pembagian nol BIRD = runtime error (bukan parse error)
     # B12: unescape klish (lihat cond_to_bird) — nilai int via klish bisa
     # membawa "\(" / "\>" dari substitusi ACTION.
     set -- "$(klish_unescape "$1")" "$2" "$3"
     _ie="$1"; _ivl="$2"; _il="$3"
-    [ -n "$_ie" ] || err "$_il ekspresi int tidak boleh kosong"
+    [ -n "$_ie" ] || err "$_il expression int must not be empty"
     _iebad=$(printf '%s' "$_ie" | tr -d '0-9A-Za-z_+*/().-')
-    [ -z "$_iebad" ] || err "$_il ekspresi int mengandung karakter tidak valid: $_ie"
+    [ -z "$_iebad" ] || err "$_il int expression contains an invalid character: $_ie"
     _ieo=$(printf '%s' "$_ie" | tr -cd '(' | wc -c); _iec=$(printf '%s' "$_ie" | tr -cd ')' | wc -c)
-    [ "$_ieo" = "$_iec" ] || err "$_il ekspresi int kurung tidak seimbang: $_ie"
+    [ "$_ieo" = "$_iec" ] || err "$_il expression int kurung unbalanced: $_ie"
     _iecur=""; _ierest="$_ie"; _ieprev="start"
     while [ -n "$_ierest" ]; do
         _iech=${_ierest%"${_ierest#?}"}; _ierest=${_ierest#?}
         case "$_iech" in
             '+'|'-'|'*'|'/')
-                case "$_ieprev" in operand|close) ;; *) err "$_il ekspresi int: operator '$_iech' di posisi salah: $_ie" ;; esac
+                case "$_ieprev" in operand|close) ;; *) err "$_il expression int: operator '$_iech' in position wrong: $_ie" ;; esac
                 [ -n "$_iecur" ] && { valid_int_atom "$_iecur" "$_ivl" "$_il" || exit 33; _iecur=""; }
                 _ieprev="op" ;;
             '(')
-                case "$_ieprev" in start|op|open) ;; *) err "$_il ekspresi int: '(' di posisi salah: $_ie" ;; esac
+                case "$_ieprev" in start|op|open) ;; *) err "$_il expression int: '(' in position wrong: $_ie" ;; esac
                 _ieprev="open" ;;
             ')')
-                case "$_ieprev" in operand|close) ;; *) err "$_il ekspresi int: ')' di posisi salah (kurung kosong?): $_ie" ;; esac
+                case "$_ieprev" in operand|close) ;; *) err "$_il expression int: ')' in position wrong (kurung empty?): $_ie" ;; esac
                 [ -n "$_iecur" ] && { valid_int_atom "$_iecur" "$_ivl" "$_il" || exit 33; _iecur=""; }
                 _ieprev="close" ;;
             *)
-                case "$_ieprev" in start|op|open|operand) ;; *) err "$_il ekspresi int: karakter '$_iech' di posisi salah: $_ie" ;; esac
+                case "$_ieprev" in start|op|open|operand) ;; *) err "$_il expression int: character '$_iech' in position wrong: $_ie" ;; esac
                 _iecur="$_iecur$_iech"; _ieprev="operand" ;;
         esac
     done
-    case "$_ieprev" in operand|close) ;; *) err "$_il ekspresi int diakhiri operator/kurung buka: $_ie" ;; esac
+    case "$_ieprev" in operand|close) ;; *) err "$_il expression int diakhiri operator/kurung open: $_ie" ;; esac
     [ -n "$_iecur" ] && { valid_int_atom "$_iecur" "$_ivl" "$_il" || exit 33; }
     return 0
 }
@@ -703,26 +703,26 @@ valid_attr_value() { # valid_attr_value <ATTR> <NILAI> <label> [VARLIST] — B12
         int) valid_int_expr "$2" "${4:-}" "$3" ;;
         bytestring) valid_bytestring "$2" "$3" ;;
         pair)
-            case "$2" in '('*','*')') ;; *) err "$3 harus pair (AA,NN): $2" ;; esac
+            case "$2" in '('*','*')') ;; *) err "$3 must be a pair (AA,NN): $2" ;; esac
             _vv_pa=${2#(}; _vv_pa=${_vv_pa%)}; _vv_a=${_vv_pa%%,*}; _vv_n=${_vv_pa#*,}
-            case "$_vv_a" in ''|*[!0-9]*) err "$3 pair AS harus angka: $2" ;; esac
-            case "$_vv_n" in ''|*[!0-9]*) err "$3 pair NN harus angka: $2" ;; esac
-            [ "$_vv_a" -le 65535 ] 2>/dev/null || err "$3 pair AS harus 0..65535: $2"
-            [ "$_vv_n" -le 65535 ] 2>/dev/null || err "$3 pair NN harus 0..65535: $2" ;;
-        enum:ORIGIN) case "$2" in ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE) ;; *) err "$3 harus ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE: $2" ;; esac ;;
-        enum:SOURCE) case "$2" in RTS_STATIC|RTS_STATIC_DEVICE|RTS_INHERIT|RTS_DEVICE|RTS_REDIRECT|RTS_RIP|RTS_OSPF|RTS_OSPF_IA|RTS_OSPF_EXT1|RTS_OSPF_EXT2|RTS_BGP|RTS_PIPE|RTS_BABEL|RTS_RPKI) ;; *) err "$3 harus nilai RTS_*: $2" ;; esac ;;
-        enum:DEST) case "$2" in RTD_ROUTER|RTD_DEVICE|RTD_MULTIPATH|RTD_BLACKHOLE|RTD_UNREACHABLE|RTD_PROHIBIT) ;; *) err "$3 harus nilai RTD_*: $2" ;; esac ;;
+            case "$_vv_a" in ''|*[!0-9]*) err "$3 pair AS must be a number: $2" ;; esac
+            case "$_vv_n" in ''|*[!0-9]*) err "$3 pair NN must be a number: $2" ;; esac
+            [ "$_vv_a" -le 65535 ] 2>/dev/null || err "$3 pair AS must be 0..65535: $2"
+            [ "$_vv_n" -le 65535 ] 2>/dev/null || err "$3 pair NN must be 0..65535: $2" ;;
+        enum:ORIGIN) case "$2" in ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE) ;; *) err "$3 must be ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE: $2" ;; esac ;;
+        enum:SOURCE) case "$2" in RTS_STATIC|RTS_STATIC_DEVICE|RTS_INHERIT|RTS_DEVICE|RTS_REDIRECT|RTS_RIP|RTS_OSPF|RTS_OSPF_IA|RTS_OSPF_EXT1|RTS_OSPF_EXT2|RTS_BGP|RTS_PIPE|RTS_BABEL|RTS_RPKI) ;; *) err "$3 must be value RTS_*: $2" ;; esac ;;
+        enum:DEST) case "$2" in RTD_ROUTER|RTD_DEVICE|RTD_MULTIPATH|RTD_BLACKHOLE|RTD_UNREACHABLE|RTD_PROHIBIT) ;; *) err "$3 must be value RTD_*: $2" ;; esac ;;
         ip) valid_ip_any "$2" "$3" ;;
-        bool) case "$2" in true|false) ;; *) err "$3 harus true|false: $2" ;; esac ;;
+        bool) case "$2" in true|false) ;; *) err "$3 must be true|false: $2" ;; esac ;;
         string) valid_nospace "$2" "$3" ;;
         prefix) valid_prefix_any "$2" "$3" ;;
         rd) valid_rd "$2" "$3" ;;
         ec) valid_ec "$2" "$3" ;;
         lc) valid_lc "$2" "$3" ;;
-        enum:NETTYPE) case "$2" in NET_IP4|NET_IP6|NET_IP6_SADR|NET_VPN4|NET_VPN6|NET_ROA4|NET_ROA6|NET_FLOW4|NET_FLOW6|NET_MPLS|NET_ASPA|NET_EVPN) ;; *) err "$3 harus NET_IP4|NET_IP6|NET_IP6_SADR|NET_VPN4|NET_VPN6|NET_ROA4|NET_ROA6|NET_FLOW4|NET_FLOW6|NET_MPLS|NET_ASPA|NET_EVPN: $2" ;; esac ;;
-        enum:RAPREF) case "$2" in RA_PREF_LOW|RA_PREF_MEDIUM|RA_PREF_HIGH) ;; *) err "$3 harus RA_PREF_LOW|RA_PREF_MEDIUM|RA_PREF_HIGH: $2" ;; esac ;;
-        enum:MPLSPOLICY) case "$2" in MPLS_POLICY_NONE|MPLS_POLICY_STATIC|MPLS_POLICY_PREFIX|MPLS_POLICY_AGGREGATE|MPLS_POLICY_VRF) ;; *) err "$3 harus MPLS_POLICY_NONE|STATIC|PREFIX|AGGREGATE|VRF: $2" ;; esac ;;
-        *) err "$3 atribut tidak dikenal / nilainya tidak bisa divalidasi: $1" ;;
+        enum:NETTYPE) case "$2" in NET_IP4|NET_IP6|NET_IP6_SADR|NET_VPN4|NET_VPN6|NET_ROA4|NET_ROA6|NET_FLOW4|NET_FLOW6|NET_MPLS|NET_ASPA|NET_EVPN) ;; *) err "$3 must be NET_IP4|NET_IP6|NET_IP6_SADR|NET_VPN4|NET_VPN6|NET_ROA4|NET_ROA6|NET_FLOW4|NET_FLOW6|NET_MPLS|NET_ASPA|NET_EVPN: $2" ;; esac ;;
+        enum:RAPREF) case "$2" in RA_PREF_LOW|RA_PREF_MEDIUM|RA_PREF_HIGH) ;; *) err "$3 must be RA_PREF_LOW|RA_PREF_MEDIUM|RA_PREF_HIGH: $2" ;; esac ;;
+        enum:MPLSPOLICY) case "$2" in MPLS_POLICY_NONE|MPLS_POLICY_STATIC|MPLS_POLICY_PREFIX|MPLS_POLICY_AGGREGATE|MPLS_POLICY_VRF) ;; *) err "$3 must be MPLS_POLICY_NONE|STATIC|PREFIX|AGGREGATE|VRF: $2" ;; esac ;;
+        *) err "$3 unknown attribute / its value cannot divalidasi: $1" ;;
     esac
 }
 
@@ -789,23 +789,23 @@ valid_set_stmt() { # valid_set_stmt <ATTR> <NILAI> [label] [VARLIST]
     if [ -n "$_vl" ]; then
         _vt=$(var_type "$_vl" "$1") && { valid_var_value "$_vt" "$2" "$_l" "$_vl"; return 0; }
     fi
-    settable_attr "$1" || err "$_l atribut tidak bisa di-set di filter: $1 (RO / hanya method / hanya match — lihat header B5)"
+    settable_attr "$1" || err "$_l attribute cannot set in filter: $1 (RO / only method / only match — see header B5)"
     if [ "$1" = "dest" ]; then
-        case "$2" in RTD_BLACKHOLE|RTD_UNREACHABLE|RTD_PROHIBIT) ;; *) err "$_l dest hanya boleh RTD_BLACKHOLE|RTD_UNREACHABLE|RTD_PROHIBIT (A19): $2" ;; esac
+        case "$2" in RTD_BLACKHOLE|RTD_UNREACHABLE|RTD_PROHIBIT) ;; *) err "$_l dest only allowed RTD_BLACKHOLE|RTD_UNREACHABLE|RTD_PROHIBIT (A19): $2" ;; esac
         return 0
     fi
     if custom_attr_exists "$1"; then
-        valid_u32 "$2" "$_l (atribut int $1)"
+        valid_u32 "$2" "$_l (int attribute $1)"
         return 0
     fi
     valid_attr_value "$1" "$2" "$_l" "$_vl"
     case "$2" in ''|*[!0-9]*) ;; *)  # ekspresi (bukan bilangan polos): rentang dicek bird -p (B12/5-90/91)
     case "$1" in
-        preference) [ "$2" -le 65535 ] 2>/dev/null || err "$_l preference harus 0..65535: $2" ;;
+        preference) [ "$2" -le 65535 ] 2>/dev/null || err "$_l preference must be 0..65535: $2" ;;
         net.len|bgp_path.len|bgp_community.len) ;; # u32 sudah cukup
-        weight) { [ "$2" -ge 1 ] 2>/dev/null && [ "$2" -le 256 ] 2>/dev/null; } || err "$_l weight harus 1..256: $2" ;;
-        mpls_label|gw_mpls) [ "$2" -le 1048575 ] 2>/dev/null || err "$_l $1 harus label 20-bit 0..1048575: $2" ;;
-        ospf_metric1) { [ "$2" -ge 1 ] 2>/dev/null && [ "$2" -le 65535 ] 2>/dev/null; } || err "$_l ospf_metric1 harus 1..65535 (docs Bab 6.11, infinity 65535): $2" ;;
+        weight) { [ "$2" -ge 1 ] 2>/dev/null && [ "$2" -le 256 ] 2>/dev/null; } || err "$_l weight must be 1..256: $2" ;;
+        mpls_label|gw_mpls) [ "$2" -le 1048575 ] 2>/dev/null || err "$_l $1 must be label 20-bit 0..1048575: $2" ;;
+        ospf_metric1) { [ "$2" -ge 1 ] 2>/dev/null && [ "$2" -le 65535 ] 2>/dev/null; } || err "$_l ospf_metric1 must be 1..65535 (docs Chapter 6.11, infinity 65535): $2" ;;
     esac
     ;; esac
 }
@@ -817,21 +817,21 @@ unsettable_attr() {
     esac
 }
 valid_unset_attr() { # valid_unset_attr <ATTR> [label]
-    unsettable_attr "$1" || err "${2:-unset} atribut tidak bisa di-unset: $1 (wajib/RO — net/proto/ifindex tidak bisa di-unset)"
+    unsettable_attr "$1" || err "${2:-unset} attribute cannot in-unset: $1 (must/RO — net/proto/ifindex cannot in-unset)"
 }
 valid_var_type() { # valid_var_type <TIPE> <label>
     # B23: quad/bytestring/rd/ec kini diterima (drift B12/B16 TERTUTUP — kanon: titian-bgp.sh).
-    case "$1" in int|bool|pair|ip|prefix|string|quad|bytestring|rd|ec|lc) ;; *) err "$2 tipe variabel harus int|bool|pair|ip|prefix|string|quad|bytestring|rd|ec|lc: $1" ;; esac
+    case "$1" in int|bool|pair|ip|prefix|string|quad|bytestring|rd|ec|lc) ;; *) err "$2 type variable must be int|bool|pair|ip|prefix|string|quad|bytestring|rd|ec|lc: $1" ;; esac
 }
 valid_var_value() { # valid_var_value <TIPE> <NILAI> <label> [VARLIST]
     case "$1" in
         int) valid_int_expr "$2" "${4:-}" "$3" ;;
-        bool) case "$2" in true|false) ;; *) err "$3 harus true|false: $2" ;; esac ;;
+        bool) case "$2" in true|false) ;; *) err "$3 must be true|false: $2" ;; esac ;;
         pair)
-            case "$2" in '('*','*')') ;; *) err "$3 harus pair (AA,NN): $2" ;; esac
+            case "$2" in '('*','*')') ;; *) err "$3 must be a pair (AA,NN): $2" ;; esac
             _vv_pa=${2#(}; _vv_pa=${_vv_pa%)}; _vv_a=${_vv_pa%%,*}; _vv_n=${_vv_pa#*,}
-            [ "$_vv_a" -le 65535 ] 2>/dev/null || err "$3 pair AS harus 0..65535: $2"
-            [ "$_vv_n" -le 65535 ] 2>/dev/null || err "$3 pair NN harus 0..65535: $2" ;;
+            [ "$_vv_a" -le 65535 ] 2>/dev/null || err "$3 pair AS must be 0..65535: $2"
+            [ "$_vv_n" -le 65535 ] 2>/dev/null || err "$3 pair NN must be 0..65535: $2" ;;
         ip) valid_ip_any "$2" "$3" ;;
         prefix) valid_prefix "$2" "$3" ;;
         string) valid_nospace "$2" "$3" ;;
@@ -850,57 +850,57 @@ atom_to_bird() {
     case "$_at" in
         true|false) printf '%s' "$_at"; return 0 ;;
         'defined:'*) _a=${_at#defined:}
-            [ "$(attr_kind "$_a")" != "unknown" ] || custom_attr_exists "$_a" || err "defined() atribut tidak dikenal: $_a"
+            [ "$(attr_kind "$_a")" != "unknown" ] || custom_attr_exists "$_a" || err "defined() unknown attribute: $_a"
             printf 'defined(%s)' "$_a"; return 0 ;;
         '!defined:'*) _a=${_at#!defined:}
-            [ "$(attr_kind "$_a")" != "unknown" ] || custom_attr_exists "$_a" || err "defined() atribut tidak dikenal: $_a"
+            [ "$(attr_kind "$_a")" != "unknown" ] || custom_attr_exists "$_a" || err "defined() unknown attribute: $_a"
             printf '! defined(%s)' "$_a"; return 0 ;;
         'net~'*) _p=${_at#net~}
-            valid_prefix_pattern_any "$_p" "kondisi net~"
+            valid_prefix_pattern_any "$_p" "condition net~"
             case "$_p" in *+|*-|*{*}) printf 'net ~ [ %s ]' "$_p" ;; *) printf 'net ~ [ %s+ ]' "$_p" ;; esac
             return 0 ;;
         'net!~'*) _p=${_at#net!~}  # B16/5-95 (cermin bgp)
-            valid_prefix_pattern_any "$_p" "kondisi net!~"
+            valid_prefix_pattern_any "$_p" "condition net!~"
             case "$_p" in *+|*-|*{*}) printf 'net !~ [ %s ]' "$_p" ;; *) printf 'net !~ [ %s+ ]' "$_p" ;; esac
             return 0 ;;
         'path~'*) _m=${_at#path~}
-            valid_bgpmask "$_m" "kondisi path~"
+            valid_bgpmask "$_m" "condition path~"
             printf 'bgp_path ~ %s' "$(bgpmask_to_bird "$_m")"; return 0 ;;
         'path!~'*) _m=${_at#path!~}  # B16/5-95 (cermin bgp)
-            valid_bgpmask "$_m" "kondisi path!~"
+            valid_bgpmask "$_m" "condition path!~"
             printf 'bgp_path !~ %s' "$(bgpmask_to_bird "$_m")"; return 0 ;;
         'community~'*) _c=${_at#community~}
-            valid_community "$_c" "kondisi community~"
+            valid_community "$_c" "condition community~"
             printf 'bgp_community ~ [ (%s, %s) ]' "${_c%%:*}" "${_c#*:}"; return 0 ;;
         'community!~'*) _c=${_at#community!~}  # B16/5-95 (cermin bgp)
-            valid_community "$_c" "kondisi community!~"
+            valid_community "$_c" "condition community!~"
             printf 'bgp_community !~ [ (%s, %s) ]' "${_c%%:*}" "${_c#*:}"; return 0 ;;
         'ext-community~'*) _c=${_at#ext-community~}
-            valid_ext_community "$_c" "kondisi ext-community~"
+            valid_ext_community "$_c" "condition ext-community~"
             printf 'bgp_ext_community ~ [ (%s, %s, %s) ]' "${_c%%:*}" "$(echo "$_c" | cut -d: -f2)" "$(echo "$_c" | cut -d: -f3)"; return 0 ;;
         'ext-community!~'*) _c=${_at#ext-community!~}  # B16/5-95 (cermin bgp)
-            valid_ext_community "$_c" "kondisi ext-community!~"
+            valid_ext_community "$_c" "condition ext-community!~"
             printf 'bgp_ext_community !~ [ (%s, %s, %s) ]' "${_c%%:*}" "$(echo "$_c" | cut -d: -f2)" "$(echo "$_c" | cut -d: -f3)"; return 0 ;;
         'large-community~'*) _c=${_at#large-community~}
-            valid_large_community "$_c" "kondisi large-community~"
+            valid_large_community "$_c" "condition large-community~"
             printf 'bgp_large_community ~ [ (%s, %s, %s) ]' "$(echo "$_c" | cut -d: -f2)" "$(echo "$_c" | cut -d: -f3)" "$(echo "$_c" | cut -d: -f4)"; return 0 ;;
         'large-community!~'*) _c=${_at#large-community!~}  # B16/5-95 (cermin bgp)
-            valid_large_community "$_c" "kondisi large-community!~"
+            valid_large_community "$_c" "condition large-community!~"
             printf 'bgp_large_community !~ [ (%s, %s, %s) ]' "$(echo "$_c" | cut -d: -f2)" "$(echo "$_c" | cut -d: -f3)" "$(echo "$_c" | cut -d: -f4)"; return 0 ;;
         'src~'*) _p=${_at#src~}
-            valid_prefix_pattern_any "$_p" "kondisi src~"
+            valid_prefix_pattern_any "$_p" "condition src~"
             case "$_p" in *+|*-|*{*}) printf 'net.src ~ [ %s ]' "$_p" ;; *) printf 'net.src ~ [ %s+ ]' "$_p" ;; esac
             return 0 ;;
         'src!~'*) _p=${_at#src!~}  # B16/5-95
-            valid_prefix_pattern_any "$_p" "kondisi src!~"
+            valid_prefix_pattern_any "$_p" "condition src!~"
             case "$_p" in *+|*-|*{*}) printf 'net.src !~ [ %s ]' "$_p" ;; *) printf 'net.src !~ [ %s+ ]' "$_p" ;; esac
             return 0 ;;
         'dst~'*) _p=${_at#dst~}
-            valid_prefix_pattern_any "$_p" "kondisi dst~"
+            valid_prefix_pattern_any "$_p" "condition dst~"
             case "$_p" in *+|*-|*{*}) printf 'net.dst ~ [ %s ]' "$_p" ;; *) printf 'net.dst ~ [ %s+ ]' "$_p" ;; esac
             return 0 ;;
         'dst!~'*) _p=${_at#dst!~}  # B16/5-95
-            valid_prefix_pattern_any "$_p" "kondisi dst!~"
+            valid_prefix_pattern_any "$_p" "condition dst!~"
             case "$_p" in *+|*-|*{*}) printf 'net.dst !~ [ %s ]' "$_p" ;; *) printf 'net.dst !~ [ %s+ ]' "$_p" ;; esac
             return 0 ;;
         'net.ip.is_v4') printf 'net.ip.is_v4'; return 0 ;;
@@ -909,89 +909,89 @@ atom_to_bird() {
         '!from.is_v4'|'!gw.is_v4'|'!bgp_next_hop.is_v4') printf '! %s' "${_at#!}"; return 0 ;;
         *'!~set:'*)  # B16/5-95 (WAJIB sebelum ~set: — "X!~set:V" juga cocok pola *~set:*)
             _lhs=${_at%%'!~set:'*}; _var=${_at##*'!~set:'}
-            [ -n "$_lhs" ] && [ -n "$_var" ] || err "kondisi !~set: butuh ATTR!~set:VAR: $_at"
+            [ -n "$_lhs" ] && [ -n "$_var" ] || err "condition !~set: requires ATTR!~set:VAR: $_at"
             _k=$(attr_kind "$_lhs")
-            [ "$_k" != "unknown" ] || err "kondisi !~set: atribut tidak dikenal: $_lhs"
-            _vt=$(var_type "$_vl" "$_var") || err "kondisi !~set: variabel $_var tidak dideklarasikan (var-set di filter ini)"
-            case "$_vt" in *-set) ;; *) err "kondisi !~set: $_var harus variabel set (tipe $_vt): $_at" ;; esac
+            [ "$_k" != "unknown" ] || err "condition !~set: unknown attribute: $_lhs"
+            _vt=$(var_type "$_vl" "$_var") || err "condition !~set: variable $_var not declared (var-set in this filter)"
+            case "$_vt" in *-set) ;; *) err "condition !~set: $_var must be variable set (type $_vt): $_at" ;; esac
             _elem=${_vt%-set}
             case "$_k:$_elem" in
                 int:int|pair:pair|ip:ip|prefix:prefix|rd:rd|ec:ec|lc:lc|bgppath:int) ;;
                 clist:pair|clist:quad|eclist:ec|lclist:lc) ;;
-                *) err "kondisi !~set: tipe elemen set $_var ($_vt) tidak cocok dengan $_lhs ($_k)" ;;
+                *) err "condition !~set: type element set $_var ($_vt) DOES NOT MATCH with $_lhs ($_k)" ;;
             esac
             printf '%s !~ %s' "$_lhs" "$_var"; return 0 ;;
         *'~set:'*)
             _lhs=${_at%%'~set:'*}; _var=${_at##*'~set:'}
-            [ -n "$_lhs" ] && [ -n "$_var" ] || err "kondisi ~set: butuh ATTR~set:VAR: $_at"
+            [ -n "$_lhs" ] && [ -n "$_var" ] || err "condition ~set: requires ATTR~set:VAR: $_at"
             _k=$(attr_kind "$_lhs")
-            [ "$_k" != "unknown" ] || err "kondisi ~set: atribut tidak dikenal: $_lhs"
-            _vt=$(var_type "$_vl" "$_var") || err "kondisi ~set: variabel $_var tidak dideklarasikan (var-set di filter ini)"
-            case "$_vt" in *-set) ;; *) err "kondisi ~set: $_var harus variabel set (tipe $_vt): $_at" ;; esac
+            [ "$_k" != "unknown" ] || err "condition ~set: unknown attribute: $_lhs"
+            _vt=$(var_type "$_vl" "$_var") || err "condition ~set: variable $_var not declared (var-set in this filter)"
+            case "$_vt" in *-set) ;; *) err "condition ~set: $_var must be variable set (type $_vt): $_at" ;; esac
             _elem=${_vt%-set}
             case "$_k:$_elem" in
                 int:int|pair:pair|ip:ip|prefix:prefix|rd:rd|ec:ec|lc:lc|bgppath:int) ;;
                 clist:pair|clist:quad|eclist:ec|lclist:lc) ;;
-                *) err "kondisi ~set: tipe elemen set $_var ($_vt) tidak cocok dengan $_lhs ($_k)" ;;
+                *) err "condition ~set: type element set $_var ($_vt) DOES NOT MATCH with $_lhs ($_k)" ;;
             esac
             printf '%s ~ %s' "$_lhs" "$_var"; return 0 ;;
         'roa:'*'='*)
             _t=${_at#roa:}; _t=${_t%%=*}; _r=${_at#*=}
-            case "$_r" in ROA_VALID|ROA_INVALID|ROA_UNKNOWN) ;; *) err "kondisi roa: hasil harus ROA_VALID|ROA_INVALID|ROA_UNKNOWN: $_r" ;; esac
+            case "$_r" in ROA_VALID|ROA_INVALID|ROA_UNKNOWN) ;; *) err "condition roa: result must be ROA_VALID|ROA_INVALID|ROA_UNKNOWN: $_r" ;; esac
             case "$_t" in *,*,*)  # B12/5-105: bentuk 3-argumen roa_check(TABEL,PREFIX,ASN)
                 _rt=${_t%%,*}; _rr=${_t#*,}; _rp=${_rr%%,*}; _ra=${_rr#*,}
-                case "$_ra" in *,*) err "kondisi roa: harus roa:TABEL,PREFIX,ASN=ROA_* (tepat 3 bagian): $_at" ;; esac
-                [ -n "$_rt" ] && [ -n "$_rp" ] && [ -n "$_ra" ] || err "kondisi roa: harus roa:TABEL,PREFIX,ASN=ROA_*: $_at"
-                roa_table_exists "$_rt" || err "kondisi roa: tabel roa $_rt belum didefinisikan (roa-table $_rt)"
-                case "$_rp" in net) ;; *) valid_prefix_any "$_rp" "kondisi roa prefix" ;; esac
-                case "$_ra" in bgp_path.last) ;; *) valid_asn "$_ra" "kondisi roa ASN" ;; esac
+                case "$_ra" in *,*) err "condition roa: must be roa:TABLE,PREFIX,ASN=ROA_* (exactly 3 section): $_at" ;; esac
+                [ -n "$_rt" ] && [ -n "$_rp" ] && [ -n "$_ra" ] || err "condition roa: must be roa:TABLE,PREFIX,ASN=ROA_*: $_at"
+                roa_table_exists "$_rt" || err "condition roa: roa table $_rt not defined yet (roa-table $_rt)"
+                case "$_rp" in net) ;; *) valid_prefix_any "$_rp" "condition roa prefix" ;; esac
+                case "$_ra" in bgp_path.last) ;; *) valid_asn "$_ra" "condition roa ASN" ;; esac
                 printf 'roa_check(%s, %s, %s) = %s' "$_rt" "$_rp" "$_ra" "$_r"; return 0 ;;
                 *)
-                roa_table_exists "$_t" || err "kondisi roa: tabel roa $_t belum didefinisikan (roa-table $_t)"
+                roa_table_exists "$_t" || err "condition roa: roa table $_t not defined yet (roa-table $_t)"
                 printf 'roa_check(%s) = %s' "$_t" "$_r"; return 0 ;;
             esac ;;
         'aspa:'*'='*)  # B12/5-108: aspa_check 3-argumen (TABEL,PATH,BOOL)
             _t=${_at#aspa:}; _t=${_t%%=*}; _r=${_at#*=}
             case "$_t" in *,*,*)
                 _st=${_t%%,*}; _sr=${_t#*,}; _sp=${_sr%%,*}; _sb=${_sr#*,}
-                case "$_sb" in *,*) err "kondisi aspa: harus aspa:TABEL,PATH,BOOL=ASPA_* (tepat 3 bagian): $_at" ;; esac
-                [ -n "$_st" ] && [ -n "$_sp" ] && [ -n "$_sb" ] || err "kondisi aspa: harus aspa:TABEL,PATH,BOOL=ASPA_*: $_at"
-                aspa_table_exists "$_st" || err "kondisi aspa: tabel aspa $_st belum didefinisikan (aspa-table $_st)"
-                case "$_sp" in bgp_path) ;; *) err "kondisi aspa: PATH harus bgp_path (satu-satunya bgppath): $_sp" ;; esac
-                case "$_sb" in true|up) _sb=true ;; false|down) _sb=false ;; *) err "kondisi aspa: BOOL harus true|up (upstream) atau false|down (downstream): $_sb" ;; esac
-                case "$_r" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "kondisi aspa: hasil harus ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $_r" ;; esac
+                case "$_sb" in *,*) err "condition aspa: must be aspa:TABLE,PATH,BOOL=ASPA_* (exactly 3 section): $_at" ;; esac
+                [ -n "$_st" ] && [ -n "$_sp" ] && [ -n "$_sb" ] || err "condition aspa: must be aspa:TABLE,PATH,BOOL=ASPA_*: $_at"
+                aspa_table_exists "$_st" || err "condition aspa: aspa table $_st not defined yet (aspa-table $_st)"
+                case "$_sp" in bgp_path) ;; *) err "condition aspa: PATH must be bgp_path (the only one bgppath): $_sp" ;; esac
+                case "$_sb" in true|up) _sb=true ;; false|down) _sb=false ;; *) err "condition aspa: BOOL must be true|up (upstream) or false|down (downstream): $_sb" ;; esac
+                case "$_r" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "condition aspa: result must be ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $_r" ;; esac
                 printf 'aspa_check(%s, %s, %s) = %s' "$_st" "$_sp" "$_sb" "$_r"; return 0 ;;
                 *)
-                err "kondisi aspa: harus aspa:TABEL,PATH,BOOL=ASPA_* (bentuk 1-argumen pakai aspa-down:/aspa-up:): $_at" ;;
+                err "condition aspa: must be aspa:TABLE,PATH,BOOL=ASPA_* (1-argument form use aspa-down:/aspa-up:): $_at" ;;
             esac ;;
         'aspa-down:'*'='*)
             _t=${_at#aspa-down:}; _t=${_t%%=*}; _r=${_at#*=}
-            aspa_table_exists "$_t" || err "kondisi aspa-down: tabel aspa $_t belum didefinisikan (aspa-table $_t)"
-            case "$_r" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "kondisi aspa: hasil harus ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $_r" ;; esac
+            aspa_table_exists "$_t" || err "condition aspa-down: aspa table $_t not defined yet (aspa-table $_t)"
+            case "$_r" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "condition aspa: result must be ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $_r" ;; esac
             printf 'aspa_check_downstream(%s) = %s' "$_t" "$_r"; return 0 ;;
         'aspa-up:'*'='*)
             _t=${_at#aspa-up:}; _t=${_t%%=*}; _r=${_at#*=}
-            aspa_table_exists "$_t" || err "kondisi aspa-up: tabel aspa $_t belum didefinisikan (aspa-table $_t)"
-            case "$_r" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "kondisi aspa: hasil harus ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $_r" ;; esac
+            aspa_table_exists "$_t" || err "condition aspa-up: aspa table $_t not defined yet (aspa-table $_t)"
+            case "$_r" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "condition aspa: result must be ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $_r" ;; esac
             printf 'aspa_check_upstream(%s) = %s' "$_t" "$_r"; return 0 ;;
         'call:'*)
             _c=${_at#call:}
             case "$_c" in *'('*) _fn=${_c%%'('*}; _args=${_c#*'('}; _args=${_args%')'} ;;
                 *) _fn="$_c"; _args="" ;;
             esac
-            function_exists "$_fn" || err "kondisi call: fungsi $_fn tidak didefinisikan (function $_fn)"
+            function_exists "$_fn" || err "condition call: function $_fn not defined (function $_fn)"
             _want=$(function_params "$_fn")
             _nwant=0; [ -n "$_want" ] && _nwant=$(printf '%s' "$_want" | wc -w)
             _narg=0; [ -n "$_args" ] && _narg=$(printf '%s' "$_args" | awk -F, '{print NF}')
-            if [ "$_narg" -ne "$_nwant" ]; then err "kondisi call: $_fn butuh $_nwant argumen, diberi $_narg"; fi
+            if [ "$_narg" -ne "$_nwant" ]; then err "condition call: $_fn requires $_nwant arguments, given $_narg"; fi
             printf '%s(%s)' "$_fn" "$_args"; return 0 ;;
         *'!~path')  # B16/5-95 (cermin bgp; WAJIB sebelum ~path)
             _a=${_at%'!~path'}
-            valid_asn "$_a" "kondisi ASN!~path"
+            valid_asn "$_a" "condition ASN!~path"
             printf '%s !~ bgp_path' "$_a"; return 0 ;;
         *'~path')
             _a=${_at%'~path'}
-            valid_asn "$_a" "kondisi ASN~path"
+            valid_asn "$_a" "condition ASN~path"
             printf '%s ~ bgp_path' "$_a"; return 0 ;;
         *'!~'*|*'~'*)  # B16/5-95/96/97 (cermin bgp): bentuk umum ~ / !~
             case "$_at" in
@@ -1009,58 +1009,58 @@ atom_to_bird() {
             case "$_lhs" in *.mask\([0-9]*\))
                 _mbase=${_lhs%%.mask\(*}; _mnum=${_lhs##*.mask\(}; _mnum=${_mnum%\)}
                 case "$_mbase" in net.ip|bgp_next_hop|gw|from) ;;
-                    *) err "kondisi mask: .mask() hanya untuk net.ip|bgp_next_hop|gw|from: $_at" ;;
+                    *) err "condition mask: .mask() only for net.ip|bgp_next_hop|gw|from: $_at" ;;
                 esac
-                case "$_mnum" in ''|*[!0-9]*) err "kondisi mask: N harus bilangan 0..128: $_at" ;; esac
-                [ "$_mnum" -le 128 ] 2>/dev/null || err "kondisi mask: N harus 0..128: $_at"
-                valid_ip_any "$_rhs" "kondisi $_lhs"
+                case "$_mnum" in ''|*[!0-9]*) err "condition mask: N must be a number 0..128: $_at" ;; esac
+                [ "$_mnum" -le 128 ] 2>/dev/null || err "condition mask: N must be 0..128: $_at"
+                valid_ip_any "$_rhs" "condition $_lhs"
                 printf '%s.mask(%s) %s %s' "$_mbase" "$_mnum" "$_op" "$_rhs"; return 0 ;;
             esac
             case "$_lhs" in filter"("*")".min|filter"("*")".max)
-                _fm=$(filter_minmax_bird "$_lhs" "kondisi $_lhs") || exit 33
+                _fm=$(filter_minmax_bird "$_lhs" "condition $_lhs") || exit 33
                 _fobj=${_lhs#filter(}; _fobj=${_fobj%%,*}
                 case "$_fobj" in
-                    bgp_community) valid_attr_value bgp_community.min "$_rhs" "kondisi $_lhs" ;;
-                    bgp_ext_community) valid_attr_value bgp_ext_community.min "$_rhs" "kondisi $_lhs" ;;
-                    bgp_large_community) valid_attr_value bgp_large_community.min "$_rhs" "kondisi $_lhs" ;;
+                    bgp_community) valid_attr_value bgp_community.min "$_rhs" "condition $_lhs" ;;
+                    bgp_ext_community) valid_attr_value bgp_ext_community.min "$_rhs" "condition $_lhs" ;;
+                    bgp_large_community) valid_attr_value bgp_large_community.min "$_rhs" "condition $_lhs" ;;
                 esac
                 printf '%s %s %s' "$_fm" "$_op" "$_rhs"; return 0 ;;
             esac
             _k=$(attr_kind "$_lhs")
             if [ "$_k" != "unknown" ]; then
                 case "$_k" in
-                    int) valid_int_expr "$_rhs" "$_vl" "kondisi $_lhs" ;;
-                    prefix) _rhs=$(prefix_value_to_bird "$_lhs" "$_rhs" "kondisi $_lhs") || exit 33 ;;
-                    *) valid_attr_value "$_lhs" "$_rhs" "kondisi $_lhs" "$_vl" ;;
+                    int) valid_int_expr "$_rhs" "$_vl" "condition $_lhs" ;;
+                    prefix) _rhs=$(prefix_value_to_bird "$_lhs" "$_rhs" "condition $_lhs") || exit 33 ;;
+                    *) valid_attr_value "$_lhs" "$_rhs" "condition $_lhs" "$_vl" ;;
                 esac
                 case "$_k" in pair) _rhs="( $(echo "$_rhs" | sed 's/^(\(.*\))$/\1/; s/,/, /') )" ;; string) _rhs="\"$_rhs\"" ;; esac
                 printf '%s %s %s' "$_lhs" "$_op" "$_rhs"; return 0
             fi
             # B16/5-46..50 (cermin bgp): accessor .asn/.data/.data1/.data2 (hasil int)
             case "$_lhs" in *.asn|*.data|*.data1|*.data2)
-                _acc=$(accessor_bird "$_lhs" "$_vl") || err "kondisi: accessor tidak dikenal: $_lhs (harus variabel pair/lc, literal pair/lc, atau bgp_community/bgp_large_community .min/.max)"
-                valid_int_expr "$_rhs" "$_vl" "kondisi $_lhs"
+                _acc=$(accessor_bird "$_lhs" "$_vl") || err "unknown condition accessor: $_lhs (must be a pair/lc variable, pair/lc literal, or bgp_community/bgp_large_community .min/.max)"
+                valid_int_expr "$_rhs" "$_vl" "condition $_lhs"
                 printf '%s %s %s' "$_acc" "$_op" "$_rhs"; return 0 ;;
             esac
             _vt=$(var_type "$_vl" "$_lhs") || {
                 # B12/5-90/91: LHS ekspresi aritmetika (mis. bgp_path.len+1>2);
                 # validasi di subshell agar err() tidak mematikan proses.
-                if (valid_int_expr "$_lhs" "$_vl" "kondisi $_lhs" 2>/dev/null) && (valid_int_expr "$_rhs" "$_vl" "kondisi $_rhs" 2>/dev/null); then
+                if (valid_int_expr "$_lhs" "$_vl" "condition $_lhs" 2>/dev/null) && (valid_int_expr "$_rhs" "$_vl" "condition $_rhs" 2>/dev/null); then
                     printf '%s %s %s' "$_lhs" "$_op" "$_rhs"; return 0
                 fi
                 continue
             }
             case "$_vt" in
-                int) valid_int_expr "$_rhs" "$_vl" "kondisi variabel $_lhs" ;;
-                bool) case "$_rhs" in true|false) ;; *) err "kondisi variabel bool $_lhs harus true|false: $_rhs" ;; esac ;;
-                string) valid_nospace "$_rhs" "kondisi variabel string $_lhs"; _rvt=$(var_type "$_vl" "$_rhs" 2>/dev/null || true); [ "$_rvt" = "string" ] || _rhs="\"$_rhs\"" ;;
-                *) err "kondisi: variabel $_lhs (tipe $_vt) tidak bisa dibandingkan langsung — hanya int/bool/string" ;;
+                int) valid_int_expr "$_rhs" "$_vl" "condition variable $_lhs" ;;
+                bool) case "$_rhs" in true|false) ;; *) err "condition variable bool $_lhs must be true|false: $_rhs" ;; esac ;;
+                string) valid_nospace "$_rhs" "condition variable string $_lhs"; _rvt=$(var_type "$_vl" "$_rhs" 2>/dev/null || true); [ "$_rvt" = "string" ] || _rhs="\"$_rhs\"" ;;
+                *) err "condition: variable $_lhs (type $_vt) cannot compared directly — only int/bool/string" ;;
             esac
             printf '%s %s %s' "$_lhs" "$_op" "$_rhs"; return 0
             ;;
         esac
     done
-    err "kondisi tidak dikenal: $_at (lihat format COND di header B5)"
+    err "unknown condition: $_at (see format COND in header B5)"
 }
 
 # filter_minmax_bird <ATOM> <label> — filter(OBJ,[set]).min|.max (Bab 5,
@@ -1069,7 +1069,7 @@ atom_to_bird() {
 # B23: kini identik dengan titian-bgp.sh (kanon).
 filter_minmax_bird() {
     _fmatom="$1"; _fml="$2"
-    case "$_fmatom" in filter"("*")".min|filter"("*")".max) ;; *) err "$_fml harus filter(OBJ,[set]).min|.max: $_fmatom" ;; esac
+    case "$_fmatom" in filter"("*")".min|filter"("*")".max) ;; *) err "$_fml must be filter(OBJ,[set]).min|.max: $_fmatom" ;; esac
     _fmobj=${_fmatom#filter(}; _fmobj=${_fmobj%%,*}
     _fmset=${_fmatom#*,}; _fmset=${_fmset%)*}
     _fmsuf=${_fmatom##*)}; _fmsuf=${_fmsuf#.}
@@ -1077,7 +1077,7 @@ filter_minmax_bird() {
         bgp_community) valid_set_literal pair-set "$_fmset" "$_fml" ;;
         bgp_ext_community) valid_set_literal ec-set "$_fmset" "$_fml" ;;
         bgp_large_community) valid_set_literal lc-set "$_fmset" "$_fml" ;;
-        *) err "$_fml objek filter() harus bgp_community|bgp_ext_community|bgp_large_community: $_fmobj" ;;
+        *) err "$_fml object filter() must be bgp_community|bgp_ext_community|bgp_large_community: $_fmobj" ;;
     esac
     printf 'filter(%s, %s).%s' "$_fmobj" "$_fmset" "$_fmsuf"
 }
@@ -1136,35 +1136,35 @@ valid_shell_pattern() {
 # ditangani SEBELUM pemanggilan ini — yang sampai sini hanya bentuk umum.
 generic_match_bird() {
     _gl="$1"; _gr="$2"; _go="$3"; _gvl="$4"
-    [ -n "$_gl" ] && [ -n "$_gr" ] || err "kondisi $_go butuh LHS$_go RHS: $_gl$_go$_gr"
+    [ -n "$_gl" ] && [ -n "$_gr" ] || err "condition $_go requires LHS$_go RHS: $_gl$_go$_gr"
     # LHS atribut ip -> RHS harus prefix (5-97)
     case "$_gl" in
         from|gw|bgp_next_hop|net.ip)
-            valid_prefix_any "$_gr" "kondisi $_gl$_go prefix"
+            valid_prefix_any "$_gr" "condition $_gl$_go prefix"
             printf '%s %s %s' "$_gl" "$_go" "$_gr"; return 0 ;;
         proto|ifname)
             _grt=$(var_type "$_gvl" "$_gr" 2>/dev/null || true)
             if [ "$_grt" = "string" ]; then printf '%s %s %s' "$_gl" "$_go" "$_gr"; return 0; fi
             case "$_gr" in '"'*'"') _gr=${_gr#\"}; _gr=${_gr%\"} ;; esac
-            valid_shell_pattern "$_gr" "kondisi $_gl$_go pola"
+            valid_shell_pattern "$_gr" "condition $_gl$_go pattern"
             printf '%s %s "%s"' "$_gl" "$_go" "$_gr"; return 0 ;;
     esac
     # LHS variabel -> ikut tipenya
     _gt=$(var_type "$_gvl" "$_gl" 2>/dev/null || true)
     case "$_gt" in
         ip)
-            valid_prefix_any "$_gr" "kondisi $_gl$_go prefix"
+            valid_prefix_any "$_gr" "condition $_gl$_go prefix"
             printf '%s %s %s' "$_gl" "$_go" "$_gr"; return 0 ;;
         string)
             _grt=$(var_type "$_gvl" "$_gr" 2>/dev/null || true)
             if [ "$_grt" = "string" ]; then printf '%s %s %s' "$_gl" "$_go" "$_gr"; return 0; fi
             case "$_gr" in '"'*'"') _gr=${_gr#\"}; _gr=${_gr%\"} ;; esac
-            valid_shell_pattern "$_gr" "kondisi $_gl$_go pola"
+            valid_shell_pattern "$_gr" "condition $_gl$_go pattern"
             printf '%s %s "%s"' "$_gl" "$_go" "$_gr"; return 0 ;;
     esac
     # LHS literal IP (5-97: 127.0.0.5 ~ 127.0.0.0/8)
-    if (valid_ip_any "$_gl" "kondisi" 2>/dev/null); then
-        valid_prefix_any "$_gr" "kondisi $_gl$_go prefix"
+    if (valid_ip_any "$_gl" "condition" 2>/dev/null); then
+        valid_prefix_any "$_gr" "condition $_gl$_go prefix"
         printf '%s %s %s' "$_gl" "$_go" "$_gr"; return 0
     fi
     # LHS literal string berkutip (5-96: "eth0" ~ "eth*") — backend langsung;
@@ -1175,10 +1175,10 @@ generic_match_bird() {
         _grt=$(var_type "$_gvl" "$_gr" 2>/dev/null || true)
         if [ "$_grt" = "string" ]; then printf '%s %s %s' "$_gl" "$_go" "$_gr"; return 0; fi
         case "$_gr" in '"'*'"') _gr=${_gr#\"}; _gr=${_gr%\"} ;; esac
-        valid_shell_pattern "$_gr" "kondisi $_gl$_go pola"
+        valid_shell_pattern "$_gr" "condition $_gl$_go pattern"
         printf '%s %s "%s"' "$_gl" "$_go" "$_gr"; return 0 ;;
     esac
-    err "kondisi $_go tidak dikenal: LHS $_gl harus atribut ip/string (from|gw|bgp_next_hop|net.ip|proto|ifname), variabel ip/string, literal IP, atau string berkutip: $_gl$_go$_gr"
+    err "unknown condition $_go: LHS $_gl must be attribute ip/string (from|gw|bgp_next_hop|net.ip|proto|ifname), variable ip/string, literal IP, or string berkutip: $_gl$_go$_gr"
 }
 
 # --- B16: print/printn (Bab 5.6, 5-157/158) ---
@@ -1204,10 +1204,10 @@ print_arg_to_bird() {
         '('*')')
             (valid_pair "$_pe" "print" 2>/dev/null) && { printf '%s' "$_pe"; return 0; }
             (valid_lc "$_pe" "print" 2>/dev/null) && { printf '%s' "$_pe"; return 0; }
-            err "print: literal pair/lc tidak valid: $_pe" ;;
+            err "print: invalid pair/lc literal: $_pe" ;;
     esac
     case "$_pe" in *.asn|*.data|*.data1|*.data2)
-        _ab=$(accessor_bird "$_pe" "$_pvl") || err "print: accessor tidak dikenal: $_pe"
+        _ab=$(accessor_bird "$_pe" "$_pvl") || err "print: unknown accessor: $_pe"
         printf '%s' "$_ab"; return 0 ;;
     esac
     case "$_pe" in ''|*[!0-9]*) ;; *) (valid_u32 "$_pe" "print" 2>/dev/null) && { printf '%s' "$_pe"; return 0; } ;; esac
@@ -1215,25 +1215,25 @@ print_arg_to_bird() {
     _pt=$(var_type "$_pvl" "$_pe" 2>/dev/null || true)
     [ -n "$_pt" ] && { printf '%s' "$_pe"; return 0; }
     [ "$(attr_kind "$_pe")" != "unknown" ] && { printf '%s' "$_pe"; return 0; }
-    err "print: argumen tidak dikenal (harus s:TEKS, \"TEKS\", atribut, variabel, bilangan, accessor .asn/.data, atau literal pair/lc): $_pe"
+    err "print: unknown argument (must be s:TEXT, \"TEXT\", attribute, variable, number, accessor .asn/.data, or pair/lc literal): $_pe"
 }
 
 # print_args_to_bird <ARGS-koma> <VARLIST> -> "ekspr, ekspr, ..." (BIRD).
 # Pisah koma yang peka-kurung (literal pair/lc mengandung koma).
 print_args_to_bird() {
     _pa="$1"; _pvl="$2"
-    [ -n "$_pa" ] || err "print butuh minimal satu argumen"
-    case "$_pa" in *';'*) err "print: argumen tidak boleh mengandung ';': $_pa" ;; esac
+    [ -n "$_pa" ] || err "print requires at least one argument"
+    case "$_pa" in *';'*) err "print: argument must not contain ';': $_pa" ;; esac
     _pout=""; _cur=""; _depth=0; _rest="$_pa"
     while [ -n "$_rest" ]; do
         _ch=${_rest%"${_rest#?}"}
         _rest=${_rest#?}
         case "$_ch" in
             '(') _depth=$((_depth + 1)); _cur="$_cur$_ch" ;;
-            ')') _depth=$((_depth - 1)); [ "$_depth" -ge 0 ] || err "print: kurung tutup tanpa buka: $_pa"; _cur="$_cur$_ch" ;;
+            ')') _depth=$((_depth - 1)); [ "$_depth" -ge 0 ] || err "print: kurung close without open: $_pa"; _cur="$_cur$_ch" ;;
             ',')
                 if [ "$_depth" -eq 0 ]; then
-                    [ -n "$_cur" ] || err "print: argumen kosong (koma ganda/akhir): $_pa"
+                    [ -n "$_cur" ] || err "print: argument empty (comma duplicate/end): $_pa"
                     _pb=$(print_arg_to_bird "$_cur" "$_pvl") || exit 33
                     if [ -z "$_pout" ]; then _pout="$_pb"; else _pout="$_pout, $_pb"; fi
                     _cur=""
@@ -1243,8 +1243,8 @@ print_args_to_bird() {
             *) _cur="$_cur$_ch" ;;
         esac
     done
-    [ "$_depth" -eq 0 ] || err "print: kurung tidak seimbang: $_pa"
-    [ -n "$_cur" ] || err "print: argumen kosong (koma di akhir): $_pa"
+    [ "$_depth" -eq 0 ] || err "print: kurung unbalanced: $_pa"
+    [ -n "$_cur" ] || err "print: argument empty (comma at the end): $_pa"
     _pb=$(print_arg_to_bird "$_cur" "$_pvl") || exit 33
     if [ -z "$_pout" ]; then _pout="$_pb"; else _pout="$_pout, $_pb"; fi
     printf '%s' "$_pout"
@@ -1268,7 +1268,7 @@ cond_to_bird() {
     # mengandung backslash yang sah — buang semua backslash di awal.
     _c=$(klish_unescape "$_c")
     case "$_c" in
-        *'&&'*'|'*|*'|'*'&&'*) err "kondisi campuran && dan || tidak didukung (presedensi tidak ada di docs Bab 5, A3): $_c" ;;
+        *'&&'*'|'*|*'|'*'&&'*) err "condition mixed && and || not supported (presedensi does not exist in docs Chapter 5, A3): $_c" ;;
     esac
     _sep=""; _rest="$_c"; _out=""
     case "$_c" in *'&&'*) _sep='&&' ;; *'||'*) _sep='||' ;; esac
@@ -1296,10 +1296,10 @@ stmt_to_bird() {
             _smact=${1%% *}
             _smmsg=${1#*\"}; _smmsg=${_smmsg%\"}
             case "$_smmsg" in ''|*'"'*) err "statement pesan tidak boleh kosong/mengandung kutip ganda: $1" ;; esac
-            case "$_smmsg" in *' else '*) err "statement pesan tidak boleh mengandung ' else ' (pemecah baris if): $1" ;; esac
+            case "$_smmsg" in *' else '*) err "statement must message not contain ' else ' (pemecah lines if): $1" ;; esac
             printf '%s "%s"' "$_smact" "$_smmsg"; return 0 ;;
         'set:'*) _s=${1#set:}; _a=${_s%%=*}; _v=${_s#*=}
-            [ -n "$_a" ] && [ -n "$_v" ] || err "statement set: butuh set:ATTR=NILAI: $1"
+            [ -n "$_a" ] && [ -n "$_v" ] || err "statement set: requires set:ATTR=value: $1"
             valid_set_stmt "$_a" "$_v" "statement set" "$2"
             _sat=$(var_type "$2" "$_a" 2>/dev/null || true)
             if [ "$_sat" = "string" ]; then _svt=$(var_type "$2" "$_v" 2>/dev/null || true); [ "$_svt" = "string" ] || _v="\"$_v\""; fi
@@ -1317,17 +1317,17 @@ stmt_to_bird() {
             _pk=${1%%:*}; _pa=${1#*:}
             _pb=$(print_args_to_bird "$_pa" "$2") || exit 33
             printf '%s %s' "$_pk" "$_pb"; return 0 ;;
-        *) err "statement tidak dikenal: $1 (accept|reject|accept \"PESAN\"|reject \"PESAN\"|return:EKSPRESI|set:ATTR=NILAI|unset:ATTR|method:OBJ.METHOD(args)|print:ARGS|printn:ARGS)" ;;
+        *) err "unknown statement: $1 (accept|reject|accept \"MESSAGE\"|reject \"MESSAGE\"|return:EXPRESSION|set:ATTR=value|unset:ATTR|method:OBJ.METHOD(args)|print:ARGS|printn:ARGS)" ;;
     esac
 }
 
 # valid_for <TIPE> <VAR> <SUMBER> <VARLIST> — pasangan tipe/sumber Bab 5.4.
 valid_for() {
     _t="$1"; _v="$2"; _s="$3"
-    valid_name "$_v" "variabel for"
+    valid_name "$_v" "variable for"
     case "$_t:$_s" in
         int:bgp_path|pair:bgp_community|ec:bgp_ext_community|lc:bgp_large_community|quad:bgp_cluster_list) ;;
-        *) err "for atas tipe salah: for $_t $_v in $_s (pasangan valid: int:bgp_path | pair:bgp_community | ec:bgp_ext_community | lc:bgp_large_community | quad:bgp_cluster_list)" ;;
+        *) err "for over wrong type: for $_t $_v in $_s (valid pairs: int:bgp_path | pair:bgp_community | ec:bgp_ext_community | lc:bgp_large_community | quad:bgp_cluster_list)" ;;
     esac
 }
 # valid_case_expr <EKSPRESI> <VARLIST> -> cetak "<jenis>:<ekspresi-BIRD>".
@@ -1335,22 +1335,22 @@ valid_for() {
 valid_case_expr() {
     _e="$1"; _vl="$2"
     case "$_e" in
-        net) err "case tidak bisa untuk prefix net (batasan docs Bab 5.4, A8) — pakai if berantai / case net.len" ;;
+        net) err "case cannot for prefix net (docs limitation Chapter 5.4, A8) — use chained if / case net.len" ;;
         net.len|bgp_path.len|bgp_community.len|bgp_local_pref|bgp_med)
             printf 'int:%s' "$_e"; return 0 ;;
         bgp_origin) printf 'ORIGIN:bgp_origin'; return 0 ;;
         'roa-check:'*) _t=${_e#roa-check:}
-            roa_table_exists "$_t" || err "case roa-check: tabel roa $_t belum didefinisikan (roa-table $_t)"
+            roa_table_exists "$_t" || err "case roa-check: roa table $_t not defined yet (roa-table $_t)"
             printf 'ROA:roa_check(%s)' "$_t"; return 0 ;;
         'aspa-up:'*) _t=${_e#aspa-up:}
-            aspa_table_exists "$_t" || err "case aspa-up: tabel aspa $_t belum didefinisikan (aspa-table $_t)"
+            aspa_table_exists "$_t" || err "case aspa-up: aspa table $_t not defined yet (aspa-table $_t)"
             printf 'ASPA:aspa_check_upstream(%s)' "$_t"; return 0 ;;
         'aspa-down:'*) _t=${_e#aspa-down:}
-            aspa_table_exists "$_t" || err "case aspa-down: tabel aspa $_t belum didefinisikan (aspa-table $_t)"
+            aspa_table_exists "$_t" || err "case aspa-down: aspa table $_t not defined yet (aspa-table $_t)"
             printf 'ASPA:aspa_check_downstream(%s)' "$_t"; return 0 ;;
         *)
-            _vt=$(var_type "$_vl" "$_e") || err "case: ekspresi tidak dikenal: $_e (net.len|bgp_path.len|bgp_community.len|bgp_local_pref|bgp_med|bgp_origin|roa-check:TABEL|aspa-up:TABEL|aspa-down:TABEL|variabel-int)"
-            [ "$_vt" = "int" ] || err "case: variabel $_e harus int (tipe $_vt)"
+            _vt=$(var_type "$_vl" "$_e") || err "unknown case expression: $_e (net.len|bgp_path.len|bgp_community.len|bgp_local_pref|bgp_med|bgp_origin|roa-check:TABLE|aspa-up:TABLE|aspa-down:TABLE|int-variable)"
+            [ "$_vt" = "int" ] || err "case: variable $_e must be int (type $_vt)"
             printf 'int:%s' "$_e"; return 0 ;;
     esac
 }
@@ -1360,12 +1360,12 @@ valid_case_label() { # valid_case_label <JENIS> <LABEL>
             case "$2" in *..*)
                 _a=${2%%..*}; _b=${2#*..}
                 valid_u32 "$_a" "label case"; valid_u32 "$_b" "label case"
-                [ "$_a" -le "$_b" ] 2>/dev/null || err "label case range harus A<=B: $2" ;;
+                [ "$_a" -le "$_b" ] 2>/dev/null || err "label case range must be A<=B: $2" ;;
                 *) valid_u32 "$2" "label case" ;;
             esac ;;
-        ORIGIN) case "$2" in ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE) ;; *) err "label case bgp_origin harus ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE: $2" ;; esac ;;
-        ROA) case "$2" in ROA_VALID|ROA_INVALID|ROA_UNKNOWN) ;; *) err "label case roa harus ROA_VALID|ROA_INVALID|ROA_UNKNOWN: $2" ;; esac ;;
-        ASPA) case "$2" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "label case aspa harus ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $2" ;; esac ;;
+        ORIGIN) case "$2" in ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE) ;; *) err "label case bgp_origin must be ORIGIN_IGP|ORIGIN_EGP|ORIGIN_INCOMPLETE: $2" ;; esac ;;
+        ROA) case "$2" in ROA_VALID|ROA_INVALID|ROA_UNKNOWN) ;; *) err "label case roa must be ROA_VALID|ROA_INVALID|ROA_UNKNOWN: $2" ;; esac ;;
+        ASPA) case "$2" in ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN) ;; *) err "label case aspa must be ASPA_VALID|ASPA_INVALID|ASPA_UNKNOWN: $2" ;; esac ;;
     esac
 }
 
@@ -1376,7 +1376,7 @@ function_vars() {
     grep "^function $1 " "$INTENT" 2>/dev/null | awk '$3 == "var" {printf "%s:%s ", $5, $4} $3 == "var-set" {printf "%s:%s ", $5, $4} $3 == "for-block" {printf "%s:%s ", $5, $4}'
 }
 valid_fn_type() { # valid_fn_type <TIPE> <label> — tipe fungsi/param/return
-    case "$1" in int|bool|pair|ip|prefix|string|bgppath|clist|eclist|lclist) ;; *) err "$2 tipe harus int|bool|pair|ip|prefix|string|bgppath|clist|eclist|lclist: $1" ;; esac
+    case "$1" in int|bool|pair|ip|prefix|string|bgppath|clist|eclist|lclist) ;; *) err "$2 type must be int|bool|pair|ip|prefix|string|bgppath|clist|eclist|lclist: $1" ;; esac
 }
 valid_return_expr() { # valid_return_expr <EKSPRESI> <VARLIST>
     _e="$1"; _vl="$2"
@@ -1404,98 +1404,98 @@ return_to_bird() { # return_to_bird <EKSPRESI> <VARLIST> -> ekspresi BIRD
 
 cmd_returns() { # function-returns <NAMA> <TIPE|-> — '-' = hapus return type
     _n="$1"; _t="$2"
-    [ -n "$_n" ] && [ -n "$_t" ] || err "function-returns butuh NAMA TIPE (atau - untuk hapus)"
+    [ -n "$_n" ] && [ -n "$_t" ] || err "function-returns requires name type (or - for delete)"
     valid_symbol "$_n" "function"
     if [ "$_t" = "-" ]; then
         dellines_f "^function $_n returns "
-        echo "fungsi $_n: return type dihapus"
+        echo "function $_n: return type deleted"
     else
         valid_fn_type "$_t" "function-returns"
         upsert_f "^function $_n returns " "function $_n returns $_t"
-        echo "fungsi $_n returns $_t"
+        echo "function $_n returns $_t"
     fi
 }
 cmd_param() { # function-param <NAMA> <TIPE> <VAR>
     _n="$1"; _t="$2"; _v="$3"
-    [ -n "$_n" ] && [ -n "$_t" ] && [ -n "$_v" ] || err "function-param butuh NAMA TIPE VAR"
+    [ -n "$_n" ] && [ -n "$_t" ] && [ -n "$_v" ] || err "function-param requires name type VAR"
     valid_symbol "$_n" "function"
     valid_fn_type "$_t" "function-param"
     valid_name "$_v" "function-param"
-    grep -q "^function $_n param .* $_v\$" "$INTENT" 2>/dev/null && err "function-param: parameter $_v sudah ada di fungsi $_n"
+    grep -q "^function $_n param .* $_v\$" "$INTENT" 2>/dev/null && err "function-param: parameter $_v already exists in function $_n"
     touch_intent
     printf 'function %s param %s %s\n' "$_n" "$_t" "$_v" >> "$INTENT"
-    echo "fungsi $_n param $_t $_v"
+    echo "function $_n param $_t $_v"
 }
 cmd_param_del() { # function-param-del <NAMA> <VAR>
-    [ -n "$1" ] && [ -n "$2" ] || err "function-param-del butuh NAMA VAR"
+    [ -n "$1" ] && [ -n "$2" ] || err "function-param-del requires name VAR"
     dellines_f "^function $1 param .* $2\$"
-    echo "fungsi $1 param $2 dihapus"
+    echo "function $1 param $2 deleted"
 }
 cmd_var() { # function-var <NAMA> <TIPE> <VAR>
     _n="$1"; _t="$2"; _v="$3"
-    [ -n "$_n" ] && [ -n "$_t" ] && [ -n "$_v" ] || err "function-var butuh NAMA TIPE VAR"
+    [ -n "$_n" ] && [ -n "$_t" ] && [ -n "$_v" ] || err "function-var requires name type VAR"
     valid_symbol "$_n" "function"
     valid_var_type "$_t" "function-var"
     valid_name "$_v" "function-var"
     _old=$(function_vars "$_n")
-    case " $_old " in *" $_v:"*) err "function-var: variabel $_v sudah dideklarasikan di fungsi $_n" ;; esac
+    case " $_old " in *" $_v:"*) err "function-var: variable $_v already declared in function $_n" ;; esac
     touch_intent
     printf 'function %s var %s %s\n' "$_n" "$_t" "$_v" >> "$INTENT"
-    echo "fungsi $_n var $_t $_v"
+    echo "function $_n var $_t $_v"
 }
 cmd_var_set() { # function-var-set <NAMA> <TYPESET> <VAR> <LITERAL> — B23 (cermin filter-var-set): deklarasi var set di fungsi (untuk ~set:/method .filter)
     _n="$1"; _t="$2"; _v="$3"; _lit=$(klish_unescape "$4") # B23: klish escape \( \) di PARAM — tanpa ini var-set gagal live (uji live 17 Nov 01:40 UTC)
-    [ -n "$_n" ] && [ -n "$_t" ] && [ -n "$_v" ] && [ -n "$_lit" ] || err "function-var-set butuh NAMA TYPESET VAR LITERAL"
+    [ -n "$_n" ] && [ -n "$_t" ] && [ -n "$_v" ] && [ -n "$_lit" ] || err "function-var-set requires name TYPESET VAR LITERAL"
     valid_symbol "$_n" "function"
     valid_set_typeset "$_t" "function-var-set"
     valid_name "$_v" "function-var-set"
     valid_set_literal "$_t" "$_lit" "function-var-set"
     _old=$(function_vars "$_n")
-    case " $_old " in *" $_v:"*) err "function-var-set: variabel $_v sudah dideklarasikan di fungsi $_n" ;; esac
+    case " $_old " in *" $_v:"*) err "function-var-set: variable $_v already declared in function $_n" ;; esac
     touch_intent
     printf 'function %s var-set %s %s %s\n' "$_n" "$_t" "$_v" "$_lit" >> "$INTENT"
-    echo "fungsi $_n var-set $_t $_v = $_lit"
+    echo "function $_n var-set $_t $_v = $_lit"
 }
 cmd_return() { # function-return <NAMA> <EKSPRESI> (append; boleh >1 cabang)
     _n="$1"; _e="$2"
-    [ -n "$_n" ] && [ -n "$_e" ] || err "function-return butuh NAMA EKSPRESI"
+    [ -n "$_n" ] && [ -n "$_e" ] || err "function-return requires name expression"
     valid_symbol "$_n" "function"
     valid_return_expr "$_e" "$(function_vars "$_n")"
     touch_intent
     printf 'function %s return %s\n' "$_n" "$_e" >> "$INTENT"
-    echo "fungsi $_n return $_e"
+    echo "function $_n return $_e"
 }
 cmd_set() { # function-set <NAMA> <ATTR> <NILAI>
     _n="$1"; _a="$2"; _v="$3"
-    [ -n "$_n" ] && [ -n "$_a" ] && [ -n "$_v" ] || err "function-set butuh NAMA ATTR NILAI"
+    [ -n "$_n" ] && [ -n "$_a" ] && [ -n "$_v" ] || err "function-set requires name ATTR value"
     _b5_n="$_n"; _b5_a="$_a"; _b5_v=$(klish_unescape "$_v")
     valid_symbol "$_n" "function"
     valid_set_stmt "$_a" "$_b5_v" "function-set" "$(function_vars "$_n")"
     upsert_f "^function $_b5_n set $_b5_a $(re_escape "$_b5_v")\$" "function $_b5_n set $_b5_a $_b5_v"
-    echo "fungsi $_b5_n set $_b5_a = $_b5_v"
+    echo "function $_b5_n set $_b5_a = $_b5_v"
 }
 cmd_unset() { # function-unset <NAMA> <ATTR>
     _n="$1"; _a="$2"
-    [ -n "$_n" ] && [ -n "$_a" ] || err "function-unset butuh NAMA ATTR"
+    [ -n "$_n" ] && [ -n "$_a" ] || err "function-unset requires name ATTR"
     valid_symbol "$_n" "function"
     valid_unset_attr "$_a" "function-unset"
     upsert_f "^function $_n unset $_a\$" "function $_n unset $_a"
-    echo "fungsi $_n unset $_a"
+    echo "function $_n unset $_a"
 }
 cmd_print() { # B16/5-157/158 (cermin bgp): function-print <NAMA> print|printn <ARGS>
     _n="$1"; _k="$2"; _a="$3"
-    [ -n "$_n" ] && [ -n "$_k" ] && [ -n "$_a" ] || err "function-print butuh NAMA print|printn ARGS"
-    case "$_k" in print|printn) ;; *) err "function-print: jenis harus print|printn: $_k" ;; esac
+    [ -n "$_n" ] && [ -n "$_k" ] && [ -n "$_a" ] || err "function-print requires name print|printn ARGS"
+    case "$_k" in print|printn) ;; *) err "function-print: type must be print|printn: $_k" ;; esac
     valid_symbol "$_n" "function"
     _vl=$(function_vars "$_n")
     print_args_to_bird "$_a" "$_vl" >/dev/null || exit 33
     touch_intent; printf 'function %s %s %s\n' "$_n" "$_k" "$_a" >> "$INTENT"
-    echo "fungsi $_n $_k $_a"
+    echo "function $_n $_k $_a"
 }
 cmd_if() { # function-if <NAMA> <COND> <THEN> [ELSE]
     _n="$1"; _c="$2"; _t="$3"; _e="$4"
     _c=$(klish_unescape "$_c"); _t=$(klish_unescape "$_t"); _e=$(klish_unescape "$_e")
-    [ -n "$_n" ] && [ -n "$_c" ] && [ -n "$_t" ] || err "function-if butuh NAMA COND THEN [ELSE]"
+    [ -n "$_n" ] && [ -n "$_c" ] && [ -n "$_t" ] || err "function-if requires name COND THEN [ELSE]"
     _b5_n="$_n"; _b5_c="$_c"; _b5_t="$_t"; _b5_e="$_e"
     valid_symbol "$_n" "function"
     _vl=$(function_vars "$_n")
@@ -1511,69 +1511,69 @@ cmd_if() { # function-if <NAMA> <COND> <THEN> [ELSE]
     printf '%s\n' "$_b5_line" >> "$_tmp"
     mv "$_tmp" "$INTENT" || die "cannot write $INTENT"
     chmod 600 "$INTENT" 2>/dev/null || true
-    echo "fungsi $_b5_line"
+    echo "function $_b5_line"
 }
 cmd_method() { # function-method <NAMA> <CALL> — B23 (cermin filter-method): method di fungsi (bird -p rc=0, t8a/t8b)
     _n="$1"; _c=$(klish_unescape "$2") # B23: klish escape \( \) di PARAM — tanpa ini method gagal live (uji live 17 Nov 01:40 UTC)
-    [ -n "$_n" ] && [ -n "$_c" ] || err "function-method butuh NAMA CALL"
+    [ -n "$_n" ] && [ -n "$_c" ] || err "function-method requires name CALL"
     valid_symbol "$_n" "function"
     method_to_bird "$_c" "$(function_vars "$_n")" >/dev/null || exit 33
     touch_intent
     printf 'function %s method %s\n' "$_n" "$_c" >> "$INTENT"
-    echo "fungsi $_n method $_c"
+    echo "function $_n method $_c"
 }
 cmd_block() { # function-block <NAMA> <if|else|for|case|when|otherwise|close> [ARGS...]
     _n="$1"; _k="$2"; shift 2
-    [ -n "$_n" ] && [ -n "$_k" ] || err "function-block butuh NAMA JENIS [ARGS]"
+    [ -n "$_n" ] && [ -n "$_k" ] || err "function-block requires name type [ARGS]"
     valid_symbol "$_n" "function"
     _vl=$(function_vars "$_n")
     case "$_k" in
         if)
-            [ -n "$1" ] || err "function-block if butuh COND"
+            [ -n "$1" ] || err "function-block if requires COND"
             cond_to_bird "$1" "$_vl" >/dev/null || exit 33
             touch_intent; printf 'function %s if-block %s\n' "$_n" "$1" >> "$INTENT"
-            echo "fungsi $_n if-block $1" ;;
+            echo "function $_n if-block $1" ;;
         else)
             touch_intent; printf 'function %s else-block\n' "$_n" >> "$INTENT"
-            echo "fungsi $_n else-block" ;;
+            echo "function $_n else-block" ;;
         for)
-            [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || err "function-block for butuh TIPE VAR SUMBER (mis. for int asn bgp_path)"
+            [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || err "function-block for requires type VAR source (e.g. for int asn bgp_path)"
             valid_for "$1" "$2" "$3" "$_vl"
             touch_intent; printf 'function %s for-block %s %s %s\n' "$_n" "$1" "$2" "$3" >> "$INTENT"
-            echo "fungsi $_n for-block $1 $2 $3" ;;
+            echo "function $_n for-block $1 $2 $3" ;;
         case)
-            [ -n "$1" ] || err "function-block case butuh EKSPRESI (mis. case bgp_local_pref)"
+            [ -n "$1" ] || err "function-block case requires expression (e.g. case bgp_local_pref)"
             valid_case_expr "$1" "$_vl" >/dev/null || exit 33
             touch_intent; printf 'function %s case-block %s\n' "$_n" "$1" >> "$INTENT"
-            echo "fungsi $_n case-block $1" ;;
+            echo "function $_n case-block $1" ;;
         when)
-            [ -n "$1" ] && [ -n "$2" ] || err "function-block when butuh LABEL STMT (mis. when 2 accept)"
+            [ -n "$1" ] && [ -n "$2" ] || err "function-block when requires LABEL STMT (e.g. when 2 accept)"
             stmt_to_bird "$2" "$_vl" >/dev/null || exit 33
             touch_intent; printf 'function %s when %s %s\n' "$_n" "$1" "$2" >> "$INTENT"
-            echo "fungsi $_n when $1 $2" ;;
+            echo "function $_n when $1 $2" ;;
         otherwise)
-            [ -n "$1" ] || err "function-block otherwise butuh STMT (mis. otherwise reject)"
+            [ -n "$1" ] || err "function-block otherwise requires STMT (e.g. otherwise reject)"
             stmt_to_bird "$1" "$_vl" >/dev/null || exit 33
             touch_intent; printf 'function %s otherwise %s\n' "$_n" "$1" >> "$INTENT"
-            echo "fungsi $_n otherwise $1" ;;
+            echo "function $_n otherwise $1" ;;
         close)
             touch_intent; printf 'function %s close-block\n' "$_n" >> "$INTENT"
-            echo "fungsi $_n close-block" ;;
-        *) err "function-block jenis tidak dikenal: $_k (if|else|for|case|when|otherwise|close)" ;;
+            echo "function $_n close-block" ;;
+        *) err "function-block unknown type: $_k (if|else|for|case|when|otherwise|close)" ;;
     esac
 }
 cmd_del() { # function-del <NAMA>
     _n="$1"
-    [ -n "$_n" ] || err "function-del butuh NAMA"
+    [ -n "$_n" ] || err "function-del requires name"
     dellines_f "^function $_n "
-    echo "fungsi $_n dihapus"
+    echo "function $_n deleted"
 }
 cmd_show() {
     touch_intent
     echo "--- function.intent ---"
     cat "$INTENT"
-    echo "--- bird.d/function.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/function.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
 }
 
 # --- generate: intent -> bird.d/function.conf (sintaks BIRD) ---
@@ -1582,18 +1582,18 @@ cmd_generate() {
     mkdir -p "$SECTION_DIR" 2>/dev/null || die "cannot mkdir $SECTION_DIR"
     _tmp="$SECTION.tmp.$$"
     {
-        printf '# TITIAN bird.d/function.conf — fungsi filter contoh (dual-stack siap).\n'
+        printf '# TITIAN bird.d/function.conf — function filter example (dual-stack ready).\n'
         printf 'function net_is_private() {\n'
         printf '    if net ~ [ 10.0.0.0/8+, 172.16.0.0/12+, 192.168.0.0/16+ ] then\n'
         printf '        return true;\n'
         printf '    return false;\n'
         printf '}\n'
         for _Lfn in $(grep '^function ' "$INTENT" 2>/dev/null | awk '{print $2}' | sort -u); do
-            [ "$_Lfn" = "net_is_private" ] && err "fungsi net_is_private sudah bawaan (tidak boleh didefinisikan ulang)"
+            [ "$_Lfn" = "net_is_private" ] && err "function net_is_private already default (must not defined again)"
             _Lret=$(grep "^function $_Lfn returns " "$INTENT" 2>/dev/null | head -1 | awk '{print $4}')
             _Lparams=$(grep "^function $_Lfn param " "$INTENT" 2>/dev/null | awk '{printf "%s%s %s", sep, $4, $5; sep=", "}')
             _Lhasret=$(grep -c "^function $_Lfn return " "$INTENT" 2>/dev/null || true)
-            [ -n "$_Lret" ] && [ "$_Lhasret" = "0" ] && err "fungsi $_Lfn: return type $_Lret tapi tidak ada baris return"
+            [ -n "$_Lret" ] && [ "$_Lhasret" = "0" ] && err "function $_Lfn: return type $_Lret but no lines return"
             printf '\nfunction %s(%s)' "$_Lfn" "$_Lparams"
             [ -n "$_Lret" ] && printf ' -> %s' "$_Lret"
             printf ' {\n'
@@ -1605,15 +1605,15 @@ cmd_generate() {
                     returns|param) continue ;;
                     var)
                         _Lvt=${_Lv%% *}; _Lvn=${_Lv#* }
-                        valid_var_type "$_Lvt" "fungsi $_Lfn var"
-                        valid_name "$_Lvn" "fungsi $_Lfn var"
+                        valid_var_type "$_Lvt" "function $_Lfn var"
+                        valid_name "$_Lvn" "function $_Lfn var"
                         printf '%s%s %s;\n' "$_Lpad" "$_Lvt" "$_Lvn"
                         ;;
                     var-set)
                         _Lts=${_Lv%% *}; _Lrest=${_Lv#* }; _Lvn=${_Lrest%% *}; _Llit=${_Lrest#* }
-                        valid_set_typeset "$_Lts" "fungsi $_Lfn var-set"
-                        valid_name "$_Lvn" "fungsi $_Lfn var-set"
-                        valid_set_literal "$_Lts" "$_Llit" "fungsi $_Lfn var-set"
+                        valid_set_typeset "$_Lts" "function $_Lfn var-set"
+                        valid_name "$_Lvn" "function $_Lfn var-set"
+                        valid_set_literal "$_Lts" "$_Llit" "function $_Lfn var-set"
                         printf '%s%s set %s = %s;\n' "$_Lpad" "${_Lts%-set}" "$_Lvn" "$_Llit"
                         ;;
                     return)
@@ -1622,13 +1622,13 @@ cmd_generate() {
                         ;;
                     set)
                         _Lsa=${_Lv%% *}; _Lsv=${_Lv#* }
-                        valid_set_stmt "$_Lsa" "$_Lsv" "fungsi $_Lfn set" "$_Lvars"
+                        valid_set_stmt "$_Lsa" "$_Lsv" "function $_Lfn set" "$_Lvars"
                         _Lsat=$(var_type "$_Lvars" "$_Lsa" 2>/dev/null || true)
                         if [ "$_Lsat" = "string" ]; then _Lsvt=$(var_type "$_Lvars" "$_Lsv" 2>/dev/null || true); [ "$_Lsvt" = "string" ] || _Lsv="\"$_Lsv\""; fi
                         printf '%s%s = %s;\n' "$_Lpad" "$_Lsa" "$_Lsv"
                         ;;
                     unset)
-                        valid_unset_attr "$_Lv" "fungsi $_Lfn unset"
+                        valid_unset_attr "$_Lv" "function $_Lfn unset"
                         printf '%sunset(%s);\n' "$_Lpad" "$_Lv"
                         ;;
                     method)
@@ -1641,7 +1641,7 @@ cmd_generate() {
                         ;;
                     if)
                         _Lc=${_Lv%% *}; _Lrest=${_Lv#* }
-                        case "$_Lrest" in 'then '*) _Lrest=${_Lrest#then } ;; *) err "fungsi $_Lfn if: butuh 'then' sesudah kondisi: $_Lv" ;; esac
+                        case "$_Lrest" in 'then '*) _Lrest=${_Lrest#then } ;; *) err "function $_Lfn if: requires 'then' after condition: $_Lv" ;; esac
                         _Lbc=$(cond_to_bird "$_Lc" "$_Lvars") || exit 33
                         case "$_Lrest" in *' else '*)
                             _Lt=${_Lrest%%' else '*}; _Le=${_Lrest#*' else '}
@@ -1660,7 +1660,7 @@ cmd_generate() {
                         ;;
                     else-block)
                         _Ltop=${_Lstack##* }
-                        [ "$_Ltop" = "if" ] || err "fungsi $_Lfn else-block tanpa if-block yang terbuka (atas stack: ${_Lstack:-kosong})"
+                        [ "$_Ltop" = "if" ] || err "function $_Lfn else-block without if-block that open (above stack: ${_Lstack:-empty})"
                         case "$_Lstack" in *' '*) _Lstack=${_Lstack% *} ;; *) _Lstack="" ;; esac
                         _Lpad=${_Lpad%    }
                         printf '%s} else {\n' "$_Lpad"
@@ -1680,7 +1680,7 @@ cmd_generate() {
                         ;;
                     when)
                         _Ltop=${_Lstack##* }
-                        case "$_Ltop" in 'case:'*':0'|'case:'*':1') _Lkind=${_Ltop#case:}; _Lkind=${_Lkind%:*} ;; *) err "fungsi $_Lfn when tanpa case-block yang terbuka (atas stack: ${_Lstack:-kosong})" ;; esac
+                        case "$_Ltop" in 'case:'*':0'|'case:'*':1') _Lkind=${_Ltop#case:}; _Lkind=${_Lkind%:*} ;; *) err "function $_Lfn when without case-block that open (above stack: ${_Lstack:-empty})" ;; esac
                         _Llb=${_Lv%% *}; _Lst=${_Lv#* }
                         valid_case_label "$_Lkind" "$_Llb"
                         _Lbs=$(stmt_to_bird "$_Lst" "$_Lvars") || exit 33
@@ -1690,36 +1690,36 @@ cmd_generate() {
                         ;;
                     otherwise)
                         _Ltop=${_Lstack##* }
-                        case "$_Ltop" in 'case:'*':0'|'case:'*':1') _Lkind=${_Ltop#case:}; _Lkind=${_Lkind%:*} ;; *) err "fungsi $_Lfn otherwise tanpa case-block yang terbuka (atas stack: ${_Lstack:-kosong})" ;; esac
+                        case "$_Ltop" in 'case:'*':0'|'case:'*':1') _Lkind=${_Ltop#case:}; _Lkind=${_Lkind%:*} ;; *) err "function $_Lfn otherwise without case-block that open (above stack: ${_Lstack:-empty})" ;; esac
                         _Lbs=$(stmt_to_bird "$_Lv" "$_Lvars") || exit 33
                         case "$_Lstack" in *' '*) _Ls=${_Lstack% *} ;; *) _Ls="" ;; esac
                         _Lstack="${_Ls:+$_Ls }case:$_Lkind:1"
                         printf '%selse: %s;\n' "$_Lpad" "$_Lbs"
                         ;;
                     close-block)
-                        [ -n "$_Lstack" ] || err "fungsi $_Lfn close-block tanpa blok yang terbuka"
+                        [ -n "$_Lstack" ] || err "function $_Lfn close-block without block that open"
                         _Ltop=${_Lstack##* }
-                        case "$_Ltop" in 'case:'*':0') err "fungsi $_Lfn case tanpa cabang (butuh minimal satu when/otherwise)" ;; esac
+                        case "$_Ltop" in 'case:'*':0') err "function $_Lfn case without branch (requires at least one when/otherwise)" ;; esac
                         case "$_Lstack" in *' '*) _Lstack=${_Lstack% *} ;; *) _Lstack="" ;; esac
                         _Lpad=${_Lpad%    }; _Ldepth=$((_Ldepth - 1))
                         printf '%s}\n' "$_Lpad"
                         ;;
-                    *) err "fungsi $_Lfn: baris intent tidak dikenal: $_La" ;;
+                    *) err "function $_Lfn: lines unknown intent: $_La" ;;
                 esac
             done < "$_Lftmp"
             rm -f "$_Lftmp"
-            [ -z "$_Lstack" ] || err "fungsi $_Lfn: blok tidak ditutup: $_Lstack"
+            [ -z "$_Lstack" ] || err "function $_Lfn: block not closed: $_Lstack"
             printf '}\n'
         done
     } > "$_tmp" || die "cannot write $_tmp"
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
-    echo "function section ditulis: $SECTION"
+    echo "function section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate function || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 

@@ -284,29 +284,29 @@ sync_pkg_db() {
     # `sync-pkg-db` untuk jalur install manual (`pkg add` langsung).
     # rc 0 = tersinkron + terverifikasi sha256; rc 1 = gagal.
     if is_hermetic; then
-        echo "sync-pkg-db: mode uji (hermetik) — dilewati."
+        echo "sync-pkg-db: test mode (hermetic) — skipped."
         return 0
     fi
-    [ "$OS" = "FreeBSD" ] || { echo "sync-pkg-db: hanya FreeBSD/BSDRP (OS=$OS) — dilewati."; return 0; }
-    [ -d /conf/base ] || { echo "sync-pkg-db: /conf/base tidak ada (bukan BSDRP diskless) — tidak ada yang disinkronkan."; return 0; }
+    [ "$OS" = "FreeBSD" ] || { echo "sync-pkg-db: only FreeBSD/BSDRP (OS=$OS) — skipped."; return 0; }
+    [ -d /conf/base ] || { echo "sync-pkg-db: /conf/base no (not BSDRP diskless) — nothing synced."; return 0; }
     _live="/var/db/pkg"
     _base="/conf/base/var/db/pkg"
-    [ -f "$_live/local.sqlite" ] || { echo "sync-pkg-db: $_live/local.sqlite tidak ada — tidak ada yang disinkronkan." >&2; return 1; }
+    [ -f "$_live/local.sqlite" ] || { echo "sync-pkg-db: $_live/local.sqlite does not exist — nothing synced." >&2; return 1; }
     mount -uw / 2>/dev/null || true
-    mkdir -p "$_base" 2>/dev/null || { echo "sync-pkg-db: gagal mkdir $_base — DB tidak tersinkron." >&2; return 1; }
+    mkdir -p "$_base" 2>/dev/null || { echo "sync-pkg-db: failed to mkdir $_base — DB not synced." >&2; return 1; }
     _fail=0
     for _f in "$_live"/local.sqlite "$_live"/repo-*.sqlite; do
         [ -e "$_f" ] || continue
         _b=$(basename "$_f")
-        cp -p "$_f" "$_base/$_b" 2>/dev/null || { echo "sync-pkg-db: gagal salin $_f — DB tidak tersinkron." >&2; _fail=1; break; }
+        cp -p "$_f" "$_base/$_b" 2>/dev/null || { echo "sync-pkg-db: failed copy $_f — DB not synced." >&2; _fail=1; break; }
         _s1=$(file_sha256 "$_f"); _s2=$(file_sha256 "$_base/$_b")
         if [ "$_s1" != "$_s2" ] || [ -z "$_s1" ]; then
-            echo "sync-pkg-db: verifikasi sha256 gagal untuk $_b — DB tidak tersinkron." >&2; _fail=1; break
+            echo "sync-pkg-db: sha256 verification failed for $_b — DB not synced." >&2; _fail=1; break
         fi
     done
     mount -u -o ro / 2>/dev/null || true
     if [ "$_fail" = "0" ]; then
-        echo "sync-pkg-db: OK — DB paket tersinkron ke $_base (bertahan melewati reboot)."
+        echo "sync-pkg-db: OK — package DB synced to $_base (survives reboot)."
         return 0
     fi
     return 1
@@ -354,18 +354,18 @@ verify_post_update() {
     _bad=0
     _s1=$(startup_md5 "$STARTUP_LIVE"); _s2=$(startup_md5 "$STARTUP_CFG")
     if [ "$_s1" != "$_s2" ]; then
-        echo "VERIFIKASI GAGAL: startup-config live ($_s1) != /cfg ($_s2)" >&2; _bad=1
+        echo "VERIFICATION FAILED: live startup-config ($_s1) != /cfg ($_s2)" >&2; _bad=1
     elif [ -n "$1" ] && [ "$_s1" != "$1" ]; then
-        echo "VERIFIKASI GAGAL: startup-config berubah melewati update (sebelum $1, sesudah $_s1)" >&2; _bad=1
+        echo "VERIFICATION FAILED: startup-config changed across the update (before $1, after $_s1)" >&2; _bad=1
     fi
     _b1=$(file_sig "$BIRD_LIVE"); _b2=$(file_sig "$BIRD_ETC"); _b3=$(file_sig "$BIRD_PERSIST")
     if [ "$_b1" != "$_b2" ] || [ "$_b1" != "$_b3" ]; then
-        echo "VERIFIKASI GAGAL: bird.conf tidak konsisten (live $_b1, /etc/local $_b2, /cfg/local $_b3)" >&2; _bad=1
+        echo "VERIFICATION FAILED: bird.conf inconsistent (live $_b1, /etc/local $_b2, /cfg/local $_b3)" >&2; _bad=1
     elif [ -n "$2" ] && [ "$_b1" != "$2" ]; then
-        echo "VERIFIKASI GAGAL: bird.conf berubah melewati update (sebelum $2, sesudah $_b1)" >&2; _bad=1
+        echo "VERIFICATION FAILED: bird.conf changed across the update (before $2, after $_b1)" >&2; _bad=1
     fi
     if [ "$3" = "none" ]; then
-        echo "VERIFIKASI: birdc tidak ada — cek BGP dilewati (BIRD tidak jalan di mesin ini)."
+        echo "VERIFICATION: no birdc — BGP check skipped (BIRD not running on this machine)."
     else
         _n=0; _i=0
         while [ "$_i" -lt 12 ]; do
@@ -374,82 +374,82 @@ verify_post_update() {
             sleep 5; _i=$((_i+1))
         done
         if [ "$_n" != "$3" ]; then
-            echo "VERIFIKASI GAGAL: BGP Established sesudah restart ($_n) != sebelum update ($3) — belum kembali sesudah ${BGP_POLL_MAX} dtk" >&2; _bad=1
+            echo "VERIFICATION FAILED: BGP Established after restart ($_n) != before update ($3) — not back after ${BGP_POLL_MAX} sec" >&2; _bad=1
         fi
     fi
     [ "$_bad" = "0" ]
 }
 
 cmd_check() {
-    _tmp=$(mktemp -d "$TMP_BASE/update-check.XXXXXX") || err "gagal membuat direktori temp"
+    _tmp=$(mktemp -d "$TMP_BASE/update-check.XXXXXX") || err "failed to create directory temp"
     trap 'rm -rf "$_tmp"' EXIT
     _inst=$(installed_version)
     fetch_release "$_tmp"; _rc=$?
     if [ "$_rc" = "1" ]; then
-        echo "update check: rilis GitHub TIDAK DAPAT DIHUBUNGI ($API_URL)"
-        echo "versi ter-install: ${_inst:-belum ter-install via pkg}"
+        echo "update check: GitHub release UNREACHABLE ($API_URL)"
+        echo "installed version: ${_inst:-not yet installed via pkg}"
         return 0
     fi
     if [ "$_rc" = "2" ]; then
-        echo "update check: respons GitHub tidak dapat diparse / tag rilis tidak dikenal (tag: ${REL_TAG:-?})"
-        echo "versi ter-install: ${_inst:-belum ter-install via pkg}"
+        echo "update check: GitHub response cannot be parsed / unknown release tag (tag: ${REL_TAG:-?})"
+        echo "installed version: ${_inst:-not yet installed via pkg}"
         return 0
     fi
     if [ -z "$_inst" ]; then
-        echo "update check: titian BELUM ter-install via pkg"
-        echo "rilis terbaru: $REL_TAG (versi $REL_VER)"
+        echo "update check: titian NOT yet installed via pkg"
+        echo "latest release: $REL_TAG (version $REL_VER)"
         echo "asset: $REL_PKG (${REL_PKG_SIZE:-?} byte)"
         return 0
     fi
     _cmp=$(ver_cmp "$_inst" "$REL_VER")
     case "$_cmp" in
-        -1) echo "update check: UPDATE TERSEDIA — ter-install $_inst, terbaru $REL_VER (tag $REL_TAG)"
+        -1) echo "update check: UPDATE available — installed $_inst, newest $REL_VER (tag $REL_TAG)"
             echo "asset: $REL_PKG (${REL_PKG_SIZE:-?} byte)"
-            echo "jalankan: update install" ;;
-        0)  echo "update check: SUDAH TERBARU — versi $_inst == rilis $REL_VER" ;;
-        1)  echo "update check: ter-install $_inst LEBIH BARU dari rilis $REL_VER" ;;
+            echo "run: update install" ;;
+        0)  echo "update check: ALREADY newest — version $_inst == release $REL_VER" ;;
+        1)  echo "update check: installed $_inst more new from release $REL_VER" ;;
     esac
     return 0
 }
 
 cmd_install() {
-    _tmp=$(mktemp -d "$TMP_BASE/update-install.XXXXXX") || err "gagal membuat direktori temp"
+    _tmp=$(mktemp -d "$TMP_BASE/update-install.XXXXXX") || err "failed to create directory temp"
     trap 'rm -rf "$_tmp"' EXIT
     _inst=$(installed_version)
-    [ -n "$_inst" ] || err "titian belum ter-install via pkg — update tidak bisa jalan (install manual dari .pkg dulu)"
+    [ -n "$_inst" ] || err "titian not yet installed via pkg — update cannot run (install manually from .pkg first)"
     fetch_release "$_tmp"; _rc=$?
-    [ "$_rc" = "1" ] && err "rilis GitHub tidak dapat dihubungi — coba lagi nanti ('update check' untuk status)"
-    [ "$_rc" = "2" ] && err "respons GitHub tidak dapat diparse / tag rilis tidak dikenal (tag: ${REL_TAG:-?})"
+    [ "$_rc" = "1" ] && err "release GitHub unreachable — try again later ('update check' for status)"
+    [ "$_rc" = "2" ] && err "GitHub response cannot be parsed / tag unknown release (tag: ${REL_TAG:-?})"
     _cmp=$(ver_cmp "$_inst" "$REL_VER")
-    [ "$_cmp" = "-1" ] || err "sudah terbaru (ter-install $_inst, rilis $REL_VER) — tidak ada yang di-update"
-    echo "update install: versi baru $REL_VER (tag $REL_TAG), ter-install $_inst"
+    [ "$_cmp" = "-1" ] || err "already newest (installed $_inst, release $REL_VER) — nothing in-update"
+    echo "update install: new version $REL_VER (tag $REL_TAG), installed $_inst"
     echo "asset: $REL_PKG (${REL_PKG_SIZE:-?} byte)"
     if [ -n "$REL_SHA" ]; then
-        echo "checksum sha256: dipublikasikan di body rilis"
+        echo "checksum sha256: published in the release body"
     elif [ -n "$REL_SHA_URL" ]; then
         echo "checksum sha256: asset $REL_PKG.sha256"
     else
-        echo "checksum sha256: TIDAK DIPUBLIKASIKAN — 'update install confirm' akan MENOLAK (rilis wajib mempublikasikan sha256; lihat UPDATE-LIVE-PLAN.md)"
+        echo "checksum sha256: NOT PUBLISHED — 'update install confirm' will REJECT (releases must publish sha256; see UPDATE-LIVE-PLAN.md)"
     fi
-    echo "Alur eksekusi: download $REL_PKG -> verifikasi sha256 -> pkg add -f -> restart service titian -> verifikasi config (startup-config vs /cfg, bird.conf md5, BGP Established)."
-    echo "Konfigurasi di /cfg TIDAK disentuh. TIDAK ada cron auto-apply."
-    echo "Untuk eksekusi, jalankan: update install confirm"
+    echo "Execution flow: download $REL_PKG -> sha256 verification -> pkg add -f -> restart titian service -> config verification (startup-config vs /cfg, bird.conf md5, BGP Established)."
+    echo "Configuration in /cfg is NOT touched. NO auto-apply cron."
+    echo "To execute, run: update install confirm"
     return 0
 }
 
 cmd_install_confirm() {
-    _tmp=$(mktemp -d "$TMP_BASE/update-install.XXXXXX") || err "gagal membuat direktori temp"
+    _tmp=$(mktemp -d "$TMP_BASE/update-install.XXXXXX") || err "failed to create directory temp"
     trap 'rm -rf "$_tmp"' EXIT
-    is_hermetic && echo "update install: mode uji (hermetik) — pkg/service/birdc/curl/df adalah stub."
+    is_hermetic && echo "update install: mode test (hermetic) — pkg/service/birdc/curl/df is stub."
     _inst=$(installed_version)
-    [ -n "$_inst" ] || err "titian belum ter-install via pkg — update tidak bisa jalan (install manual dari .pkg dulu)"
+    [ -n "$_inst" ] || err "titian not yet installed via pkg — update cannot run (install manually from .pkg first)"
     fetch_release "$_tmp"; _rc=$?
-    [ "$_rc" = "1" ] && err "rilis GitHub tidak dapat dihubungi — batal, versi lama tetap utuh ($_inst)"
-    [ "$_rc" = "2" ] && err "respons GitHub tidak dapat diparse / tag rilis tidak dikenal — batal, versi lama tetap utuh ($_inst)"
+    [ "$_rc" = "1" ] && err "release GitHub unreachable — cancelled, old version still intact ($_inst)"
+    [ "$_rc" = "2" ] && err "GitHub response cannot be parsed / tag unknown release — cancelled, old version still intact ($_inst)"
     _cmp=$(ver_cmp "$_inst" "$REL_VER")
-    [ "$_cmp" = "-1" ] || err "sudah terbaru (ter-install $_inst, rilis $REL_VER) — batal, tidak ada yang di-update"
+    [ "$_cmp" = "-1" ] || err "already newest (installed $_inst, release $REL_VER) — cancelled, nothing in-update"
     _sha=$(resolve_checksum "$_tmp")
-    [ -n "$_sha" ] || err "checksum sha256 TIDAK dipublikasikan untuk rilis $REL_TAG — batal, versi lama tetap utuh ($_inst)"
+    [ -n "$_sha" ] || err "checksum sha256 not published for release $REL_TAG — cancelled, old version still intact ($_inst)"
     # Ruang kosong: ukuran asset + margin 1MB (bila ukuran tidak
     # diketahui: 10MB). /var tmpfs 32M — .pkg ~2,6MB.
     _need=$(( ${REL_PKG_SIZE:-0} + 1048576 ))
@@ -458,7 +458,7 @@ cmd_install_confirm() {
     _avail_kb=${_avail_kb:-0}
     case "$_avail_kb" in *[!0-9]*) _avail_kb=0 ;; esac
     if [ $(( _avail_kb * 1024 )) -lt "$_need" ]; then
-        err "ruang kosong di $_tmp tidak cukup (butuh $_need byte, tersedia $(( _avail_kb * 1024 )) byte) — batal, versi lama tetap utuh"
+        err "free space in $_tmp is not enough (needs $_need bytes, available $(( _avail_kb * 1024 )) bytes) — aborted, old version remains intact"
     fi
     # Baseline pra-update (untuk verifikasi pasca-restart).
     _pre_startup=$(startup_md5 "$STARTUP_LIVE")
@@ -467,30 +467,30 @@ cmd_install_confirm() {
     echo "update install: $_inst -> $REL_VER (asset $REL_PKG, ${REL_PKG_SIZE:-?} byte)"
     # Download.
     _pkgfile="$_tmp/$REL_PKG"
-    http_get "$REL_PKG_URL" "$_pkgfile" || err "download $REL_PKG gagal — batal, versi lama tetap utuh ($_inst)"
-    [ -s "$_pkgfile" ] || err "file $REL_PKG kosong sesudah download — batal, versi lama tetap utuh ($_inst)"
+    http_get "$REL_PKG_URL" "$_pkgfile" || err "download $REL_PKG failed — cancelled, old version still intact ($_inst)"
+    [ -s "$_pkgfile" ] || err "file $REL_PKG empty after download — cancelled, old version still intact ($_inst)"
     # Verifikasi sha256.
     _got=$(file_sha256 "$_pkgfile" | tr 'A-F' 'a-f')
-    [ -n "$_got" ] || err "tidak dapat menghitung sha256 file yang diunduh — batal, versi lama tetap utuh"
-    [ "$_got" = "$_sha" ] || err "sha256 TIDAK COCOK (diharapkan $_sha, didapat $_got) — batal, JANGAN install, versi lama tetap utuh ($_inst)"
-    echo "update install: sha256 cocok."
+    [ -n "$_got" ] || err "cannot calculate sha256 file that diunduh — cancelled, old version still intact"
+    [ "$_got" = "$_sha" ] || err "sha256 DOES NOT MATCH (expected $_sha, got $_got) — aborted, DO NOT install, old version remains intact ($_inst)"
+    echo "update install: sha256 matches."
     # Install (upgrade lokal — pkg add -f: pkg add biasa menolak bila
     # paket sudah ter-install).
-    pkg add -f "$_pkgfile" || err "pkg add -f gagal — batal, versi lama tetap utuh ($_inst)"
+    pkg add -f "$_pkgfile" || err "pkg add -f failed — cancelled, old version still intact ($_inst)"
     _new=$(installed_version)
-    [ -n "$_new" ] || err "pkg info gagal sesudah install — keadaan tidak pasti, LAPORKAN (file baru mungkin sudah ter-install)"
-    [ "$_new" = "$REL_VER" ] || err "versi sesudah install ($_new) != rilis ($REL_VER) — setengah upgrade, LAPORKAN"
-    echo "update install: paket ter-install ($_new)."
+    [ -n "$_new" ] || err "pkg info failed after install — state not pasti, report (new file possibly already installed)"
+    [ "$_new" = "$REL_VER" ] || err "version after install ($_new) != release ($REL_VER) — half upgrade, report"
+    echo "update install: package installed ($_new)."
     # Persistensi DB paket (BSDRP: /var/db/pkg tmpfs) — sinkronkan ke
     # /conf/base/var/db/pkg agar install ini bertahan melewati reboot.
-    sync_pkg_db || err "sinkronisasi DB paket GAGAL — paket baru sudah ter-install ($_new) tapi TIDAK akan bertahan melewati reboot; LAPORKAN, jangan lanjutkan pekerjaan lain"
+    sync_pkg_db || err "package DB sync FAILED — new package already installed ($_new) but will NOT survive a reboot; REPORT this, do not continue other work"
     # Restart + verifikasi.
     echo "update install: restart service titian..."
-    service_restart || err "service titian restart GAGAL sesudah install — file baru sudah ter-install ($_new), service masih jalan dengan konfd lama; jalankan 'service titian restart' manual, lalu verifikasi config"
+    service_restart || err "titian service restart FAILED after install — new files already installed ($_new), service still running with the old konfd; run 'service titian restart' manually, then verify config"
     if verify_post_update "$_pre_startup" "$_pre_bird" "$_pre_bgp"; then
-        echo "update install: SELESAI — $_inst -> $_new (config utuh: startup-config vs /cfg cocok, bird.conf md5 sama, BGP ${_pre_bgp} Established)."
+        echo "update install: DONE — $_inst -> $_new (config intact: startup-config vs /cfg match, bird.conf md5 same, BGP ${_pre_bgp} Established)."
     else
-        err "verifikasi pasca-restart GAGAL — paket baru sudah ter-install ($_new) tapi config/BGP tidak kembali seperti sebelum update; LAPORKAN, jangan lanjutkan pekerjaan lain"
+        err "post-restart verification FAILED — new package already installed ($_new) but config/BGP did not return to pre-update state; REPORT this, do not continue other work"
     fi
     return 0
 }

@@ -129,39 +129,39 @@ has_facts() {
 
 valid_name() {
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_uint() { # <nilai> <label> — bilangan bulat >= 0
-    case "$1" in ''|*[!0-9]*) err "$2 harus bilangan bulat >= 0: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$2 must be a number bulat >= 0: $1" ;; esac
 }
 
 valid_num() { # <nilai> <min> <max> <label>
     valid_uint "$1" "$4"
-    [ "$1" -ge "$2" ] 2>/dev/null || err "$4 harus $2..$3: $1"
-    [ "$1" -le "$3" ] 2>/dev/null || err "$4 harus $2..$3: $1"
+    [ "$1" -ge "$2" ] 2>/dev/null || err "$4 must be $2..$3: $1"
+    [ "$1" -le "$3" ] 2>/dev/null || err "$4 must be $2..$3: $1"
 }
 
 valid_ipv4() {
     _v="$1"; _l="$2"
-    case "$_v" in *:*|*[!0-9.]*) err "$_l harus alamat IPv4: $_v" ;; esac
-    [ "$(printf '%s' "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l harus alamat IPv4 (4 oktet): $_v"
+    case "$_v" in *:*|*[!0-9.]*) err "$_l must be an IPv4 address: $_v" ;; esac
+    [ "$(printf '%s' "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l must be an IPv4 address (4 octet): $_v"
     for _o in $(printf '%s' "$_v" | tr '.' ' '); do
-        case "$_o" in ''|*[!0-9]*) err "$_l harus alamat IPv4: $_v" ;; esac
-        [ "$_o" -le 255 ] 2>/dev/null || err "$_l harus alamat IPv4 (oktet 0..255): $_v"
+        case "$_o" in ''|*[!0-9]*) err "$_l must be an IPv4 address: $_v" ;; esac
+        [ "$_o" -le 255 ] 2>/dev/null || err "$_l must be an IPv4 address (octet 0..255): $_v"
     done
 }
 
 valid_ipv6() {
     _v="$1"; _l="$2"
-    case "$_v" in *:*) ;; *) err "$_l harus alamat IPv6: $_v" ;; esac
-    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l harus alamat IPv6 (karakter tidak valid): $_v" ;; esac
-    case "$_v" in *[!:]:) err "$_l harus alamat IPv6 (':' tunggal di akhir): $_v" ;; esac
-    case "$_v" in :[!:]*) err "$_l harus alamat IPv6 (':' di awal tanpa '::'): $_v" ;; esac
+    case "$_v" in *:*) ;; *) err "$_l must be an IPv6 address: $_v" ;; esac
+    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l must be an IPv6 address (invalid character): $_v" ;; esac
+    case "$_v" in *[!:]:) err "$_l must be an IPv6 address (':' tunggal at the end): $_v" ;; esac
+    case "$_v" in :[!:]*) err "$_l must be an IPv6 address (':' at the start without '::'): $_v" ;; esac
     _t=${_v#*::}
-    case "$_t" in *::*) err "$_l harus alamat IPv6 ('::' hanya boleh sekali): $_v" ;; esac
+    case "$_t" in *::*) err "$_l must be an IPv6 address ('::' only allowed sekali): $_v" ;; esac
 }
 
 valid_ip_any() {
@@ -170,7 +170,7 @@ valid_ip_any() {
 
 valid_remote() { # IP v4/v6 atau FQDN (satu token, tanpa spasi/kutip/;)
     _v="$1"
-    [ -n "$_v" ] || err "remote butuh IP atau domain cache server"
+    [ -n "$_v" ] || err "remote requires IP or domain cache server"
     case "$_v" in *' '*|*\"*|*\;*|*\`*|*'$'*|*\\*) err "remote tidak boleh mengandung spasi/kutip/;/\$/\\\\: $_v" ;; esac
     case "$_v" in
         *:* ) valid_ipv6 "$_v" "remote" ; return 0 ;;
@@ -178,23 +178,23 @@ valid_remote() { # IP v4/v6 atau FQDN (satu token, tanpa spasi/kutip/;)
             _first=${_v%%.*}
             case "$_first" in ''|*[!0-9]*) return 0 ;; esac
             valid_ipv4 "$_v" "remote" ; return 0 ;;
-        *) err "remote harus IP atau domain (mengandung '.' atau ':'): $_v" ;;
+        *) err "remote must be IP or domain (contain '.' or ':'): $_v" ;;
     esac
 }
 
 valid_roa_table() { # $1=tabel $2=v4|v6|aspa — harus terdefinisi (global atau bgp.conf)
     _t="$1"; _k="$2"
-    valid_name "$_t" "tabel ROA/ASPA"
+    valid_name "$_t" "ROA/ASPA table"
     if [ "$_k" = "aspa" ]; then
         grep -q "^table aspa $_t\$" "$GLOBAL_CONF" 2>/dev/null && return 0
         grep -q "^aspa-table $_t\$" "$BGP_CONF" 2>/dev/null && return 0
-        err "aspa table $_t belum didefinisikan (global -> table-add aspa $_t, atau bgp -> aspa-table-add $_t)"
+        err "aspa table $_t not defined yet (global -> table-add aspa $_t, or bgp -> aspa-table-add $_t)"
     fi
     case "$_k" in v4) _nt=roa4 ;; v6) _nt=roa6 ;; esac
     grep -q "^table $_nt $_t\$" "$GLOBAL_CONF" 2>/dev/null && return 0
     grep -q "^roa-table $_t $_k\$" "$BGP_CONF" 2>/dev/null && return 0
     grep -q "^roa-table $_t\$" "$BGP_CONF" 2>/dev/null && return 0
-    err "$_nt table $_t belum didefinisikan (global -> table-add $_nt $_t, atau bgp -> roa-table-add $_t $_k)"
+    err "$_nt table $_t not defined yet (global -> table-add $_nt $_t, or bgp -> roa-table-add $_t $_k)"
 }
 
 inst_has() {
@@ -207,22 +207,22 @@ get_inst_field() {
 
 _rpki_valid_spec() { # <SPEC> <debug|mrtdump>
     _rp_spec="$1"; _rp_kind="$2"
-    [ -n "$_rp_spec" ] || err "$_rp_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_rp_spec" ] || err "$_rp_kind requires all|off|kelas,kelas,..."
     case "$_rp_spec" in all|off) return 0 ;; esac
     _rp_rest="$_rp_spec"
     while [ -n "$_rp_rest" ]; do
         case "$_rp_rest" in *,*) _rp_done=${_rp_rest%%,*}; _rp_rest=${_rp_rest#*,} ;; *) _rp_done="$_rp_rest"; _rp_rest="" ;; esac
         if [ "$_rp_kind" = "debug" ]; then
-            case "$_rp_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_rp_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_rp_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_rp_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_rp_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_rp_done (boleh: states|messages)" ;; esac
+            case "$_rp_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_rp_done (allowed: states|messages)" ;; esac
         fi
     done
 }
 
 cmd_rpki_touch() {
     _n="$1"
-    [ -n "$_n" ] || err "rpki butuh NAMA instance"
+    [ -n "$_n" ] || err "rpki requires name instance"
     valid_name "$_n" "rpki"
     touch_conf
     echo "RPKI $_n"
@@ -231,8 +231,8 @@ cmd_rpki_touch() {
 cmd_chan_table_set() { # chan-table-set <NAME> <roa4|roa6|aspa> <TAB>
     _n="$1"; _c="$2"; _t="$3"
     valid_name "$_n" "rpki"
-    case "$_c" in roa4|roa6|aspa) ;; *) err "channel harus roa4|roa6|aspa: $_c" ;; esac
-    [ -n "$_t" ] || err "$_c table butuh nama tabel"
+    case "$_c" in roa4|roa6|aspa) ;; *) err "channel must be roa4|roa6|aspa: $_c" ;; esac
+    [ -n "$_t" ] || err "$_c table requires table name"
     case "$_c" in roa4) valid_roa_table "$_t" v4 ;; roa6) valid_roa_table "$_t" v6 ;; aspa) valid_roa_table "$_t" aspa ;; esac
     upsert "^instance $_n $_c-table " "instance $_n $_c-table $_t"
     echo "RPKI $_n $_c table = $_t"
@@ -241,9 +241,9 @@ cmd_chan_table_set() { # chan-table-set <NAME> <roa4|roa6|aspa> <TAB>
 cmd_chan_table_del() {
     _n="$1"; _c="$2"
     valid_name "$_n" "rpki"
-    case "$_c" in roa4|roa6|aspa) ;; *) err "channel harus roa4|roa6|aspa: $_c" ;; esac
+    case "$_c" in roa4|roa6|aspa) ;; *) err "channel must be roa4|roa6|aspa: $_c" ;; esac
     dellines "^instance $_n $_c-table "
-    echo "RPKI $_n $_c table dihapus"
+    echo "RPKI $_n $_c table deleted"
 }
 
 cmd_remote_set() {
@@ -257,13 +257,13 @@ cmd_remote_set() {
 cmd_remote_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n remote "
-    echo "RPKI $_n remote dihapus (remote MANDATORY — generate akan menolak)"
+    echo "RPKI $_n remote deleted (remote MANDATORY — generate will REJECT)"
 }
 
 cmd_port_set() { # port-set <NAME> <remote-port|port> <N>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "rpki"
-    case "$_f" in remote-port|port) ;; *) err "port field harus remote-port|port: $_f" ;; esac
+    case "$_f" in remote-port|port) ;; *) err "port field must be remote-port|port: $_f" ;; esac
     valid_num "$_v" 1 65535 "port"
     upsert "^instance $_n $_f " "instance $_n $_f $_v"
     echo "RPKI $_n $_f = $_v"
@@ -272,9 +272,9 @@ cmd_port_set() { # port-set <NAME> <remote-port|port> <N>
 cmd_port_del() {
     _n="$1"; _f="$2"
     valid_name "$_n" "rpki"
-    case "$_f" in remote-port|port) ;; *) err "port field harus remote-port|port: $_f" ;; esac
+    case "$_f" in remote-port|port) ;; *) err "port field must be remote-port|port: $_f" ;; esac
     dellines "^instance $_n $_f "
-    echo "RPKI $_n $_f dihapus"
+    echo "RPKI $_n $_f deleted"
 }
 
 cmd_local_set() {
@@ -288,17 +288,17 @@ cmd_local_set() {
 cmd_local_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n local-address "
-    echo "RPKI $_n local-address dihapus (default tidak dinyatakan docs)"
+    echo "RPKI $_n local-address deleted (default not stated docs)"
 }
 
 cmd_timer_set() { # timer-set <NAME> <refresh|retry|expire> <N>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "rpki"
     case "$_f" in
-        refresh) valid_num "$_v" 1 86399 "refresh (harus < 86400 detik)" ;;
-        retry) valid_num "$_v" 1 7200 "retry (maks 7200 detik)" ;;
-        expire) valid_num "$_v" 600 172800 "expire (600..172800 detik)" ;;
-        *) err "timer harus refresh|retry|expire: $_f" ;;
+        refresh) valid_num "$_v" 1 86399 "refresh (must be < 86400 seconds)" ;;
+        retry) valid_num "$_v" 1 7200 "retry (max 7200 seconds)" ;;
+        expire) valid_num "$_v" 600 172800 "expire (600..172800 seconds)" ;;
+        *) err "timer must be refresh|retry|expire: $_f" ;;
     esac
     upsert "^instance $_n $_f " "instance $_n $_f $_v"
     echo "RPKI $_n $_f = $_v"
@@ -307,16 +307,16 @@ cmd_timer_set() { # timer-set <NAME> <refresh|retry|expire> <N>
 cmd_timer_del() {
     _n="$1"; _f="$2"
     valid_name "$_n" "rpki"
-    case "$_f" in refresh|retry|expire) ;; *) err "timer harus refresh|retry|expire: $_f" ;; esac
+    case "$_f" in refresh|retry|expire) ;; *) err "timer must be refresh|retry|expire: $_f" ;; esac
     dellines "^instance $_n $_f "
-    echo "RPKI $_n $_f dihapus (default BIRD: refresh 3600 / retry 600 / expire 7200)"
+    echo "RPKI $_n $_f deleted (default BIRD: refresh 3600 / retry 600 / expire 7200)"
 }
 
 cmd_timer_keep_set() { # timer-keep-set <NAME> <refresh|retry|expire> <on|off>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "rpki"
-    case "$_f" in refresh|retry|expire) ;; *) err "timer harus refresh|retry|expire: $_f" ;; esac
-    case "$_v" in on|off) ;; *) err "$_f-keep harus on|off: $_v" ;; esac
+    case "$_f" in refresh|retry|expire) ;; *) err "timer must be refresh|retry|expire: $_f" ;; esac
+    case "$_v" in on|off) ;; *) err "$_f-keep must be on|off: $_v" ;; esac
     upsert "^instance $_n $_f-keep " "instance $_n $_f-keep $_v"
     echo "RPKI $_n $_f-keep = $_v"
 }
@@ -324,16 +324,16 @@ cmd_timer_keep_set() { # timer-keep-set <NAME> <refresh|retry|expire> <on|off>
 cmd_timer_keep_del() {
     _n="$1"; _f="$2"
     valid_name "$_n" "rpki"
-    case "$_f" in refresh|retry|expire) ;; *) err "timer harus refresh|retry|expire: $_f" ;; esac
+    case "$_f" in refresh|retry|expire) ;; *) err "timer must be refresh|retry|expire: $_f" ;; esac
     dellines "^instance $_n $_f-keep "
-    echo "RPKI $_n $_f-keep dihapus"
+    echo "RPKI $_n $_f-keep deleted"
 }
 
 cmd_switch_set() { # switch-set <NAME> <ignore-max-length> <on|off>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "rpki"
-    case "$_f" in ignore-max-length) ;; *) err "switch harus ignore-max-length: $_f" ;; esac
-    case "$_v" in on|off) ;; *) err "$_f harus on|off: $_v" ;; esac
+    case "$_f" in ignore-max-length) ;; *) err "switch must be ignore-max-length: $_f" ;; esac
+    case "$_v" in on|off) ;; *) err "$_f must be on|off: $_v" ;; esac
     upsert "^instance $_n $_f " "instance $_n $_f $_v"
     echo "RPKI $_n $_f = $_v"
 }
@@ -341,16 +341,16 @@ cmd_switch_set() { # switch-set <NAME> <ignore-max-length> <on|off>
 cmd_switch_del() {
     _n="$1"; _f="$2"
     valid_name "$_n" "rpki"
-    case "$_f" in ignore-max-length) ;; *) err "switch harus ignore-max-length: $_f" ;; esac
+    case "$_f" in ignore-max-length) ;; *) err "switch must be ignore-max-length: $_f" ;; esac
     dellines "^instance $_n $_f "
-    echo "RPKI $_n $_f dihapus (default BIRD disabled)"
+    echo "RPKI $_n $_f deleted (default BIRD disabled)"
 }
 
 cmd_version_set() { # version-set <NAME> <min-version|max-version> <N>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "rpki"
-    case "$_f" in min-version|max-version) ;; *) err "version harus min-version|max-version: $_f" ;; esac
-    valid_num "$_v" 0 2 "$_f (versi protokol RTR 0..2)"
+    case "$_f" in min-version|max-version) ;; *) err "version must be min-version|max-version: $_f" ;; esac
+    valid_num "$_v" 0 2 "$_f (version protocol RTR 0..2)"
     upsert "^instance $_n $_f " "instance $_n $_f $_v"
     echo "RPKI $_n $_f = $_v"
 }
@@ -358,15 +358,15 @@ cmd_version_set() { # version-set <NAME> <min-version|max-version> <N>
 cmd_version_del() {
     _n="$1"; _f="$2"
     valid_name "$_n" "rpki"
-    case "$_f" in min-version|max-version) ;; *) err "version harus min-version|max-version: $_f" ;; esac
+    case "$_f" in min-version|max-version) ;; *) err "version must be min-version|max-version: $_f" ;; esac
     dellines "^instance $_n $_f "
-    echo "RPKI $_n $_f dihapus (default BIRD: min 0 / max 2)"
+    echo "RPKI $_n $_f deleted (default BIRD: min 0 / max 2)"
 }
 
 cmd_transport_set() {
     _n="$1"; _v="$2"
     valid_name "$_n" "rpki"
-    case "$_v" in tcp|ssh) ;; *) err "transport harus tcp|ssh: $_v" ;; esac
+    case "$_v" in tcp|ssh) ;; *) err "transport must be tcp|ssh: $_v" ;; esac
     upsert "^instance $_n transport " "instance $_n transport $_v"
     echo "RPKI $_n transport = $_v"
 }
@@ -374,13 +374,13 @@ cmd_transport_set() {
 cmd_transport_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n transport "
-    echo "RPKI $_n transport dihapus (default BIRD tcp tanpa autentikasi)"
+    echo "RPKI $_n transport deleted (default BIRD tcp without autentikasi)"
 }
 
 cmd_tcp_auth_set() {
     _n="$1"; _v="$2"
     valid_name "$_n" "rpki"
-    case "$_v" in none|md5) ;; *) err "tcp authentication harus none|md5: $_v" ;; esac
+    case "$_v" in none|md5) ;; *) err "tcp authentication must be none|md5: $_v" ;; esac
     upsert "^instance $_n tcp-auth " "instance $_n tcp-auth $_v"
     echo "RPKI $_n tcp-auth = $_v"
 }
@@ -388,29 +388,29 @@ cmd_tcp_auth_set() {
 cmd_tcp_auth_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n tcp-auth "
-    echo "RPKI $_n tcp-auth dihapus (default BIRD none)"
+    echo "RPKI $_n tcp-auth deleted (default BIRD none)"
 }
 
 cmd_tcp_pw_set() {
     _n="$1"; _v="$2"
     valid_name "$_n" "rpki"
-    [ -n "$_v" ] || err "tcp password butuh teks (tanpa spasi)"
+    [ -n "$_v" ] || err "tcp password requires text (without spaces)"
     case "$_v" in *' '*|*\"*|*\\*|*\`*|*'$'*) err "tcp password tidak boleh mengandung spasi/kutip/\\\\/\$/\`: $_v" ;; esac
     upsert "^instance $_n tcp-password " "instance $_n tcp-password $_v"
-    echo "RPKI $_n tcp-password = (diset, tidak ditampilkan)"
+    echo "RPKI $_n tcp-password = (set, not displayed)"
 }
 
 cmd_tcp_pw_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n tcp-password "
-    echo "RPKI $_n tcp-password dihapus"
+    echo "RPKI $_n tcp-password deleted"
 }
 
 cmd_ssh_set() { # ssh-set <NAME> <bird-key|remote-key|user> <VALUE>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "rpki"
-    case "$_f" in bird-key|remote-key|user) ;; *) err "ssh field harus bird-key|remote-key|user: $_f" ;; esac
-    [ -n "$_v" ] || err "ssh $_f butuh nilai"
+    case "$_f" in bird-key|remote-key|user) ;; *) err "ssh field must be bird-key|remote-key|user: $_f" ;; esac
+    [ -n "$_v" ] || err "ssh $_f requires value"
     case "$_v" in *' '*|*\"*|*\;*) err "ssh $_f tidak boleh mengandung spasi/kutip/;: $_v" ;; esac
     case "$_f" in bird-key) upsert "^instance $_n ssh-bird-key " "instance $_n ssh-bird-key $_v" ;;
         remote-key) upsert "^instance $_n ssh-remote-key " "instance $_n ssh-remote-key $_v" ;;
@@ -424,8 +424,8 @@ cmd_ssh_del() {
     case "$_f" in bird-key) dellines "^instance $_n ssh-bird-key " ;;
         remote-key) dellines "^instance $_n ssh-remote-key " ;;
         user) dellines "^instance $_n ssh-user " ;;
-        *) err "ssh field harus bird-key|remote-key|user: $_f" ;; esac
-    echo "RPKI $_n ssh-$_f dihapus"
+        *) err "ssh field must be bird-key|remote-key|user: $_f" ;; esac
+    echo "RPKI $_n ssh-$_f deleted"
 }
 
 cmd_debug_set() {
@@ -439,7 +439,7 @@ cmd_debug_set() {
 cmd_debug_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n debug "
-    echo "RPKI $_n debug dihapus (default BIRD off)"
+    echo "RPKI $_n debug deleted (default BIRD off)"
 }
 
 cmd_mrtdump_set() {
@@ -453,7 +453,7 @@ cmd_mrtdump_set() {
 cmd_mrtdump_del() {
     _n="$1"; valid_name "$_n" "rpki"
     dellines "^instance $_n mrtdump "
-    echo "RPKI $_n mrtdump dihapus (default BIRD off)"
+    echo "RPKI $_n mrtdump deleted (default BIRD off)"
 }
 
 # --- getters (untuk generate) ---
@@ -462,7 +462,7 @@ emit_instance() {
     _n="$1"
     inst_has "$_n" || return 0
     _remote=$(get_inst_field "$_n" remote)
-    [ -n "$_remote" ] || err "rpki $_n tanpa remote — remote MANDATORY (docs §6.16, RK4)"
+    [ -n "$_remote" ] || err "rpki $_n without remote — remote MANDATORY (docs §6.16, RK4)"
     _rport=$(get_inst_field "$_n" remote-port)
     _port=$(get_inst_field "$_n" port)
     _local=$(get_inst_field "$_n" local-address)
@@ -487,21 +487,21 @@ emit_instance() {
         [ "$_minv" -le "$_maxv" ] 2>/dev/null || err "rpki $_n min-version $_minv > max-version $_maxv"
     fi
     if [ "$_trans" = "ssh" ]; then
-        [ -n "$_suser" ] || err "rpki $_n transport ssh tanpa user — user REQUIRED di transport SSH (docs §6.16, RK19)"
+        [ -n "$_suser" ] || err "rpki $_n transport ssh without user — user REQUIRED in transport SSH (docs §6.16, RK19)"
         [ -n "$_tauth" ] || [ -n "$_tpw" ] || true
         if [ -n "$_tauth" ] || [ -n "$_tpw" ]; then
-            err "rpki $_n transport ssh tidak boleh punya opsi TCP (tcp-auth/tcp-password) — hapus dulu"
+            err "rpki $_n transport ssh must not have TCP options (tcp-auth/tcp-password) — delete first"
         fi
     fi
     if [ "$_trans" = "tcp" ] || [ -z "$_trans" ]; then
         if [ -n "$_bkey" ] || [ -n "$_rkey" ] || [ -n "$_suser" ]; then
-            err "rpki $_n transport tcp (atau default) tidak boleh punya opsi SSH (ssh-bird-key/ssh-remote-key/ssh-user) — set transport ssh dulu atau hapus"
+            err "rpki $_n transport tcp (or default) must not have SSH options (ssh-bird-key/ssh-remote-key/ssh-user) — set transport ssh first or delete them"
         fi
     fi
     # B9: password TCP tanpa authentication md5 tidak bermakna (BIRD akan
     # menolak / mengabaikan) — tolak di generate.
     if [ -n "$_tpw" ] && [ "$_tauth" != "md5" ]; then
-        err "rpki $_n tcp-password tanpa tcp-auth md5 — set dulu tcp-auth md5 (atau hapus password)"
+        err "rpki $_n tcp-password without tcp-auth md5 — set first tcp-auth md5 (or delete password)"
     fi
     echo "protocol rpki $_n {"
     if [ -n "$_dbg" ]; then
@@ -582,7 +582,7 @@ cmd_generate() {
                 # titian-bird.sh (yang gagal rc 33 di mock tanpa bird);
                 # lanjut generate RPKI — validasi bird -p di akhir yang
                 # menangkap tabel tak-terdefinisi bila ada.
-                "$_gsh" generate || echo "Warning: titian-global.sh generate gagal — lanjut generate RPKI" >&2
+                "$_gsh" generate || echo "Warning: titian-global.sh generate failed — continue generate RPKI" >&2
             fi
         fi
     fi
@@ -599,18 +599,18 @@ cmd_generate() {
     else
         {
             echo "# rpki.conf - generated by titian-rpki.sh, do not edit by hand"
-            echo "# (tidak ada config RPKI — protocol rpki tidak dibuat)"
+            echo "# (no RPKI config — protocol rpki not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "RPKI section ditulis: $SECTION"
+    echo "RPKI section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate rpki || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -631,9 +631,9 @@ cmd_show() {
     touch_conf
     echo "--- rpki.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/rpki.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
-    echo "--- birdc show protocol (rpki; TIDAK ADA show rpki khusus — via show protocols) ---"
+    echo "--- bird.d/rpki.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
+    echo "--- birdc show protocol (rpki; no show rpki dedicated — via show protocols) ---"
     _birdc=$(birdc_bin)
     _done=0
     for _n in $(grep '^instance ' "$CONF" 2>/dev/null | awk '{print $2}' | awk '!s[$0]++'); do
@@ -644,7 +644,7 @@ cmd_show() {
             fi
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada instance RPKI — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any instance RPKI — birdc show protocol failed)"
     return 0
 }
 

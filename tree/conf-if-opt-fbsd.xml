@@ -33,9 +33,9 @@
     </COMMAND>
 
     <COMMAND name="tso"
-        help="TSO (TCP segmentation offload, ifconfig tso/-tso): NIC memotong segmen TCP besar jadi paket MTU. Efek: hemat CPU untuk trafik yang berasal dari box ini; tidak memengaruhi paket yang di-forward. Tradeoff: off hanya bila dicurigai bug driver/NIC. Default: on (bila didukung driver).">
+        help="TSO (TCP segmentation offload, ifconfig tso/-tso): the NIC splits large TCP segments into MTU-sized packets. Effect: saves CPU for traffic originating from this box; does not affect forwarded packets. Tradeoff: turn off only if a driver/NIC bug is suspected. Default: on (if supported by the driver).">
         <PARAM name="tso_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -54,7 +54,7 @@
     </COMMAND>
 
     <COMMAND name="no tso"
-        help="Hapus setelan TSO Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian TSO setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^tso"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" tso
@@ -62,9 +62,9 @@
     </COMMAND>
 
     <COMMAND name="lro"
-        help="LRO (large receive offload, ifconfig lro/-lro): HARDWARE menggabung paket receive. Efek: hemat CPU receive. Tradeoff: HARUS off di router/bridge — agregasi hardware bisa merusak semantik forwarding. Default: off.">
+        help="LRO (large receive offload, ifconfig lro/-lro): HARDWARE merges receive packets. Effect: saves receive CPU. Tradeoff: MUST be off on a router/bridge — hardware aggregation can break forwarding semantics. Default: off.">
         <PARAM name="lro_method"
-            help="on = aktif | off = nonaktif (default untuk router)"
+            help="on = enabled | off = disabled (default for router)"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -83,7 +83,7 @@
     </COMMAND>
 
     <COMMAND name="no lro"
-        help="Hapus setelan LRO Titian (kembali ke nilai sebelum di-set Titian (umumnya off); cermin bersih)">
+        help="Delete Titian LRO setting (back to the value before Titian set it (usually off); clean mirror)">
         <CONFIG operation="unset" pattern="^lro"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" lro
@@ -91,9 +91,9 @@
     </COMMAND>
 
     <COMMAND name="rx"
-        help="RX checksumming (ifconfig rxcsum/-rxcsum): NIC menghitung checksum paket masuk. Efek: hemat CPU receive. Tradeoff: hampir tidak ada; off hanya bila dicurigai bug checksum driver. Default: on (bila didukung driver).">
+        help="RX checksumming (ifconfig rxcsum/-rxcsum): the NIC computes checksums of incoming packets. Effect: saves receive CPU. Tradeoff: almost none; turn off only if a driver checksum bug is suspected. Default: on (if supported by the driver).">
         <PARAM name="rx_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -113,7 +113,7 @@
     </COMMAND>
 
     <COMMAND name="no rx"
-        help="Hapus setelan RX checksumming Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian RX checksumming setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^rx "/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" rx
@@ -121,9 +121,9 @@
     </COMMAND>
 
     <COMMAND name="tx"
-        help="TX checksumming (ifconfig txcsum/-txcsum): NIC menghitung checksum paket keluar. Efek: hemat CPU transmit. Tradeoff: hampir tidak ada; off hanya bila dicurigai bug checksum driver. Default: on (bila didukung driver).">
+        help="TX checksumming (ifconfig txcsum/-txcsum): the NIC computes checksums of outgoing packets. Effect: saves transmit CPU. Tradeoff: almost none; turn off only if a driver checksum bug is suspected. Default: on (if supported by the driver).">
         <PARAM name="tx_method"
-            help="on = aktif (default) | off = nonaktif"
+            help="on = enabled (default) | off = disabled"
             ptype="SUBCOMMAND"
             mode="switch">
             <PARAM name="on"
@@ -142,7 +142,7 @@
     </COMMAND>
 
     <COMMAND name="no tx"
-        help="Hapus setelan TX checksumming Titian (kembali ke nilai sebelum di-set Titian (umumnya on); cermin bersih)">
+        help="Delete Titian TX checksumming setting (back to the value before Titian set it (usually on); clean mirror)">
         <CONFIG operation="unset" pattern="^tx"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh offload-del "${iface}" tx

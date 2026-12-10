@@ -36,13 +36,13 @@ case "${1:-}" in
     startup)
         _src="$STATE_ROOT/startup-config"
         if [ ! -f "$_src" ]; then
-            echo "(startup-config kosong — belum ada konfigurasi tersimpan; jalankan 'save' sesudah 'commit')"
+            echo "(startup-config empty — no saved configuration yet; run 'save' after 'commit')"
             exit 0
         fi
         sh "$PAGER" "$_src" "${2:-}"; exit $? ;;
     running)
         if [ ! -f "$RUN_FILE" ]; then
-            : > "$RUN_FILE" 2>/dev/null || { echo "Error: $PROG: tidak bisa membuat $RUN_FILE" >&2; exit 33; }
+            : > "$RUN_FILE" 2>/dev/null || { echo "Error: $PROG: cannot create $RUN_FILE" >&2; exit 33; }
         fi
         sh "$PAGER" "$RUN_FILE" "${2:-}"; exit $? ;;
     *) echo "usage: $PROG {startup|running} [no-more]" >&2; exit 2 ;;

@@ -86,22 +86,22 @@ has_facts() {
 
 valid_ipv4() {
     _v="$1"; _l="$2"
-    case "$_v" in *:*|*[!0-9.]*) err "$_l harus alamat IPv4: $_v" ;; esac
-    [ "$(printf '%s' "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l harus alamat IPv4 (4 oktet): $_v"
+    case "$_v" in *:*|*[!0-9.]*) err "$_l must be an IPv4 address: $_v" ;; esac
+    [ "$(printf '%s' "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l must be an IPv4 address (4 octet): $_v"
     for _o in $(printf '%s' "$_v" | tr '.' ' '); do
-        case "$_o" in ''|*[!0-9]*) err "$_l harus alamat IPv4: $_v" ;; esac
-        [ "$_o" -le 255 ] 2>/dev/null || err "$_l harus alamat IPv4 (oktet 0..255): $_v"
+        case "$_o" in ''|*[!0-9]*) err "$_l must be an IPv4 address: $_v" ;; esac
+        [ "$_o" -le 255 ] 2>/dev/null || err "$_l must be an IPv4 address (octet 0..255): $_v"
     done
 }
 
 valid_ipv6() {
     _v="$1"; _l="$2"
-    case "$_v" in *:*) ;; *) err "$_l harus alamat IPv6: $_v" ;; esac
-    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l harus alamat IPv6 (karakter tidak valid): $_v" ;; esac
-    case "$_v" in *[!:]:) err "$_l harus alamat IPv6 (':' tunggal di akhir): $_v" ;; esac
-    case "$_v" in :[!:]*) err "$_l harus alamat IPv6 (':' di awal tanpa '::'): $_v" ;; esac
+    case "$_v" in *:*) ;; *) err "$_l must be an IPv6 address: $_v" ;; esac
+    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l must be an IPv6 address (invalid character): $_v" ;; esac
+    case "$_v" in *[!:]:) err "$_l must be an IPv6 address (':' tunggal at the end): $_v" ;; esac
+    case "$_v" in :[!:]*) err "$_l must be an IPv6 address (':' at the start without '::'): $_v" ;; esac
     _t=${_v#*::}
-    case "$_t" in *::*) err "$_l harus alamat IPv6 ('::' hanya boleh sekali): $_v" ;; esac
+    case "$_t" in *::*) err "$_l must be an IPv6 address ('::' only allowed sekali): $_v" ;; esac
 }
 
 valid_ip_any() {
@@ -110,15 +110,15 @@ valid_ip_any() {
 
 _bmp_valid_spec() {
     _bp_spec="$1"; _bp_kind="$2"
-    [ -n "$_bp_spec" ] || err "$_bp_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_bp_spec" ] || err "$_bp_kind requires all|off|kelas,kelas,..."
     case "$_bp_spec" in all|off) return 0 ;; esac
     _bp_rest="$_bp_spec"
     while [ -n "$_bp_rest" ]; do
         case "$_bp_rest" in *,*) _bp_done=${_bp_rest%%,*}; _bp_rest=${_bp_rest#*,} ;; *) _bp_done="$_bp_rest"; _bp_rest="" ;; esac
         if [ "$_bp_kind" = "debug" ]; then
-            case "$_bp_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_bp_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_bp_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_bp_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_bp_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_bp_done (boleh: states|messages)" ;; esac
+            case "$_bp_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_bp_done (allowed: states|messages)" ;; esac
         fi
     done
 }
@@ -130,44 +130,44 @@ cmd_bmp_touch() {
 
 cmd_station_set() {
     _ip="$1"; _port="$2"
-    [ -n "$_ip" ] && [ -n "$_port" ] || err "station butuh IP + PORT (mis. 198.51.100.10 1790)"
+    [ -n "$_ip" ] && [ -n "$_port" ] || err "station requires IP + PORT (e.g. 198.51.100.10 1790)"
     valid_ip_any "$_ip" "station address"
-    case "$_port" in ''|*[!0-9]*) err "station port harus bilangan 1..65535: $_port" ;; esac
-    [ "$_port" -ge 1 ] 2>/dev/null && [ "$_port" -le 65535 ] 2>/dev/null || err "station port harus 1..65535: $_port"
+    case "$_port" in ''|*[!0-9]*) err "station port must be a number 1..65535: $_port" ;; esac
+    [ "$_port" -ge 1 ] 2>/dev/null && [ "$_port" -le 65535 ] 2>/dev/null || err "station port must be 1..65535: $_port"
     upsert '^station ' "station $_ip $_port"
     echo "BMP station = $_ip port $_port"
 }
 
 cmd_station_del() {
     dellines '^station '
-    echo "BMP station dihapus (tanpa station, tidak ada tujuan — generate akan menolak)"
+    echo "BMP station deleted (without station, no destination — generate will REJECT)"
 }
 
 cmd_mon_set() {
     _v="$1"
-    case "$_v" in pre_policy|post_policy) ;; *) err "monitoring-rib-in harus pre_policy|post_policy: $_v" ;; esac
+    case "$_v" in pre_policy|post_policy) ;; *) err "monitoring-rib-in must be pre_policy|post_policy: $_v" ;; esac
     upsert "^monitoring-rib-in $_v\$" "monitoring-rib-in $_v"
     echo "BMP monitoring-rib-in = $_v"
 }
 
 cmd_mon_del() {
     _v="$1"
-    case "$_v" in pre_policy|post_policy) ;; *) err "monitoring-rib-in harus pre_policy|post_policy: $_v" ;; esac
+    case "$_v" in pre_policy|post_policy) ;; *) err "monitoring-rib-in must be pre_policy|post_policy: $_v" ;; esac
     dellines "^monitoring-rib-in $_v\$"
-    echo "BMP monitoring-rib-in $_v dihapus"
+    echo "BMP monitoring-rib-in $_v deleted"
 }
 
 cmd_tx_set() {
     _v="$1"
-    case "$_v" in ''|*[!0-9]*) err "tx-buffer-limit harus bilangan 1..4294967295 (MB): $_v" ;; esac
-    [ "$_v" -ge 1 ] 2>/dev/null && [ "$_v" -le 4294967295 ] 2>/dev/null || err "tx-buffer-limit harus 1..4294967295 (MB): $_v"
+    case "$_v" in ''|*[!0-9]*) err "tx-buffer-limit must be a number 1..4294967295 (MB): $_v" ;; esac
+    [ "$_v" -ge 1 ] 2>/dev/null && [ "$_v" -le 4294967295 ] 2>/dev/null || err "tx-buffer-limit must be 1..4294967295 (MB): $_v"
     upsert '^tx-buffer-limit ' "tx-buffer-limit $_v"
     echo "BMP tx-buffer-limit = $_v MB"
 }
 
 cmd_tx_del() {
     dellines '^tx-buffer-limit '
-    echo "BMP tx-buffer-limit dihapus (default BIRD 1024 MB)"
+    echo "BMP tx-buffer-limit deleted (default BIRD 1024 MB)"
 }
 
 cmd_debug_set() {
@@ -178,7 +178,7 @@ cmd_debug_set() {
 
 cmd_debug_del() {
     dellines '^debug '
-    echo "BMP debug dihapus (default BIRD off)"
+    echo "BMP debug deleted (default BIRD off)"
 }
 
 cmd_mrtdump_set() {
@@ -189,7 +189,7 @@ cmd_mrtdump_set() {
 
 cmd_mrtdump_del() {
     dellines '^mrtdump '
-    echo "BMP mrtdump dihapus (default BIRD off)"
+    echo "BMP mrtdump deleted (default BIRD off)"
 }
 
 cmd_generate() {
@@ -199,7 +199,7 @@ cmd_generate() {
     _tmp="$SECTION.tmp.$$"
     if has_facts; then
         _station=$(grep '^station ' "$CONF" 2>/dev/null | head -1)
-        [ -n "$_station" ] || err "BMP tanpa station — station MANDATORY (tanpa ini tidak ada tujuan, docs §6.5)"
+        [ -n "$_station" ] || err "BMP without station — station MANDATORY (without this no destination, docs §6.5)"
         _dbg=$(grep '^debug ' "$CONF" 2>/dev/null | head -1 | awk '{print $2}')
         _mrt=$(grep '^mrtdump ' "$CONF" 2>/dev/null | head -1 | awk '{print $2}')
         _tx=$(grep '^tx-buffer-limit ' "$CONF" 2>/dev/null | head -1 | awk '{print $2}')
@@ -223,18 +223,18 @@ cmd_generate() {
     else
         {
             echo "# bmp.conf - generated by titian-bmp.sh, do not edit by hand"
-            echo "# (tidak ada config BMP — protocol bmp tidak dibuat)"
+            echo "# (no BMP config — protocol bmp not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "BMP section ditulis: $SECTION"
+    echo "BMP section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate bmp || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -255,14 +255,14 @@ cmd_show() {
     touch_conf
     echo "--- bmp.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/bmp.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
-    echo "--- birdc show protocol (bmp; TIDAK ADA show bmp khusus — via show protocols) ---"
+    echo "--- bird.d/bmp.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
+    echo "--- birdc show protocol (bmp; no show bmp dedicated — via show protocols) ---"
     _birdc=$(birdc_bin)
     if _out=$("$_birdc" $(birdc_sock) show protocol bmp 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BIRD tidak jalan / protocol bmp belum ada — birdc show protocol bmp gagal)"
+        echo "(BIRD not running / protocol bmp not yet any — birdc show protocol bmp failed)"
     fi
     return 0
 }

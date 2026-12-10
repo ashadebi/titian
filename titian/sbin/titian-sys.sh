@@ -63,16 +63,16 @@ dns_dropin_restart() {
 # --- helper: restart sshd (dipakai ssh-restart + ssh-port-del) --------
 do_ssh_restart() {
     if [ "$OS" = "FreeBSD" ]; then
-        service sshd restart || err "gagal restart sshd"
+        service sshd restart || err "failed restart sshd"
     else
         if command -v systemctl >/dev/null 2>&1; then
             # Reset rate-limit systemd (default StartLimitBurst=5/10s):
             # rentetan perubahan ssh via CLI tidak boleh membuat sshd
             # wedge dalam status start-limit-hit.
             systemctl reset-failed ssh sshd 2>/dev/null || true
-            systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || err "gagal restart ssh"
+            systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || err "failed restart ssh"
         else
-            service ssh restart 2>/dev/null || err "gagal restart ssh"
+            service ssh restart 2>/dev/null || err "failed restart ssh"
         fi
     fi
 }
@@ -80,8 +80,8 @@ do_ssh_restart() {
 case "${1:-}" in
     hostname)
         # $2 = nama baru
-        [ -n "${2:-}" ] || err "hostname kosong"
-        hostname "$2" || err "gagal set hostname"
+        [ -n "${2:-}" ] || err "hostname empty"
+        hostname "$2" || err "failed to set hostname"
         if [ "$OS" = "FreeBSD" ]; then
             if command -v sysrc >/dev/null 2>&1; then
                 sysrc hostname="$2" >/dev/null || true
@@ -97,11 +97,11 @@ case "${1:-}" in
         ;;
     timezone)
         # $2 = Asia/Jakarta | Asia/Makassar | UTC (sesuai tree)
-        [ -n "${2:-}" ] || err "timezone kosong"
+        [ -n "${2:-}" ] || err "timezone empty"
         if [ ! -f "/usr/share/zoneinfo/$2" ]; then
-            err "timezone tidak dikenal: $2"
+            err "unknown timezone: $2"
         fi
-        ln -sf "/usr/share/zoneinfo/$2" /etc/localtime || err "gagal set localtime"
+        ln -sf "/usr/share/zoneinfo/$2" /etc/localtime || err "failed to set localtime"
         if [ "$OS" != "FreeBSD" ]; then
             echo "$2" > /etc/timezone 2>/dev/null || true
             if command -v systemctl >/dev/null 2>&1; then
@@ -111,7 +111,7 @@ case "${1:-}" in
         ;;
     ssh-check)
         if [ ! -x /usr/sbin/sshd ]; then
-            err "[openssh-server] tidak ditemukan"
+            err "[openssh-server] not found"
         fi
         if [ -f /etc/ssh/sshd_config ] && [ ! -f /etc/ssh/sshd_config-save-titian ]; then
             cp -f /etc/ssh/sshd_config /etc/ssh/sshd_config-save-titian
@@ -165,7 +165,7 @@ case "${1:-}" in
         ;;
     services)
         if [ "$OS" = "FreeBSD" ]; then
-            service -e 2>/dev/null || service -l 2>/dev/null || err "tidak bisa daftar service"
+            service -e 2>/dev/null || service -l 2>/dev/null || err "cannot list service"
         else
             if [ -x "$BIN/sigexec" ]; then
                 "$BIN/sigexec" service --status-all 2>/dev/null || service --status-all
@@ -258,23 +258,23 @@ case "${1:-}" in
         ;;
     pci)
         if [ "$OS" = "FreeBSD" ]; then
-            pciconf -lv 2>/dev/null || echo "pciconf tidak tersedia"
+            pciconf -lv 2>/dev/null || echo "pciconf not available"
         else
-            if command -v lspci >/dev/null 2>&1; then lspci; else echo "lspci tidak tersedia (paket pciutils)"; fi
+            if command -v lspci >/dev/null 2>&1; then lspci; else echo "lspci not available (packet pciutils)"; fi
         fi
         ;;
     dmi)
         if command -v dmidecode >/dev/null 2>&1; then
             dmidecode 2>/dev/null | head -60
         else
-            echo "dmidecode not tersedia (Debian: apt install dmidecode; FreeBSD: pkg install dmidecode)"
+            echo "dmidecode not available (Debian: apt install dmidecode; FreeBSD: pkg install dmidecode)"
         fi
         ;;
     connections)
         if [ "$OS" = "FreeBSD" ]; then
             netstat -an 2>/dev/null
         else
-            if command -v ss >/dev/null 2>&1; then ss -tunap 2>/dev/null; elif command -v netstat >/dev/null 2>&1; then netstat -en; else echo "ss/netstat tidak tersedia"; fi
+            if command -v ss >/dev/null 2>&1; then ss -tunap 2>/dev/null; elif command -v netstat >/dev/null 2>&1; then netstat -en; else echo "ss/netstat not available"; fi
         fi
         ;;
     summary)
@@ -286,30 +286,30 @@ case "${1:-}" in
             printf "OS............: FreeBSD %s\n" "$(freebsd-version 2>/dev/null || echo "?")"
         else
             pretty=$(grep '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"')
-            [ -n "$pretty" ] || pretty="Linux (os-release tidak ditemukan)"
+            [ -n "$pretty" ] || pretty="Linux (os-release not found)"
             printf "OS............: %s\n" "$pretty"
         fi
         printf "Kernel........: %s\n" "$(uname -r 2>/dev/null)"
         printf "Kernel build..: %s\n" "$(uname -v 2>/dev/null)"
         printf "Arsitektur....: %s\n" "$(uname -m 2>/dev/null)"
-        printf "Waktu system..: %s\n" "$(date 2>/dev/null)"
-        printf "Waktu WIB.....: %s\n" "$(TZ=Asia/Jakarta date 2>/dev/null)"
+        printf "Time system..: %s\n" "$(date 2>/dev/null)"
+        printf "Time WIB.....: %s\n" "$(TZ=Asia/Jakarta date 2>/dev/null)"
         if [ "$OS" = "FreeBSD" ]; then
             printf "Uptime........: %s\n" "$(uptime 2>/dev/null | sed 's/^ *//')"
             printf "CPU...........: %s (%s CPU)\n" "$(sysctl -n hw.model 2>/dev/null)" "$(sysctl -n hw.ncpu 2>/dev/null)"
             phys=$(sysctl -n hw.physmem 2>/dev/null); user=$(sysctl -n hw.usermem 2>/dev/null)
             if [ -n "$phys" ] && [ -n "$user" ]; then
-                printf "Memori........: %s MB terpakai / %s MB total\n" "$(( (phys - user) / 1024 / 1024 ))" "$(( phys / 1024 / 1024 ))"
+                printf "Memory........: %s MB used / %s MB total\n" "$(( (phys - user) / 1024 / 1024 ))" "$(( phys / 1024 / 1024 ))"
             fi
-            sysctl -n vm.loadavg 2>/dev/null | awk '{printf "Beban CPU.....: %s %s %s\n", $2, $3, $4}'
+            sysctl -n vm.loadavg 2>/dev/null | awk '{printf "CPU load.....: %s %s %s\n", $2, $3, $4}'
         else
             printf "Uptime........: %s\n" "$(uptime -p 2>/dev/null || uptime 2>/dev/null)"
             model=$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ //')
             printf "CPU...........: %s (%s CPU)\n" "$model" "$(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null)"
-            free -m 2>/dev/null | awk 'NR==2{printf "Memori........: %s MB terpakai / %s MB total\n", $3, $2}'
-            awk '{printf "Beban CPU.....: %s %s %s\n", $1, $2, $3}' /proc/loadavg 2>/dev/null
+            free -m 2>/dev/null | awk 'NR==2{printf "Memory........: %s MB used / %s MB total\n", $3, $2}'
+            awk '{printf "CPU load.....: %s %s %s\n", $1, $2, $3}' /proc/loadavg 2>/dev/null
         fi
-        df -h / 2>/dev/null | awk 'NR==2{printf "Disk (/)......: %s terpakai / %s total (%s)\n", $3, $2, $5}'
+        df -h / 2>/dev/null | awk 'NR==2{printf "Disk (/)......: %s used / %s total (%s)\n", $3, $2, $5}'
         printf "Titian CLI....: klish %s (tree /opt/titian/etc/clish-en)\n" "$("$BIN/clish" -v 2>/dev/null | head -1)"
         if command -v birdc >/dev/null 2>&1; then
             printf "BIRD..........: %s\n" "$(birdc $(birdc_sock) show status 2>/dev/null | head -1 | sed 's/^BIRD //;s/ ready\.$//')"
@@ -318,24 +318,24 @@ case "${1:-}" in
         ;;
     sed-replace)
         # $2=file $3=script sed — portable sed -i (dipakai aksi XML).
-        [ -n "${2:-}" ] && [ -n "${3:-}" ] || err "sed-replace butuh file + script"
+        [ -n "${2:-}" ] && [ -n "${3:-}" ] || err "sed-replace requires file + script"
         sys_sed_i "$2" "$3"
         ;;
     sed-del-blank)
         # $2=file — hapus baris kosong, portable.
-        [ -n "${2:-}" ] || err "sed-del-blank butuh file"
+        [ -n "${2:-}" ] || err "sed-del-blank requires file"
         sys_sed_del_blank "$2"
         ;;
     dns-domain)
         # $2=domain
-        [ -n "${2:-}" ] || err "domain kosong"
+        [ -n "${2:-}" ] || err "domain empty"
         if dns_stub_mode; then
             dns_dropin_ensure
             sys_sed_i "$(dns_dropin)" '/^Domains=/d'
             printf 'Domains=%s\n' "$2" >> "$(dns_dropin)"
             dns_dropin_restart
         elif [ -L /etc/resolv.conf ]; then
-            err "resolv.conf symlink tanpa systemd-resolved aktif — tidak diubah (stub dilindungi)"
+            err "resolv.conf symlink without systemd-resolved active — not changed (stub dilindungi)"
         else
             sys_sed_i /etc/resolv.conf 's|^domain.*||'
             sys_sed_i /etc/resolv.conf 's|^search.*||'
@@ -353,7 +353,7 @@ case "${1:-}" in
             fi
             dns_dropin_restart
         elif [ -L /etc/resolv.conf ]; then
-            err "resolv.conf symlink tanpa systemd-resolved aktif — tidak diubah (stub dilindungi)"
+            err "resolv.conf symlink without systemd-resolved active — not changed (stub dilindungi)"
         else
             sys_sed_i /etc/resolv.conf 's|^domain.*||'
             sys_sed_i /etc/resolv.conf 's|^search.*||'
@@ -362,7 +362,7 @@ case "${1:-}" in
         ;;
     dns-ns-add)
         # $2=ip nameserver
-        [ -n "${2:-}" ] || err "nameserver kosong"
+        [ -n "${2:-}" ] || err "nameserver empty"
         if dns_stub_mode; then
             dns_dropin_ensure
             awk -v ip="$2" '/^DNS=/ { n=split(substr($0,5), a, " "); found=0; for (i=1;i<=n;i++) if (a[i]==ip) found=1; if (!found) $0=$0 " " ip } {print}' "$(dns_dropin)" > "$(dns_dropin).tmp" && mv "$(dns_dropin).tmp" "$(dns_dropin)"
@@ -371,7 +371,7 @@ case "${1:-}" in
             fi
             dns_dropin_restart
         elif [ -L /etc/resolv.conf ]; then
-            err "resolv.conf symlink tanpa systemd-resolved aktif — tidak diubah (stub dilindungi)"
+            err "resolv.conf symlink without systemd-resolved active — not changed (stub dilindungi)"
         else
             sys_sed_i /etc/resolv.conf "s|nameserver $2\$||"
             sys_sed_del_blank /etc/resolv.conf
@@ -380,7 +380,7 @@ case "${1:-}" in
         ;;
     dns-ns-del)
         # $2=ip nameserver
-        [ -n "${2:-}" ] || err "nameserver kosong"
+        [ -n "${2:-}" ] || err "nameserver empty"
         if dns_stub_mode; then
             if [ -f "$(dns_dropin)" ]; then
                 awk -v ip="$2" '/^DNS=/ { n=split(substr($0,5), a, " "); out=""; for (i=1;i<=n;i++) if (a[i]!=ip) out=out (out==""?"":" ") a[i]; if (out!="") $0="DNS=" out; else next } {print}' "$(dns_dropin)" > "$(dns_dropin).tmp" && mv "$(dns_dropin).tmp" "$(dns_dropin)"
@@ -390,7 +390,7 @@ case "${1:-}" in
             fi
             dns_dropin_restart
         elif [ -L /etc/resolv.conf ]; then
-            err "resolv.conf symlink tanpa systemd-resolved aktif — tidak diubah (stub dilindungi)"
+            err "resolv.conf symlink without systemd-resolved active — not changed (stub dilindungi)"
         else
             sys_sed_i /etc/resolv.conf "s|nameserver $2\$||"
             sys_sed_del_blank /etc/resolv.conf

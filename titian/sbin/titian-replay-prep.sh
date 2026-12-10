@@ -123,7 +123,7 @@
 # POSIX sh + awk POSIX (jalan di FreeBSD awk maupun gawk).
 [ $# -gt 1 ] && { echo "Usage: $0 [startup-config]" >&2; exit 2; }
 _input="${1:-/dev/stdin}"
-[ -e "$_input" ] || { echo "titian-replay-prep.sh: file tidak ada: $_input" >&2; exit 2; }
+[ -e "$_input" ] || { echo "titian-replay-prep.sh: file does not exist: $_input" >&2; exit 2; }
 awk '
 function is_viewenter(t, ind) {
     # t = baris tanpa indent; ind = indent (spasi). stack[d] = baris

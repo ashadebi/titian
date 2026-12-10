@@ -145,16 +145,16 @@ has_facts() {
 # validasi interval (ms): bilangan 1..60000
 valid_ms() {
     # $1 = nilai, $2 = nama field
-    case "$1" in ''|*[!0-9]*) err "$2 harus bilangan ms 1..60000: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$2 must be a number ms 1..60000: $1" ;; esac
     [ "$1" -ge 1 ] 2>/dev/null && [ "$1" -le 60000 ] 2>/dev/null || \
-        err "$2 harus bilangan ms 1..60000: $1"
+        err "$2 must be a number ms 1..60000: $1"
 }
 
 # validasi multiplier: bilangan 1..255
 valid_mult() {
-    case "$1" in ''|*[!0-9]*) err "multiplier harus bilangan 1..255: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "multiplier must be a number 1..255: $1" ;; esac
     [ "$1" -ge 1 ] 2>/dev/null && [ "$1" -le 255 ] 2>/dev/null || \
-        err "multiplier harus bilangan 1..255: $1"
+        err "multiplier must be a number 1..255: $1"
 }
 
 # --- auth/password BFD (B18) ---
@@ -163,7 +163,7 @@ valid_mult() {
 valid_auth() {
     case "$1" in
         none|simple|keyed-md5|keyed-sha1|meticulous-keyed-md5|meticulous-keyed-sha1) ;;
-        *) err "authentication harus none|simple|keyed-md5|keyed-sha1|meticulous-keyed-md5|meticulous-keyed-sha1: $1" ;;
+        *) err "authentication must be none|simple|keyed-md5|keyed-sha1|meticulous-keyed-md5|meticulous-keyed-sha1: $1" ;;
     esac
 }
 
@@ -178,11 +178,11 @@ auth_to_bird() {
 # supaya parsing ctx tidak ambigu).
 valid_password() {
     case "$1" in
-        '' ) err "password tidak boleh kosong" ;;
-        *[[:space:]]*) err "password tidak boleh mengandung spasi" ;;
-        *\"*) err 'password tidak boleh mengandung `"`' ;;
-        *\\*) err 'password tidak boleh mengandung `\`' ;;
-        *:* ) err "password tidak boleh mengandung \`:\`" ;;
+        '' ) err "password must not be empty" ;;
+        *[[:space:]]*) err "password must not contain spaces" ;;
+        *\"*) err 'password must not contain `"`' ;;
+        *\\*) err 'password must not contain `\`' ;;
+        *:* ) err "password must not contain \`:\`" ;;
     esac
 }
 
@@ -192,7 +192,7 @@ valid_password() {
 valid_bfd_date() {
     case "$1" in
         [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-        *) err "$2 harus tanggal YYYY-MM-DD saja (BIRD 2.20.0 menolak tanggal+jam di password): $1" ;;
+        *) err "$2 must be date YYYY-MM-DD just (BIRD 2.20.0 rejects date+hour in password): $1" ;;
     esac
 }
 
@@ -204,10 +204,10 @@ split_pw_ctx() {
     case "$1" in
         interface:*:*) _CX_SCOPE="interface"; _r="${1#interface:}"; _CX_PAT="${_r%%:*}"; _CX_TEXT="${_r#*:}" ;;
         multihop:*) _CX_SCOPE="multihop"; _CX_PAT=""; _CX_TEXT="${1#multihop:}" ;;
-        *) err "ctx password BFD harus interface:<PAT>:<TEXT> atau multihop:<TEXT>: $1" ;;
+        *) err "ctx password BFD must be interface:<PAT>:<TEXT> or multihop:<TEXT>: $1" ;;
     esac
-    [ -n "$_CX_TEXT" ] || err "ctx password BFD tidak lengkap: $1"
-    [ "$_CX_SCOPE" = "multihop" ] || [ -n "$_CX_PAT" ] || err "ctx password BFD tidak lengkap: $1"
+    [ -n "$_CX_TEXT" ] || err "ctx password BFD not complete: $1"
+    [ "$_CX_SCOPE" = "multihop" ] || [ -n "$_CX_PAT" ] || err "ctx password BFD not complete: $1"
 }
 
 # scope_prefix <SCOPE> <PAT> — awalan baris intent untuk scope itu
@@ -237,17 +237,17 @@ cmd_bfd_touch() {
 # --- interface ---
 cmd_interface_add() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-add butuh pola interface (mis. bridge0)"
+    [ -n "$_pat" ] || err "interface-add requires pattern interface (e.g. bridge0)"
     touch_conf
     echo "BFD interface $_pat"
 }
 
 cmd_interface_del() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-del butuh pola interface"
+    [ -n "$_pat" ] || err "interface-del requires pattern interface"
     _re=$(re_esc "$_pat")
     dellines "^interface $_re "
-    echo "BFD interface $_pat dihapus"
+    echo "BFD interface $_pat deleted"
 }
 
 cmd_interface_set() {
@@ -255,7 +255,7 @@ cmd_interface_set() {
     # field: interval|min-rx|min-tx|idle-tx|multiplier|passive
     _pat="$1"; _f="$2"; _v="$3"
     [ -n "$_pat" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "interface-set butuh PATTERN FIELD VALUE"
+        err "interface-set requires PATTERN FIELD VALUE"
     _re=$(re_esc "$_pat")
     case "$_f" in
         interval|min-rx|min-tx|idle-tx)
@@ -267,9 +267,9 @@ cmd_interface_set() {
         passive)
             case "$_v" in
                 on|off) upsert "^interface $_re passive " "interface $_pat passive $_v" ;;
-                *) err "passive harus on|off: $_v" ;;
+                *) err "passive must be on|off: $_v" ;;
             esac ;;
-        *) err "field interface BFD tidak dikenal: $_f (interval|min-rx|min-tx|idle-tx|multiplier|passive)" ;;
+        *) err "field interface unknown BFD: $_f (interval|min-rx|min-tx|idle-tx|multiplier|passive)" ;;
     esac
     echo "BFD interface $_pat $_f = $_v"
 }
@@ -283,7 +283,7 @@ cmd_multihop_touch() {
 cmd_multihop_set() {
     # multihop-set <field> <value> (field sama seperti interface-set)
     _f="$1"; _v="$2"
-    [ -n "$_f" ] && [ -n "$_v" ] || err "multihop-set butuh FIELD VALUE"
+    [ -n "$_f" ] && [ -n "$_v" ] || err "multihop-set requires FIELD VALUE"
     case "$_f" in
         interval|min-rx|min-tx|idle-tx)
             valid_ms "$_v" "$_f"
@@ -294,9 +294,9 @@ cmd_multihop_set() {
         passive)
             case "$_v" in
                 on|off) upsert "^multihop passive " "multihop passive $_v" ;;
-                *) err "passive harus on|off: $_v" ;;
+                *) err "passive must be on|off: $_v" ;;
             esac ;;
-        *) err "field multihop BFD tidak dikenal: $_f (interval|min-rx|min-tx|idle-tx|multiplier|passive)" ;;
+        *) err "field multihop unknown BFD: $_f (interval|min-rx|min-tx|idle-tx|multiplier|passive)" ;;
     esac
     echo "BFD multihop $_f = $_v"
 }
@@ -304,16 +304,16 @@ cmd_multihop_set() {
 # --- neighbor ---
 cmd_neighbor_add() {
     _ip="$1"
-    [ -n "$_ip" ] || err "neighbor-add butuh IP"
+    [ -n "$_ip" ] || err "neighbor-add requires IP"
     touch_conf
     echo "BFD neighbor $_ip"
 }
 
 cmd_neighbor_del() {
     _ip="$1"
-    [ -n "$_ip" ] || err "neighbor-del butuh IP"
+    [ -n "$_ip" ] || err "neighbor-del requires IP"
     dellines "^neighbor $_ip "
-    echo "BFD neighbor $_ip dihapus"
+    echo "BFD neighbor $_ip deleted"
 }
 
 cmd_neighbor_set() {
@@ -321,16 +321,16 @@ cmd_neighbor_set() {
     # field: dev|local|multihop
     _ip="$1"; _f="$2"; _v="$3"
     [ -n "$_ip" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "neighbor-set butuh IP FIELD VALUE"
+        err "neighbor-set requires IP FIELD VALUE"
     case "$_f" in
         dev) upsert "^neighbor $_ip dev " "neighbor $_ip dev $_v" ;;
         local) upsert "^neighbor $_ip local " "neighbor $_ip local $_v" ;;
         multihop)
             case "$_v" in
                 on|off) upsert "^neighbor $_ip multihop " "neighbor $_ip multihop $_v" ;;
-                *) err "multihop harus on|off: $_v" ;;
+                *) err "multihop must be on|off: $_v" ;;
             esac ;;
-        *) err "field neighbor BFD tidak dikenal: $_f (dev|local|multihop)" ;;
+        *) err "field neighbor unknown BFD: $_f (dev|local|multihop)" ;;
     esac
     echo "BFD neighbor $_ip $_f = $_v"
 }
@@ -338,35 +338,35 @@ cmd_neighbor_set() {
 # --- opsi level-protokol (B17: B2 accept, B3 strict bind, B4 zero udp6) ---
 cmd_accept_add() {
     # accept-add <ipv4|ipv6> <direct|multihop>
-    [ $# -eq 2 ] || err "accept-add butuh FAMILY TYPE (ipv4|ipv6 + direct|multihop)"
+    [ $# -eq 2 ] || err "accept-add requires FAMILY TYPE (ipv4|ipv6 + direct|multihop)"
     _fam="$1"; _typ="$2"
-    case "$_fam" in ipv4|ipv6) ;; *) err "accept family harus ipv4|ipv6: $_fam" ;; esac
-    case "$_typ" in direct|multihop) ;; *) err "accept type harus direct|multihop: $_typ" ;; esac
+    case "$_fam" in ipv4|ipv6) ;; *) err "accept family must be ipv4|ipv6: $_fam" ;; esac
+    case "$_typ" in direct|multihop) ;; *) err "accept type must be direct|multihop: $_typ" ;; esac
     upsert "^accept $_fam $_typ\$" "accept $_fam $_typ"
     echo "BFD accept $_fam $_typ"
 }
 
 cmd_accept_del() {
     # accept-del <ipv4|ipv6> <direct|multihop>
-    [ $# -eq 2 ] || err "accept-del butuh FAMILY TYPE (ipv4|ipv6 + direct|multihop)"
+    [ $# -eq 2 ] || err "accept-del requires FAMILY TYPE (ipv4|ipv6 + direct|multihop)"
     _fam="$1"; _typ="$2"
-    case "$_fam" in ipv4|ipv6) ;; *) err "accept family harus ipv4|ipv6: $_fam" ;; esac
-    case "$_typ" in direct|multihop) ;; *) err "accept type harus direct|multihop: $_typ" ;; esac
+    case "$_fam" in ipv4|ipv6) ;; *) err "accept family must be ipv4|ipv6: $_fam" ;; esac
+    case "$_typ" in direct|multihop) ;; *) err "accept type must be direct|multihop: $_typ" ;; esac
     dellines "^accept $_fam $_typ\$"
-    echo "BFD accept $_fam $_typ dihapus"
+    echo "BFD accept $_fam $_typ deleted"
 }
 
 cmd_proto_set() {
     # proto-set <strict-bind|zero-udp6-checksum-rx> <on|off>
-    [ $# -eq 2 ] || err "proto-set butuh FIELD VALUE (strict-bind|zero-udp6-checksum-rx + on|off)"
+    [ $# -eq 2 ] || err "proto-set requires FIELD VALUE (strict-bind|zero-udp6-checksum-rx + on|off)"
     _f="$1"; _v="$2"
     case "$_f" in
         strict-bind|zero-udp6-checksum-rx) ;;
-        *) err "field BFD level-protokol tidak dikenal: $_f (strict-bind|zero-udp6-checksum-rx)" ;;
+        *) err "field BFD unknown level-protocol: $_f (strict-bind|zero-udp6-checksum-rx)" ;;
     esac
     case "$_v" in
         on|off) upsert "^$_f " "$_f $_v" ;;
-        *) err "$_f harus on|off: $_v" ;;
+        *) err "$_f must be on|off: $_v" ;;
     esac
     echo "BFD $_f = $_v"
 }
@@ -383,16 +383,16 @@ cmd_proto_set() {
 cmd_interface_auth_set() {
     # interface-auth-set <PATTERN> <ALGO>
     _pat="$1"; _algo="$2"
-    [ -n "$_pat" ] && [ -n "$_algo" ] || err "interface-auth-set butuh PATTERN ALGO"
+    [ -n "$_pat" ] && [ -n "$_algo" ] || err "interface-auth-set requires PATTERN ALGO"
     valid_auth "$_algo"
     if [ "$_algo" = "none" ] && scope_has_password interface "$_pat"; then
-        err "interface $_pat masih punya password — hapus dulu: no password <TEXT> (baru authentication none)"
+        err "interface $_pat still has password — delete first: no password <TEXT> (new authentication none)"
     fi
     _re=$(re_esc "$_pat")
     upsert "^interface $_re authentication " "interface $_pat authentication $_algo"
     echo "BFD interface $_pat authentication = $_algo"
     if [ "$_algo" != "none" ] && ! scope_has_password interface "$_pat"; then
-        echo "BFD: tambahkan password (password <TEXT>) sebelum generate — pasangan auth+password wajib lengkap" >&2
+        echo "BFD: add password (password <TEXT>) before generate — pair auth+password must be complete" >&2
     fi
 }
 
@@ -400,37 +400,37 @@ cmd_interface_auth_del() {
     # interface-auth-del <PATTERN> — hapus baris auth SAJA; tolak bila
     # password masih ada (lihat aturan di atas).
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-auth-del butuh PATTERN"
+    [ -n "$_pat" ] || err "interface-auth-del requires PATTERN"
     if scope_has_password interface "$_pat"; then
-        err "interface $_pat masih punya password — hapus dulu: no password <TEXT> (baru no authentication)"
+        err "interface $_pat still has password — delete first: no password <TEXT> (new no authentication)"
     fi
     _re=$(re_esc "$_pat")
     dellines "^interface $_re authentication "
-    echo "BFD interface $_pat authentication dihapus (kembali default none)"
+    echo "BFD interface $_pat authentication deleted (back default none)"
 }
 
 cmd_multihop_auth_set() {
     # multihop-auth-set <ALGO>
     _algo="$1"
-    [ -n "$_algo" ] || err "multihop-auth-set butuh ALGO"
+    [ -n "$_algo" ] || err "multihop-auth-set requires ALGO"
     valid_auth "$_algo"
     if [ "$_algo" = "none" ] && scope_has_password multihop ""; then
-        err "multihop masih punya password — hapus dulu: no password <TEXT> (baru authentication none)"
+        err "multihop still has password — delete first: no password <TEXT> (new authentication none)"
     fi
     upsert "^multihop authentication " "multihop authentication $_algo"
     echo "BFD multihop authentication = $_algo"
     if [ "$_algo" != "none" ] && ! scope_has_password multihop ""; then
-        echo "BFD: tambahkan password (password <TEXT>) sebelum generate — pasangan auth+password wajib lengkap" >&2
+        echo "BFD: add password (password <TEXT>) before generate — pair auth+password must be complete" >&2
     fi
 }
 
 cmd_multihop_auth_del() {
     # multihop-auth-del — hapus baris auth SAJA; tolak bila password ada.
     if scope_has_password multihop ""; then
-        err "multihop masih punya password — hapus dulu: no password <TEXT> (baru no authentication)"
+        err "multihop still has password — delete first: no password <TEXT> (new no authentication)"
     fi
     dellines "^multihop authentication "
-    echo "BFD multihop authentication dihapus (kembali default none)"
+    echo "BFD multihop authentication deleted (back default none)"
 }
 
 cmd_password_add() {
@@ -440,19 +440,19 @@ cmd_password_add() {
     valid_password "$_CX_TEXT"
     _auth=$(scope_auth "$_CX_SCOPE" "$_CX_PAT")
     case "$_auth" in
-        none|'') err "set authentication dulu di $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} (authentication keyed-md5|keyed-sha1|...) — password tanpa auth ditolak" ;;
+        none|'') err "set authentication first in $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} (authentication keyed-md5|keyed-sha1|...) — password without auth is rejected" ;;
     esac
     _sp=$(scope_prefix "$_CX_SCOPE" "$_CX_PAT")
     _spre=$(re_esc "$_sp"); _pwre=$(re_esc "$_CX_TEXT")
     if grep -q "^$_spre password $_pwre\$" "$CONF" 2>/dev/null || \
        grep -q "^$_spre password $_pwre " "$CONF" 2>/dev/null; then
-        echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password sudah ada"
+        echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password already exists"
         return 0
     fi
     touch_conf
     printf '%s password %s\n' "$_sp" "$_CX_TEXT" >> "$CONF" || die "cannot write $CONF"
     chmod 600 "$CONF" 2>/dev/null || true
-    echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password ditambahkan"
+    echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password added"
 }
 
 cmd_password_del() {
@@ -462,29 +462,29 @@ cmd_password_del() {
     _spre=$(re_esc "$_sp"); _pwre=$(re_esc "$_CX_TEXT")
     dellines "^$_spre password $_pwre\$"
     dellines "^$_spre password $_pwre "
-    echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password dihapus"
+    echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password deleted"
 }
 
 cmd_password_set() {
     # password-set <CTX> <field> <value...> — field: id|generate-from|
     # generate-to|accept-from|accept-to|from|to. Password harus sudah ada.
     split_pw_ctx "$1"; _f="$2"; shift 2; _v="$*"
-    [ -n "$_f" ] && [ -n "$_v" ] || err "password-set butuh CTX FIELD VALUE"
+    [ -n "$_f" ] && [ -n "$_v" ] || err "password-set requires CTX FIELD VALUE"
     valid_password "$_CX_TEXT"
     _sp=$(scope_prefix "$_CX_SCOPE" "$_CX_PAT")
     _spre=$(re_esc "$_sp"); _pwre=$(re_esc "$_CX_TEXT")
     grep -q "^$_spre password $_pwre\$" "$CONF" 2>/dev/null || \
     grep -q "^$_spre password $_pwre " "$CONF" 2>/dev/null || \
-        err "password belum ada di $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} (tambah dulu: password <TEXT>)"
+        err "password does not exist yet in $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} (add first: password <TEXT>)"
     case "$_f" in
         id)
-            case "$_v" in ''|*[!0-9]*) err "password id harus bilangan 0..4294967295: $_v" ;; esac
-            [ "$_v" -le 4294967295 ] 2>/dev/null || err "password id harus bilangan 0..4294967295: $_v"
+            case "$_v" in ''|*[!0-9]*) err "password id must be a number 0..4294967295: $_v" ;; esac
+            [ "$_v" -le 4294967295 ] 2>/dev/null || err "password id must be a number 0..4294967295: $_v"
             upsert "^$_spre password $_pwre id " "$_sp password $_CX_TEXT id $_v" ;;
         generate-from|generate-to|accept-from|accept-to|from|to)
             valid_bfd_date "$_v" "password $_f"
             upsert "^$_spre password $_pwre $_f " "$_sp password $_CX_TEXT $_f $_v" ;;
-        *) err "field password tidak dikenal: $_f (id|generate-from|generate-to|accept-from|accept-to|from|to)" ;;
+        *) err "field unknown password: $_f (id|generate-from|generate-to|accept-from|accept-to|from|to)" ;;
     esac
     echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password $_f = $_v"
 }
@@ -492,15 +492,15 @@ cmd_password_set() {
 cmd_password_unset() {
     # password-unset <CTX> <field> — hapus satu sub-field password.
     split_pw_ctx "$1"; _f="$2"
-    [ -n "$_f" ] || err "password-unset butuh CTX FIELD"
+    [ -n "$_f" ] || err "password-unset requires CTX FIELD"
     _sp=$(scope_prefix "$_CX_SCOPE" "$_CX_PAT")
     _spre=$(re_esc "$_sp"); _pwre=$(re_esc "$_CX_TEXT")
     case "$_f" in
         id|generate-from|generate-to|accept-from|accept-to|from|to)
             dellines "^$_spre password $_pwre $_f " ;;
-        *) err "field password tidak dikenal: $_f" ;;
+        *) err "field unknown password: $_f" ;;
     esac
-    echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password $_f dihapus"
+    echo "BFD $_CX_SCOPE${_CX_PAT:+ $_CX_PAT} password $_f deleted"
 }
 
 # --- getters (untuk generate) ---
@@ -582,11 +582,11 @@ validate_auth_pairs() {
         case "$_a" in
             ''|none)
                 if scope_has_password interface "$_pat"; then
-                    err "BFD interface $_pat punya password tapi authentication none/belum diset — pasangan auth+password wajib lengkap (hapus password, atau set authentication keyed-md5|keyed-sha1|...)"
+                    err "BFD interface $_pat has password but authentication none/not set yet — pair auth+password must be complete (delete password, or set authentication keyed-md5|keyed-sha1|...)"
                 fi ;;
             *)
                 if ! scope_has_password interface "$_pat"; then
-                    err "BFD interface $_pat authentication $_a tanpa password — pasangan auth+password wajib lengkap (tambah password <TEXT>)"
+                    err "BFD interface $_pat authentication $_a without password — auth+password pair must be complete (add password <TEXT>)"
                 fi ;;
         esac
     done
@@ -594,11 +594,11 @@ validate_auth_pairs() {
     case "$_ma" in
         ''|none)
             if scope_has_password multihop ""; then
-                err "BFD multihop punya password tapi authentication none/belum diset — pasangan auth+password wajib lengkap"
+                err "BFD multihop has a password but authentication none/not set yet — auth+password pair must be complete"
             fi ;;
         *)
             if ! scope_has_password multihop ""; then
-                err "BFD multihop authentication $_ma tanpa password — pasangan auth+password wajib lengkap (tambah password <TEXT>)"
+                err "BFD multihop authentication $_ma without password — auth+password pair must be complete (add password <TEXT>)"
             fi ;;
     esac
     set +f
@@ -689,23 +689,23 @@ cmd_generate() {
         # `bfd on;`, config BIRD akan gagal — tolak dengan pesan jelas.
         if [ -f "$BGP_CONF" ] && grep -q '^neighbor .* bfd ' "$BGP_CONF" 2>/dev/null; then
             _who=$(grep '^neighbor .* bfd ' "$BGP_CONF" 2>/dev/null | head -1 | awk '{print $2}')
-            err "BFD masih dipakai neighbor BGP $_who (bfd on) tapi tidak ada config BFD — hapus dulu \`no bfd\` di neighbor itu, atau isi config BFD (router bird -> bfd -> interface ...)"
+            err "BFD still used by BGP neighbor $_who (bfd on) but no BFD config — delete \`no bfd\` in that neighbor first, or fill in the BFD config (router bird -> bfd -> interface ...)"
         fi
         {
             echo "# bfd.conf - generated by titian-bfd.sh, do not edit by hand"
-            echo "# (tidak ada config BFD — protocol bfd tidak dibuat)"
+            echo "# (no BFD config — protocol bfd not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "BFD section ditulis: $SECTION"
+    echo "BFD section written: $SECTION"
     # render ke bird.conf + birdc configure (pakai mekanisme titian-bird.sh)
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate bfd || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -728,14 +728,14 @@ cmd_show() {
     # Nilai password TIDAK PERNAH dicetak (B18): redaksi nilai sesudah
     # kata `password` (bentuk intent tanpa kutip).
     sed -e 's/^\(.* password \)[^ ]*/\1<redacted>/' "$CONF"
-    echo "--- bird.d/bfd.conf (section, bila ada) ---"
+    echo "--- bird.d/bfd.conf (section, if any) ---"
     if [ -f "$SECTION" ]; then sed -e 's/\(password \)"[^"]*"/\1"<redacted>"/' "$SECTION"; else echo "(belum di-generate)"; fi
     echo "--- birdc show bfd sessions ---"
     _birdc=$(birdc_bin)
     if _out=$("$_birdc" $(birdc_sock) show bfd sessions 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BFD tidak jalan / bird tidak jalan — birdc show bfd sessions gagal)"
+        echo "(BFD not running / bird not running — birdc show bfd sessions failed)"
     fi
 }
 
@@ -744,7 +744,7 @@ cmd_show_sessions() {
     if _out=$("$_birdc" $(birdc_sock) show bfd sessions 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BFD tidak jalan / bird tidak jalan — birdc show bfd sessions gagal)"
+        echo "(BFD not running / bird not running — birdc show bfd sessions failed)"
     fi
 }
 

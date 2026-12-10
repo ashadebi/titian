@@ -225,7 +225,7 @@ strip_rc_blocks() {
     awk '/^#-TITIAN-#/{skip=1; next} /^#-ENDTITIAN-#/{skip=0; next} /^#-TITIAN-L2-#/{skip=1; next} /^#-ENDTITIAN-L2-#/{skip=0; next} /^#-TITIAN-RENAME-#/{skip=1; next} /^#-ENDTITIAN-RENAME-#/{skip=0; next} !skip {print}' "$_rc" > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; return 1; }
     if cmp -s "$_tmp" "$_rc" 2>/dev/null; then rm -f "$_tmp"; return 0; fi
     if ! sh -n "$_tmp" 2>/dev/null; then
-        echo "Warning: $PROG: hasil strip blok Titian gagal sh -n, $_rc TIDAK diubah" >&2
+        echo "Warning: $PROG: result strip block Titian failed sh -n, $_rc not changed" >&2
         rm -f "$_tmp"; return 1
     fi
     cp -f "$_rc" "$_rc.titian-bak" 2>/dev/null || true
@@ -260,7 +260,7 @@ service_restart() {
 # terlihat live, dan restore outputnya pendek.
 _with_pager() {
     _fn="$1"; shift
-    _tmp=$(mktemp /tmp/titian-reset-out.XXXXXX) || { echo "Error: $PROG: gagal mktemp" >&2; return 33; }
+    _tmp=$(mktemp /tmp/titian-reset-out.XXXXXX) || { echo "Error: $PROG: mktemp failed" >&2; return 33; }
     trap 'rm -f "$_tmp" 2>/dev/null' EXIT
     "$_fn" "$@" > "$_tmp"
     _rc=$?
@@ -281,41 +281,41 @@ cmd_arm() {
     _nr=$(restore_list | wc -l | tr -d ' ')
     _brc=$(rc_block_lines "$RC_CONF")
     _bcfg=$(rc_block_lines "$CFG_RC_CONF")
-    echo "PERINGATAN: 'factory-reset' menghapus SEMUA konfigurasi Titian (ireversibel)."
+    echo "WARNING: 'factory-reset' delete all configuration Titian (irreversible)."
     if [ -n "$_cfgdev" ]; then
-        echo "/cfg ter-mount di: $_cfgdev"
+        echo "/cfg mounted in: $_cfgdev"
     else
-        echo "/cfg ter-mount di: (tidak ter-mount / tidak dapat ditentukan)"
+        echo "/cfg mounted in: (not mounted / cannot be determined)"
     fi
-    [ -n "$_rootdev" ] && echo "root ter-mount di: $_rootdev"
+    [ -n "$_rootdev" ] && echo "root mounted in: $_rootdev"
     # Peringatan tabrakan label hanya bila KEDUA perangkat terurai ke
     # disk fisik (bukan label GPT) — bila salah satu tak terurai, jangan
     # menebak (hindari alarm palsu); operator tetap melihat kedua
     # perangkat di atas.
     _cd=$(dev_disk "$_cfgdev"); _rd=$(dev_disk "$_rootdev")
     if [ -n "$_cd" ] && [ -n "$_rd" ] && [ "$_cd" != "$_rd" ]; then
-        echo "PERINGATAN KERAS: /cfg berada di disk BERBEDA dari root ($_cd vs $_rd) — reset akan menghapus konfigurasi disk $_cd, BUKAN disk boot!"
+        echo "STERN WARNING: /cfg is on a DIFFERENT disk than root ($_cd vs $_rd) — reset will delete the configuration on disk $_cd, NOT the boot disk!"
     fi
     if [ "$_nw" = "0" ] && [ "$_nr" = "0" ] && [ "$_brc" = "0" ] && [ "$_bcfg" = "0" ]; then
-        echo "Sistem sudah bersih: tidak ada konfigurasi Titian (startup-config, intent, bird.conf, frr.conf, blok rc.conf semua tidak ada)."
-        echo "Untuk eksekusi, jalankan: factory-reset confirm"
+        echo "System already clean: no Titian configuration (startup-config, intent, bird.conf, frr.conf, rc.conf block all absent)."
+        echo "For execution, run: factory-reset confirm"
         return 0
     fi
-    echo "Yang akan dihapus ($_nw item):"
+    echo "That will deleted ($_nw item):"
     wipe_list | sed 's/^/  /'
-    echo "Yang dipulihkan ke default pabrik ($_nr file):"
+    echo "Restored to factory defaults ($_nr files):"
     restore_list | while read -r _rf; do
         if [ -f "$_rf.sample" ]; then
             echo "  $_rf <- $_rf.sample"
         else
-            echo "  $_rf (tidak ada sample — file dihapus)"
+            echo "  $_rf (no sample — file deleted)"
         fi
     done
-    echo "Blok rc.conf Titian yang akan dibuang: $RC_CONF ($_brc baris), $CFG_RC_CONF ($_bcfg baris)"
-    echo "Backup otomatis: $CFG_MNT/titian-factory-reset-bak-<WIB>.tgz (dibuat saat confirm; gagal backup = batal)"
-    echo "Checkpoint pra-reset: dibuat saat confirm (nama = tanggal WIB) dan DIPERTAHANKAN — muat kembali: 'rollback <tanggal>' (titik checkpoint lain dihapus)"
-    echo "TIDAK dihapus: binary/XML Titian, firewall.conf, rc.local (+hook newsyslog), sshd_config, password root, disk/partisi lain."
-    echo "Untuk eksekusi, jalankan: factory-reset confirm"
+    echo "Rc.conf block Titian that will dibuang: $RC_CONF ($_brc lines), $CFG_RC_CONF ($_bcfg lines)"
+    echo "Automatic backup: $CFG_MNT/titian-factory-reset-bak-<WIB>.tgz (created at confirm; backup failure = abort)"
+    echo "Pre-reset checkpoint: created at confirm (name = WIB date) and KEPT — restore with: 'rollback <date>' (other checkpoints deleted)"
+    echo "NOT deleted: Titian binaries/XML, firewall.conf, rc.local (+newsyslog hook), sshd_config, root password, other disks/partitions."
+    echo "For execution, run: factory-reset confirm"
     return 0
 }
 
@@ -346,12 +346,12 @@ teardown_live() {
     #    lalu vxlan, vlan, lagg.
     for _t in bridge vxlan vlan lagg; do
         for _i in $(ifconfig -l 2>/dev/null | tr ' ' '\n' | grep "^$_t" 2>/dev/null); do
-            ifconfig "$_i" destroy 2>/dev/null || echo "Warning: $PROG: gagal destroy $_i" >&2
+            ifconfig "$_i" destroy 2>/dev/null || echo "Warning: $PROG: failed destroy $_i" >&2
         done
     done
     # 2) Hancurkan cloned loopback lo1.. (bukan lo0).
     for _i in $(ifconfig -l 2>/dev/null | tr ' ' '\n' | grep -E '^lo[1-9]' 2>/dev/null); do
-        ifconfig "$_i" destroy 2>/dev/null || echo "Warning: $PROG: gagal destroy $_i" >&2
+        ifconfig "$_i" destroy 2>/dev/null || echo "Warning: $PROG: failed destroy $_i" >&2
     done
     # 3) Cabut semua IP dari interface fisik (ge/xe) kecuali mgmt.
     for _i in $(ifconfig -l 2>/dev/null | tr ' ' '\n' | grep -E '^(ge|xe)' 2>/dev/null); do
@@ -363,7 +363,7 @@ teardown_live() {
             ifconfig "$_i" inet6 "$_a" -alias 2>/dev/null || true
         done
     done
-    echo "factory-reset: teardown interface live selesai."
+    echo "factory-reset: live interface teardown done."
     return 0
 }
 
@@ -387,19 +387,19 @@ make_reset_checkpoint() {
     if [ -x "$_ckpt_sh" ]; then
         if sh "$_ckpt_sh" save "$_name" > /tmp/titian-reset-ckpt.out 2>&1; then
             RESET_CKPT_NAME="$_name"
-            echo "factory-reset: checkpoint pra-reset dibuat: $_name (muat kembali: 'rollback $_name')"
+            echo "factory-reset: checkpoint pre-reset created: $_name (load back: 'rollback $_name')"
             if grep -q "fallback ke startup-config" /tmp/titian-reset-ckpt.out 2>/dev/null; then
-                echo "  (catatan: fallback ke startup-config — checkpoint dibuat dari config terakhir yang di-save; perubahan yang di-commit tapi BELUM di-save tidak ikut)" >&2
+                echo "  (note: fallback ke startup-config — checkpoint created from the last saved config; committed-but-unsaved changes are not included)" >&2
             fi
         else
             RESET_CKPT_NAME=""
-            echo "Warning: $PROG: gagal membuat checkpoint pra-reset '$_name' (backup tarball tetap ada — reset tetap jalan)" >&2
+            echo "Warning: $PROG: failed to create pre-reset checkpoint '$_name' (backup tarball still exists — reset continues)" >&2
             sed 's/^/  /' /tmp/titian-reset-ckpt.out 2>/dev/null >&2 || true
         fi
         rm -f /tmp/titian-reset-ckpt.out 2>/dev/null || true
     else
         RESET_CKPT_NAME=""
-        echo "Warning: $PROG: titian-checkpoint.sh tidak ditemukan — checkpoint pra-reset dilewati (backup tarball tetap ada)" >&2
+        echo "Warning: $PROG: titian-checkpoint.sh not found — pre-reset checkpoint skipped (backup tarball still exists)" >&2
     fi
     return 0
 }
@@ -411,28 +411,28 @@ cmd_confirm() {
     _brc=$(rc_block_lines "$RC_CONF")
     _bcfg=$(rc_block_lines "$CFG_RC_CONF")
     if [ "$_nw" = "0" ] && [ "$_nr" = "0" ] && [ "$_brc" = "0" ] && [ "$_bcfg" = "0" ]; then
-        echo "factory-reset: sudah bersih, tidak ada yang dihapus."
+        echo "factory-reset: already clean, nothing deleted."
         return 0
     fi
     # 1) Backup otomatis DULU — gagal = batal (tidak ada yang dihapus).
     _stamp=$(date '+%Y%m%d-%H%M%S' 2>/dev/null || echo "unknown")
     _backup="$CFG_MNT/titian-factory-reset-bak-$_stamp.tgz"
-    mkdir -p "$CFG_MNT" 2>/dev/null || err "gagal mkdir $CFG_MNT (backup tidak bisa dibuat — batal)"
+    mkdir -p "$CFG_MNT" 2>/dev/null || err "failed to mkdir $CFG_MNT (backup cannot created — cancelled)"
     _blist=$( { wipe_list; restore_list; [ -f "$RC_CONF" ] && echo "$RC_CONF"; [ -f "$CFG_RC_CONF" ] && echo "$CFG_RC_CONF"; } | sort -u )
     # tar memakai path absolut (bsdtar/GNU tar sama-sama membuang '/' depan).
     # shellcheck disable=SC2086
     if ! tar -czf "$_backup" $_blist 2>/dev/null; then
-        err "gagal membuat backup $_backup — batal, tidak ada yang dihapus"
+        err "failed to create backup $_backup — cancelled, nothing deleted"
     fi
-    [ -s "$_backup" ] || err "backup $_backup kosong/rusak — batal, tidak ada yang dihapus"
-    echo "factory-reset: backup tersimpan di $_backup"
+    [ -s "$_backup" ] || err "backup $_backup empty/broken — cancelled, nothing deleted"
+    echo "factory-reset: backup saved in $_backup"
     # 1b) Checkpoint pra-reset (Temuan 4) — best-effort, gagal = warning, lanjut.
     make_reset_checkpoint
     # 2) Hapus daftar wipe.
     _del=0
     wipe_list | while read -r _p; do
-        if [ -d "$_p" ]; then rm -rf "$_p" 2>/dev/null || echo "Warning: $PROG: gagal hapus direktori $_p" >&2
-        else rm -f "$_p" 2>/dev/null || echo "Warning: $PROG: gagal hapus $_p" >&2; fi
+        if [ -d "$_p" ]; then rm -rf "$_p" 2>/dev/null || echo "Warning: $PROG: failed to delete directory $_p" >&2
+        else rm -f "$_p" 2>/dev/null || echo "Warning: $PROG: failed to delete $_p" >&2; fi
     done
     _del=$_nw
     # Direktori state tetap berdiri (kosong) agar boot/skrip lain tidak gagal.
@@ -450,21 +450,21 @@ cmd_confirm() {
                 chmod 644 "$_rf" 2>/dev/null || true
                 _restored=$((_restored + 1))
             else
-                echo "Warning: $PROG: gagal pulihkan $_rf dari sample" >&2
+                echo "Warning: $PROG: failed restore $_rf from sample" >&2
             fi
         else
             rm -f "$_rf" 2>/dev/null && _removed=$((_removed + 1))
         fi
     done
     # 4) Buang blok Titian dari rc.conf (isi lain tidak disentuh).
-    _s1=$(strip_rc_blocks "$RC_CONF" 2>/dev/null) || echo "Warning: $PROG: strip blok Titian gagal di $RC_CONF" >&2
-    _s2=$(strip_rc_blocks "$CFG_RC_CONF" 2>/dev/null) || echo "Warning: $PROG: strip blok Titian gagal di $CFG_RC_CONF" >&2
+    _s1=$(strip_rc_blocks "$RC_CONF" 2>/dev/null) || echo "Warning: $PROG: strip block Titian failed in $RC_CONF" >&2
+    _s2=$(strip_rc_blocks "$CFG_RC_CONF" 2>/dev/null) || echo "Warning: $PROG: strip block Titian failed in $CFG_RC_CONF" >&2
     _s1=${_s1:-0}; _s2=${_s2:-0}
-    echo "factory-reset: $_del item dihapus, $_restored file dipulihkan dari sample, $_removed file dihapus (tanpa sample), blok rc.conf dibuang (${_s1:-0}+${_s2:-0} baris)."
+    echo "factory-reset: $_del items deleted, $_restored files restored from sample, $_removed files deleted (no sample), rc.conf block discarded (${_s1:-0}+${_s2:-0} lines)."
     # 5) Langkah live — DILEWATI di mode hermetik (uji).
     if is_hermetic; then
-        echo "factory-reset: mode hermetik — stop FRR / birdc configure / restart service dilewati."
-        echo "factory-reset: selesai (mode uji). Verifikasi live: 'show startup-config' (harus kosong) + bird.conf == sample."
+        echo "factory-reset: hermetic mode — stop FRR / birdc configure / restart service skipped."
+        echo "factory-reset: done (test mode). Live verification: 'show startup-config' (must be empty) + bird.conf == sample."
         return 0
     fi
     # Hentikan FRR (best-effort): konfigurasi FRR sudah dihapus, daemon
@@ -476,7 +476,7 @@ cmd_confirm() {
     fi
     # Muat ulang bird.conf default (best-effort).
     if command -v birdc >/dev/null 2>&1 && [ -f "$BIRD_LIVE" ]; then
-        birdc configure 2>&1 | head -3 || echo "Warning: $PROG: birdc configure gagal (BIRD mungkin belum jalan — cek 'show bird')" >&2
+        birdc configure 2>&1 | head -3 || echo "Warning: $PROG: birdc configure failed (BIRD possibly not yet running — check 'show bird')" >&2
     fi
     # Hancurkan interface live buatan Titian (Temuan 3): sesudah birdc
     # configure (route BIRD sudah dicabut) dan sebelum restart service
@@ -487,11 +487,11 @@ cmd_confirm() {
     # Restart service titian: replay startup-config (kini kosong) -> running-config bersih.
     echo "factory-reset: restart service titian..."
     if service_restart; then
-        echo "factory-reset: service titian kembali."
+        echo "factory-reset: service titian back."
     else
-        echo "Warning: $PROG: service titian TIDAK KEMBALI setelah restart — file sudah dihapus, periksa log service (atau reboot mesin)" >&2
+        echo "Warning: $PROG: titian service did NOT COME BACK after restart — files already deleted, check the service log (or reboot the machine)" >&2
     fi
-    echo "factory-reset: selesai. Verifikasi: 'show startup-config' (harus kosong) + 'show bird' + bird.conf == sample."
+    echo "factory-reset: done. Verify: 'show startup-config' (must be empty) + 'show bird' + bird.conf == sample."
     return 0
 }
 
@@ -520,17 +520,17 @@ cmd_restore() {
     # hard-link) TIDAK menggagalkan restore bila verifikasi lolos.
     _bak="${1:-}"
     [ -n "$_bak" ] || { echo "usage: $PROG restore <backup.tgz>" >&2; exit 2; }
-    [ -f "$_bak" ] || err "backup tidak ada: $_bak"
-    [ -s "$_bak" ] || err "backup kosong: $_bak"
-    tar tzf "$_bak" >/dev/null 2>&1 || err "backup tidak bisa dibaca (bukan tarball gzip valid): $_bak"
-    _tmp=$(mktemp -d /tmp/titian-reset-restore.XXXXXX) || err "gagal mktemp (restore batal)"
+    [ -f "$_bak" ] || err "backup does not exist: $_bak"
+    [ -s "$_bak" ] || err "backup empty: $_bak"
+    tar tzf "$_bak" >/dev/null 2>&1 || err "backup cannot be read (is not a valid gzip tarball): $_bak"
+    _tmp=$(mktemp -d /tmp/titian-reset-restore.XXXXXX) || err "mktemp failed (restore cancelled)"
     _nfail=0
     # 1) Semua entri kecuali usr/local/etc/*.
     #    Pola '*usr/local/etc*' (bukan '^usr/local/etc') supaya cocok
     #    juga bila entri berawalan lain; pola tanpa '*' tetap disertakan
     #    untuk backup format live (entri tepat 'usr/local/etc/...').
     if ! tar -xzf "$_bak" -C "$RESTORE_ROOT" --exclude 'usr/local/etc' --exclude 'usr/local/etc/' --exclude 'usr/local/etc/*' --exclude '*usr/local/etc' --exclude '*usr/local/etc/*' 2>/dev/null; then
-        echo "Warning: $PROG: tar fase 1 (ekstrak ke $RESTORE_ROOT) memberi peringatan — lanjut, verifikasi akhir yang menentukan" >&2
+        echo "Warning: $PROG: tar phase 1 (extract to $RESTORE_ROOT) gave warnings — continuing, final verification decides" >&2
     fi
     # 2) Entri usr/local/etc/* via direktori sementara + cp.
     _ulist=$(tar tzf "$_bak" 2>/dev/null | grep 'usr/local/etc/' | grep -v '/$' || true)
@@ -538,7 +538,7 @@ cmd_restore() {
     if [ -n "$_ulist" ]; then
         if ! tar -xzf "$_bak" -C "$_tmp" 2>/dev/null; then
             rm -rf "$_tmp" 2>/dev/null || true
-            err "gagal ekstrak backup $_bak ke direktori sementara (restore batal — tidak ada yang dipulihkan)"
+            err "failed extract backup $_bak to directory temporarily (restore cancelled — nothing restored)"
         fi
         # shellcheck disable=SC2086 — daftar entri tar, satu path per baris.
         for _e in $_ulist; do
@@ -555,11 +555,11 @@ cmd_restore() {
                     esac
                     _nok=$((_nok + 1))
                 else
-                    echo "Warning: $PROG: gagal salin $_e -> $_dest" >&2
+                    echo "Warning: $PROG: failed copy $_e -> $_dest" >&2
                     _nfail=$((_nfail + 1))
                 fi
             else
-                echo "Warning: $PROG: $_e tidak ditemukan sesudah ekstrak sementara" >&2
+                echo "Warning: $PROG: $_e not found after extract temporarily" >&2
                 _nfail=$((_nfail + 1))
             fi
         done
@@ -574,23 +574,23 @@ cmd_restore() {
         [ -f "$RESTORE_ROOT/$_me" ] || [ -L "$RESTORE_ROOT/$_me" ] || echo "$_me"
     done || true)
     if [ -n "$_missing" ]; then
-        echo "factory-reset: restore GAGAL — entri berikut tidak pulih:" >&2
+        echo "factory-reset: restore failed — entry following not pulih:" >&2
         printf '%s\n' "$_missing" | head -10 | sed 's/^/  /' >&2
-        echo "factory-reset: ulangi restore dari $_bak (backup TIDAK diubah)" >&2
+        echo "factory-reset: repeat restore from $_bak (backup not changed)" >&2
         return 33
     fi
     if tar tzf "$_bak" 2>/dev/null | grep -q 'etc/titian/startup-config$'; then
         if [ ! -f "$STATE_ROOT/startup-config" ]; then
-            echo "factory-reset: restore GAGAL — startup-config ada di backup tapi tidak kembali ke $STATE_ROOT/startup-config" >&2
+            echo "factory-reset: restore FAILED — startup-config is in the backup but did not return to $STATE_ROOT/startup-config" >&2
             return 33
         fi
     fi
     if [ "$_nfail" -gt 0 ]; then
-        echo "factory-reset: restore GAGAL ($_nfail file usr/local/etc tidak pulih) — ulangi restore dari $_bak" >&2
+        echo "factory-reset: restore failed ($_nfail file usr/local/etc not pulih) — repeat restore from $_bak" >&2
         return 33
     fi
-    echo "factory-reset: restore selesai dari $_bak ($_nok file usr/local/etc dipulihkan via jalur symlink, 0 gagal)."
-    echo "factory-reset: jalankan 'service titian restart' untuk memuat konfigurasi yang dipulihkan, lalu verifikasi anchor (startup-config, bird.conf, BGP)."
+    echo "factory-reset: restore done from $_bak ($_nok usr/local/etc files restored via symlink path, 0 failed)."
+    echo "factory-reset: run 'service titian restart' to load the restored configuration, then verify anchors (startup-config, bird.conf, BGP)."
     return 0
 }
 
@@ -603,7 +603,7 @@ case "$1" in
         # langsung. Ditolak di produksi (tanpa TITIAN_STATE_ROOT) supaya
         # tidak ada yang menjalankannya manual di mesin live — teardown
         # hanya boleh jalan lewat `confirm`.
-        is_hermetic || { echo "Error: $PROG: teardown-live hanya untuk uji (set TITIAN_STATE_ROOT)" >&2; exit 2; }
+        is_hermetic || { echo "Error: $PROG: teardown-live only for test (set TITIAN_STATE_ROOT)" >&2; exit 2; }
         teardown_live ;;
     *) echo "usage: $PROG <arm|confirm|restore <backup.tgz>>" >&2; exit 2 ;;
 esac

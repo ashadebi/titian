@@ -260,30 +260,30 @@ has_facts() {
 valid_inst() {
     case "$1" in
         ospf|ospf6) ;;
-        *) err "instance harus ospf|ospf6: $1" ;;
+        *) err "instance must be ospf|ospf6: $1" ;;
     esac
 }
 
 valid_num() {
     # $1=nilai $2=lo $3=hi $4=nama field. Bilangan bulat dalam range.
-    case "$1" in ''|*[!0-9]*) err "$4 harus bilangan $2..$3: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$4 must be a number $2..$3: $1" ;; esac
     [ "$1" -ge "$2" ] 2>/dev/null && [ "$1" -le "$3" ] 2>/dev/null || \
-        err "$4 harus bilangan $2..$3: $1"
+        err "$4 must be a number $2..$3: $1"
 }
 
 valid_onoff() {
     case "$1" in
         on|off) ;;
-        *) err "$2 harus on|off: $1" ;;
+        *) err "$2 must be on|off: $1" ;;
     esac
 }
 
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_ip() {
@@ -291,26 +291,26 @@ valid_ip() {
     _ip="${1%%\%*}"
     case "$_ip" in
         *:*)
-            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 bukan alamat IPv6 valid: $1" ;; esac ;;
+            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 is not a valid IPv6 address: $1" ;; esac ;;
         *.*.*.*)
-            case "$_ip" in *[!0-9.]*) err "$2 bukan alamat IPv4 valid: $1" ;; esac ;;
-        *) err "$2 bukan alamat IP valid: $1" ;;
+            case "$_ip" in *[!0-9.]*) err "$2 is not a valid IPv4 address: $1" ;; esac ;;
+        *) err "$2 is not a valid IP address: $1" ;;
     esac
 }
 
 valid_ip4() {
     # $1=ip $2=konteks: harus IPv4 dotted quad, tiap oktet 0..255.
     case "$1" in
-        *:*|*[!0-9.]*) err "$2 harus alamat IPv4: $1" ;;
+        *:*|*[!0-9.]*) err "$2 must be an IPv4 address: $1" ;;
     esac
     _o1=${1%%.*}; _rest=${1#*.}
     _o2=${_rest%%.*}; _rest=${_rest#*.}
     _o3=${_rest%%.*}; _o4=${_rest#*.}
-    case "$_o4" in *.*) err "$2 harus alamat IPv4 (4 oktet): $1" ;; esac
+    case "$_o4" in *.*) err "$2 must be an IPv4 address (4 octet): $1" ;; esac
     for _o in "$_o1" "$_o2" "$_o3" "$_o4"; do
-        case "$_o" in ''|*[!0-9]*) err "$2 harus alamat IPv4: $1" ;; esac
+        case "$_o" in ''|*[!0-9]*) err "$2 must be an IPv4 address: $1" ;; esac
         [ "$_o" -ge 0 ] 2>/dev/null && [ "$_o" -le 255 ] 2>/dev/null || \
-            err "$2 harus alamat IPv4 (oktet 0..255): $1"
+            err "$2 must be an IPv4 address (octet 0..255): $1"
     done
 }
 
@@ -321,7 +321,7 @@ ip_family() {
 valid_pattern() {
     # $1=pola interface $2=konteks: satu token, tanpa spasi.
     case "$1" in
-        ''|*[[:space:]]*) err "$2 butuh satu pola interface tanpa spasi: $1" ;;
+        ''|*[[:space:]]*) err "$2 requires one pattern interface without spaces: $1" ;;
     esac
 }
 
@@ -329,10 +329,10 @@ valid_password() {
     # $1=password: tanpa spasi, tanpa `"`, tanpa `\` (masuk string
     # BIRD ber-quote ganda).
     case "$1" in
-        '' ) err "password tidak boleh kosong" ;;
-        *[[:space:]]*) err "password tidak boleh mengandung spasi: $1" ;;
-        *\"*) err 'password tidak boleh mengandung `"`: hapus karakter itu' ;;
-        *\\*) err 'password tidak boleh mengandung `\`: hapus karakter itu' ;;
+        '' ) err "password must not be empty" ;;
+        *[[:space:]]*) err "password must not contain spaces: $1" ;;
+        *\"*) err 'password must not contain `"`: delete character that' ;;
+        *\\*) err 'password must not contain `\`: delete character that' ;;
     esac
 }
 
@@ -343,7 +343,7 @@ valid_date() {
     # $1=tanggal $2=konteks: YYYY-MM-DD saja.
     case "$1" in
         [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-        *) err "$2 harus tanggal YYYY-MM-DD saja (BIRD 2.20.0 menolak tanggal+jam di password): $1" ;;
+        *) err "$2 must be date YYYY-MM-DD just (BIRD 2.20.0 rejects date+hour in password): $1" ;;
     esac
 }
 
@@ -360,7 +360,7 @@ valid_area_id() {
     # Backbone = 0 / 0.0.0.0.
     case "$1" in
         *.*) valid_ip4 "$1" "area id" ;;
-        ''|*[!0-9]*) err "area id harus integer 0..4294967295 atau alamat IPv4 (mis. 0.0.0.0): $1" ;;
+        ''|*[!0-9]*) err "area id must be integer 0..4294967295 or address IPv4 (e.g. 0.0.0.0): $1" ;;
         *) valid_num "$1" 0 4294967295 "area id" ;;
     esac
 }
@@ -369,16 +369,16 @@ valid_prefix() {
     # $1=prefix CIDR $2=konteks: IP/len, len sesuai keluarga.
     case "$1" in
         */*) _ip=${1%%/*}; _len=${1##*/} ;;
-        *) err "$2 harus prefix CIDR (IP/len, mis. 10.0.0.0/8): $1" ;;
+        *) err "$2 must be a prefix CIDR (IP/len, e.g. 10.0.0.0/8): $1" ;;
     esac
     valid_ip "$_ip" "$2"
-    case "$_len" in ''|*[!0-9]*) err "$2 panjang prefix harus bilangan: $1" ;; esac
+    case "$_len" in ''|*[!0-9]*) err "$2 prefix length must be a number: $1" ;; esac
     if [ "$(ip_family "$_ip")" = "6" ]; then
         [ "$_len" -ge 0 ] 2>/dev/null && [ "$_len" -le 128 ] 2>/dev/null || \
-            err "$2 panjang prefix IPv6 harus 0..128: $1"
+            err "$2 prefix length IPv6 must be 0..128: $1"
     else
         [ "$_len" -ge 0 ] 2>/dev/null && [ "$_len" -le 32 ] 2>/dev/null || \
-            err "$2 panjang prefix IPv4 harus 0..32: $1"
+            err "$2 prefix length IPv4 must be 0..32: $1"
     fi
 }
 
@@ -409,7 +409,7 @@ cmd_switch_set() {
     valid_onoff "$_v" "$_f"
     case "$_f" in
         rfc1583compat|rfc5838|stub-router|merge-external|disabled) ;;
-        *) err "field switch protokol tidak dikenal: $_f" ;;
+        *) err "field switch unknown protocol: $_f" ;;
     esac
     upsert "^instance $_i $_f " "instance $_i $_f $_v"
     echo "OSPF $_i $_f = $_v"
@@ -421,16 +421,16 @@ cmd_switch_del() {
     valid_inst "$_i"
     case "$_f" in
         rfc1583compat|rfc5838|stub-router|merge-external|disabled) ;;
-        *) err "field switch protokol tidak dikenal: $_f" ;;
+        *) err "field switch unknown protocol: $_f" ;;
     esac
     dellines "^instance $_i $_f "
-    echo "OSPF $_i $_f dihapus (default BIRD)"
+    echo "OSPF $_i $_f deleted (default BIRD)"
 }
 
 cmd_router_id_set() { # router-id-set INST IP (Bab 3.4-4; router id per-protocol)
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "router-id butuh alamat IP"
+    [ -n "$_v" ] || err "router-id requires address IP"
     valid_ip4 "$_v" "router-id"
     upsert "^instance $_i router-id " "instance $_i router-id $_v"
     echo "OSPF $_i router-id = $_v"
@@ -440,13 +440,13 @@ cmd_router_id_del() { # router-id-del INST (kembali ke router id global)
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i router-id "
-    echo "OSPF $_i router-id dihapus (router id global BIRD)"
+    echo "OSPF $_i router-id deleted (router id global BIRD)"
 }
 
 cmd_description_set() { # description-set INST TEKS... (Bab 3.4-5; label protokol)
     _i="$1"; shift
     valid_inst "$_i"
-    [ -n "$*" ] || err "description butuh teks"
+    [ -n "$*" ] || err "description requires text"
     upsert "^instance $_i description " "instance $_i description $*"
     echo "OSPF $_i description = $*"
 }
@@ -455,13 +455,13 @@ cmd_description_del() { # description-del INST
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i description "
-    echo "OSPF $_i description dihapus"
+    echo "OSPF $_i description deleted"
 }
 
 cmd_instance_id_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "instance-id butuh nilai"
+    [ -n "$_v" ] || err "instance-id requires value"
     valid_num "$_v" 0 255 "instance-id"
     upsert "^instance $_i instance-id " "instance $_i instance-id $_v"
     echo "OSPF $_i instance-id = $_v"
@@ -471,13 +471,13 @@ cmd_instance_id_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i instance-id "
-    echo "OSPF $_i instance-id dihapus (default BIRD 0)"
+    echo "OSPF $_i instance-id deleted (default BIRD 0)"
 }
 
 cmd_tick_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "tick butuh nilai"
+    [ -n "$_v" ] || err "tick requires value"
     valid_num "$_v" 1 86400 "tick"
     upsert "^instance $_i tick " "instance $_i tick $_v"
     echo "OSPF $_i tick = $_v"
@@ -487,7 +487,7 @@ cmd_tick_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i tick "
-    echo "OSPF $_i tick dihapus (default BIRD 1)"
+    echo "OSPF $_i tick deleted (default BIRD 1)"
 }
 
 cmd_ecmp_set() {
@@ -503,13 +503,13 @@ cmd_ecmp_del() {
     valid_inst "$_i"
     dellines "^instance $_i ecmp "
     dellines "^instance $_i ecmp-limit "
-    echo "OSPF $_i ecmp dihapus (default BIRD: enabled bila Kernel mendukung)"
+    echo "OSPF $_i ecmp deleted (default BIRD: enabled if Kernel supports)"
 }
 
 cmd_ecmp_limit_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "ecmp-limit butuh nilai"
+    [ -n "$_v" ] || err "ecmp-limit requires value"
     valid_num "$_v" 1 256 "ecmp-limit"
     upsert "^instance $_i ecmp-limit " "instance $_i ecmp-limit $_v"
     echo "OSPF $_i ecmp-limit = $_v"
@@ -519,7 +519,7 @@ cmd_ecmp_limit_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i ecmp-limit "
-    echo "OSPF $_i ecmp-limit dihapus (default BIRD 16)"
+    echo "OSPF $_i ecmp-limit deleted (default BIRD 16)"
 }
 
 cmd_gr_set() {
@@ -528,7 +528,7 @@ cmd_gr_set() {
     valid_inst "$_i"
     case "$_v" in
         off|aware|on) ;;
-        *) err "graceful-restart harus off|aware|on: $_v" ;;
+        *) err "graceful-restart must be off|aware|on: $_v" ;;
     esac
     upsert "^instance $_i graceful-restart " "instance $_i graceful-restart $_v"
     echo "OSPF $_i graceful-restart = $_v"
@@ -538,13 +538,13 @@ cmd_gr_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i graceful-restart "
-    echo "OSPF $_i graceful-restart dihapus (default BIRD aware)"
+    echo "OSPF $_i graceful-restart deleted (default BIRD aware)"
 }
 
 cmd_gr_time_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "graceful-restart-time butuh nilai"
+    [ -n "$_v" ] || err "graceful-restart-time requires value"
     valid_num "$_v" 1 86400 "graceful-restart-time"
     upsert "^instance $_i graceful-restart-time " "instance $_i graceful-restart-time $_v"
     echo "OSPF $_i graceful-restart-time = $_v"
@@ -554,7 +554,7 @@ cmd_gr_time_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i graceful-restart-time "
-    echo "OSPF $_i graceful-restart-time dihapus (default BIRD 120)"
+    echo "OSPF $_i graceful-restart-time deleted (default BIRD 120)"
 }
 
 cmd_channel_set() {
@@ -571,13 +571,13 @@ cmd_channel_set() {
             # v2 (ospf) = IPv4; v3 (ospf6) = IPv4 via RFC 5838 (O66).
             ;;
         ipv6)
-            [ "$_i" = "ospf6" ] || err "channel ipv6 tidak berlaku di instance ospf (v2, IPv4 saja) — pakai ospfv3 untuk IPv6"
+            [ "$_i" = "ospf6" ] || err "channel ipv6 not applies in instance ospf (v2, IPv4 just) — use ospfv3 for IPv6"
             ;;
-        *) err "channel harus ipv4|ipv6: $_v" ;;
+        *) err "channel must be ipv4|ipv6: $_v" ;;
     esac
     _old=$(grep "^instance $_i channel " "$CONF" 2>/dev/null | head -1 | awk '{print $4}')
     if [ -n "$_old" ] && [ "$_old" != "$_v" ]; then
-        err "OSPF $_i sudah punya channel $_old — satu instance satu channel (BIRD 2.20 menolak channel kedua); hapus dulu dengan 'no channel' sebelum ganti ke $_v"
+        err "OSPF $_i already has channel $_old — one instance one channel (BIRD 2.20 rejects a second channel); delete it first with 'no channel' before switching to $_v"
     fi
     upsert "^instance $_i channel " "instance $_i channel $_v"
     echo "OSPF $_i channel = $_v"
@@ -587,7 +587,7 @@ cmd_channel_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i channel "
-    echo "OSPF $_i channel dihapus (default: ospf=ipv4, ospf6=ipv6)"
+    echo "OSPF $_i channel deleted (default: ospf=ipv4, ospf6=ipv6)"
 }
 
 cmd_chan_set() {
@@ -596,40 +596,40 @@ cmd_chan_set() {
     # net~10.0.0.0/8 — diterjemahkan ke BIRD saat generate.)
     _i="$1"; _d="$2"; _v="$3"; _n="$4"
     valid_inst "$_i"
-    case "$_d" in import|export) ;; *) err "channel harus import|export: $_d" ;; esac
+    case "$_d" in import|export) ;; *) err "channel must be import|export: $_d" ;; esac
     case "$_v" in
         all|none) upsert "^instance $_i $_d " "instance $_i $_d $_v" ;;
         filter)
-            [ -n "$_n" ] || err "$_d filter butuh NAMA filter"
-            valid_name "$_n" "nama filter"
+            [ -n "$_n" ] || err "$_d filter requires filter name"
+            valid_name "$_n" "filter name"
             upsert "^instance $_i $_d " "instance $_i $_d filter $_n" ;;
         where)
-            [ -n "$_n" ] || err "$_d where butuh ekspresi filter bentuk ringkas (mis. where net~10.0.0.0/8)"
+            [ -n "$_n" ] || err "$_d where requires concise filter expression (e.g. where net~10.0.0.0/8)"
             cond_validate "$_n" || exit 33
             upsert "^instance $_i $_d " "instance $_i $_d where $_n" ;;
-        *) err "$_d harus all|none|filter NAME|where COND: $_v" ;;
+        *) err "$_d must be all|none|filter NAME|where COND: $_v" ;;
     esac
     echo "OSPF $_i $_d = $_v${_n:+ $_n}"
 }
 
 _ospf_valid_spec() { # <SPEC> <debug|mrtdump> — validasi daftar kelas koma
     _op_spec="$1"; _op_kind="$2"
-    [ -n "$_op_spec" ] || err "$_op_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_op_spec" ] || err "$_op_kind requires all|off|kelas,kelas,..."
     case "$_op_spec" in all|off) return 0 ;; esac
     _op_rest="$_op_spec"
     while [ -n "$_op_rest" ]; do
         case "$_op_rest" in *,*) _op_done=${_op_rest%%,*}; _op_rest=${_op_rest#*,} ;; *) _op_done="$_op_rest"; _op_rest="" ;; esac
         if [ "$_op_kind" = "debug" ]; then
-            case "$_op_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_op_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_op_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_op_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_op_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_op_done (boleh: states|messages)" ;; esac
+            case "$_op_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_op_done (allowed: states|messages)" ;; esac
         fi
     done
 }
 cmd_preference_set() { # B8: preference-set INST N (0..65535, Bab 3.5-3)
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "preference butuh nilai"
+    [ -n "$_v" ] || err "preference requires value"
     valid_num "$_v" 0 65535 "preference"
     upsert "^instance $_i preference " "instance $_i preference $_v"
     echo "OSPF $_i preference = $_v"
@@ -638,19 +638,19 @@ cmd_preference_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i preference "
-    echo "OSPF $_i preference dihapus (default BIRD tergantung protokol)"
+    echo "OSPF $_i preference deleted (default BIRD tergantung protocol)"
 }
 
 cmd_limit_set() { # B9: limit-set INST import|receive|export N|off [ACTION] (Bab 3.5-8/9/10)
     # Bentuk split seperti BGP (B6): limit + limit-action dua baris intent.
     _i="$1"; _k="$2"; _v="$3"; _a="$4"
     valid_inst "$_i"
-    case "$_k" in import|receive|export) ;; *) err "$_k harus import|receive|export" ;; esac
-    [ -n "$_v" ] || err "$_k-limit butuh angka atau off"
+    case "$_k" in import|receive|export) ;; *) err "$_k must be import|receive|export" ;; esac
+    [ -n "$_v" ] || err "$_k-limit requires a number or off"
     case "$_v" in off) ;; *) valid_num "$_v" 0 4294967295 "$_k-limit" ;; esac
     if [ -n "$_a" ]; then
-        case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action harus warn|block|restart|disable: $_a" ;; esac
-        [ "$_v" = "off" ] && err "$_k-limit off tidak boleh pakai action — hapus action dulu"
+        case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action must be warn|block|restart|disable: $_a" ;; esac
+        [ "$_v" = "off" ] && err "$_k-limit off must not use action — delete action first"
     fi
     upsert "^instance $_i $_k-limit " "instance $_i $_k-limit $_v"
     if [ -n "$_a" ]; then
@@ -663,21 +663,21 @@ cmd_limit_set() { # B9: limit-set INST import|receive|export N|off [ACTION] (Bab
 cmd_limit_action_set() { # B9: limit-action-set INST KIND warn|block|restart|disable
     _i="$1"; _k="$2"; _a="$3"
     valid_inst "$_i"
-    case "$_k" in import|receive|export) ;; *) err "$_k harus import|receive|export" ;; esac
-    case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action harus warn|block|restart|disable: $_a" ;; esac
+    case "$_k" in import|receive|export) ;; *) err "$_k must be import|receive|export" ;; esac
+    case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action must be warn|block|restart|disable: $_a" ;; esac
     _lim=$(get_inst_field "$_i" "$_k-limit")
-    [ -n "$_lim" ] || err "$_k-limit-action tanpa $_k-limit — set dulu $_k-limit"
-    [ "$_lim" = "off" ] && err "$_k-limit off tidak boleh pakai action — hapus action dulu"
+    [ -n "$_lim" ] || err "$_k-limit-action without $_k-limit — set first $_k-limit"
+    [ "$_lim" = "off" ] && err "$_k-limit off must not use action — delete action first"
     upsert "^instance $_i $_k-limit-action " "instance $_i $_k-limit-action $_a"
     echo "OSPF $_i $_k-limit-action = $_a"
 }
 cmd_limit_del() { # B9: limit-del INST KIND — hapus limit + action-nya
     _i="$1"; _k="$2"
     valid_inst "$_i"
-    case "$_k" in import|receive|export) ;; *) err "$_k harus import|receive|export" ;; esac
+    case "$_k" in import|receive|export) ;; *) err "$_k must be import|receive|export" ;; esac
     dellines "^instance $_i $_k-limit "
     dellines "^instance $_i $_k-limit-action "
-    echo "OSPF $_i $_k-limit dihapus (default BIRD tanpa limit)"
+    echo "OSPF $_i $_k-limit deleted (default BIRD without limit)"
 }
 cmd_ikf_set() { # B8: import-keep-filtered-set INST on|off (Bab 3.5-6)
     _i="$1"; _v="$2"
@@ -690,7 +690,7 @@ cmd_ikf_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i import-keep-filtered "
-    echo "OSPF $_i import-keep-filtered dihapus (default BIRD off)"
+    echo "OSPF $_i import-keep-filtered deleted (default BIRD off)"
 }
 cmd_debug_set() { # B8: debug-set INST SPEC (Bab 3.4-2)
     _i="$1"; _v="$2"
@@ -703,7 +703,7 @@ cmd_debug_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i debug "
-    echo "OSPF $_i debug dihapus (default BIRD off)"
+    echo "OSPF $_i debug deleted (default BIRD off)"
 }
 cmd_mrtdump_set() { # B8: mrtdump-set INST SPEC (Bab 3.4-3)
     _i="$1"; _v="$2"
@@ -716,18 +716,18 @@ cmd_mrtdump_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i mrtdump "
-    echo "OSPF $_i mrtdump dihapus (default BIRD off)"
+    echo "OSPF $_i mrtdump deleted (default BIRD off)"
 }
 cmd_export_attr_set() {
     # export-attr-set <inst> <metric1|metric2|tag> <N>
     _i="$1"; _f="$2"; _v="$3"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "export-ospf-$_f butuh nilai"
+    [ -n "$_v" ] || err "export-ospf-$_f requires value"
     case "$_f" in
         metric1) valid_num "$_v" 1 65535 "export-ospf-metric1" ;;
         metric2) valid_num "$_v" 1 65535 "export-ospf-metric2" ;;
         tag) valid_num "$_v" 0 4294967295 "export-ospf-tag" ;;
-        *) err "field export OSPF tidak dikenal: $_f (metric1|metric2|tag)" ;;
+        *) err "field export unknown OSPF: $_f (metric1|metric2|tag)" ;;
     esac
     upsert "^instance $_i export-ospf-$_f " "instance $_i export-ospf-$_f $_v"
     echo "OSPF $_i export-ospf-$_f = $_v"
@@ -738,17 +738,17 @@ cmd_export_attr_del() {
     valid_inst "$_i"
     case "$_f" in
         metric1|metric2|tag) ;;
-        *) err "field export OSPF tidak dikenal: $_f" ;;
+        *) err "field export unknown OSPF: $_f" ;;
     esac
     dellines "^instance $_i export-ospf-$_f "
-    echo "OSPF $_i export-ospf-$_f dihapus (default BIRD: metric2 10000, tag 0)"
+    echo "OSPF $_i export-ospf-$_f deleted (default BIRD: metric2 10000, tag 0)"
 }
 
 # --- area ---
 cmd_area_add() {
     _i="$1"; _a="$2"
     valid_inst "$_i"
-    [ -n "$_a" ] || err "area-add butuh id area (mis. 0 atau 0.0.0.0)"
+    [ -n "$_a" ] || err "area-add requires area id (e.g. 0 or 0.0.0.0)"
     valid_area_id "$_a"
     # Koreksi F3.2: area-add HARUS persisten (sebelumnya no-op — hanya
     # touch + echo, area hilang; generate lalu emit protocol tanpa area
@@ -763,12 +763,12 @@ cmd_area_add() {
 cmd_area_del() {
     _i="$1"; _a="$2"
     valid_inst "$_i"
-    [ -n "$_a" ] || err "area-del butuh id area"
+    [ -n "$_a" ] || err "area-del requires area id"
     valid_area_id "$_a"
     _are=$(re_esc "$_a")
     dellines "^instance $_i area $_are "
     dellines "^instance $_i area $_are\$"
-    echo "OSPF $_i area $_a dihapus"
+    echo "OSPF $_i area $_a deleted"
 }
 
 cmd_area_flag_set() {
@@ -776,7 +776,7 @@ cmd_area_flag_set() {
     _i="$1"; _a="$2"; _f="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    case "$_f" in stub|nssa) ;; *) err "flag area harus stub|nssa: $_f" ;; esac
+    case "$_f" in stub|nssa) ;; *) err "flag area must be stub|nssa: $_f" ;; esac
     _are=$(re_esc "$_a")
     touch_conf
     _tmp="$CONF.tmp.$$"
@@ -791,10 +791,10 @@ cmd_area_flag_del() {
     _i="$1"; _a="$2"; _f="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    case "$_f" in stub|nssa) ;; *) err "flag area harus stub|nssa: $_f" ;; esac
+    case "$_f" in stub|nssa) ;; *) err "flag area must be stub|nssa: $_f" ;; esac
     _are=$(re_esc "$_a")
     dellines "^instance $_i area $_are $_f\$"
-    echo "OSPF $_i area $_a $_f dihapus"
+    echo "OSPF $_i area $_a $_f deleted"
 }
 
 cmd_area_set() {
@@ -802,7 +802,7 @@ cmd_area_set() {
     _i="$1"; _a="$2"; _f="$3"; _v="$4"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_f" ] && [ -n "$_v" ] || err "area-set butuh INSTANCE AREA FIELD VALUE"
+    [ -n "$_f" ] && [ -n "$_v" ] || err "area-set requires INSTANCE AREA FIELD VALUE"
     _are=$(re_esc "$_a")
     case "$_f" in
         summary|default-nssa|translator)
@@ -814,7 +814,7 @@ cmd_area_set() {
         translator-stability)
             valid_num "$_v" 1 86400 "$_f"
             upsert "^instance $_i area $_are $_f " "instance $_i area $_a $_f $_v" ;;
-        *) err "field area OSPF tidak dikenal: $_f (summary|default-nssa|default-cost|default-cost2|translator|translator-stability)" ;;
+        *) err "unknown OSPF area field: $_f (summary|default-nssa|default-cost|default-cost2|translator|translator-stability)" ;;
     esac
     echo "OSPF $_i area $_a $_f = $_v"
 }
@@ -823,16 +823,16 @@ cmd_area_unset() {
     _i="$1"; _a="$2"; _f="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_f" ] || err "area-unset butuh INSTANCE AREA FIELD"
+    [ -n "$_f" ] || err "area-unset requires INSTANCE AREA FIELD"
     _are=$(re_esc "$_a")
     case "$_f" in
         summary|default-nssa|default-cost|default-cost2|translator|translator-stability)
             dellines "^instance $_i area $_are $_f " ;;
         stub|nssa)
-            err "flag $_f dihapus via area-flag-del (bukan area-unset)" ;;
-        *) err "field area OSPF tidak dikenal: $_f" ;;
+            err "flag $_f deleted via area-flag-del (not area-unset)" ;;
+        *) err "field area unknown OSPF: $_f" ;;
     esac
-    echo "OSPF $_i area $_a $_f dihapus (kembali ke default BIRD)"
+    echo "OSPF $_i area $_a $_f deleted (back to default BIRD)"
 }
 
 # --- networks / external (area IP ranges) ---
@@ -841,10 +841,10 @@ cmd_network_add() {
     _i="$1"; _a="$2"; _p="$3"; _h="$4"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] || err "network-add butuh PREFIX"
+    [ -n "$_p" ] || err "network-add requires PREFIX"
     valid_prefix "$_p" "network"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
-    case "$_h" in ''|hidden) ;; *) err "network-add argumen ke-4 harus kosong|hidden: $_h" ;; esac
+    case "$_h" in ''|hidden) ;; *) err "network-add argument to-4 must be empty|hidden: $_h" ;; esac
     # Jangan pakai upsert di sini: baris telanjang `network PREFIX`
     # (ujung baris) tidak cocok dengan regex upsert yang berakhir
     # spasi — hapus dulu kedua varian, lalu tambah.
@@ -858,11 +858,11 @@ cmd_network_del() {
     _i="$1"; _a="$2"; _p="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] || err "network-del butuh PREFIX"
+    [ -n "$_p" ] || err "network-del requires PREFIX"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
     dellines "^instance $_i area $_are network $_pre "
     dellines "^instance $_i area $_are network $_pre\$"
-    echo "OSPF $_i area $_a network $_p dihapus"
+    echo "OSPF $_i area $_a network $_p deleted"
 }
 
 cmd_external_add() {
@@ -873,10 +873,10 @@ cmd_external_add() {
     _i="$1"; _a="$2"; _p="$3"; _h="$4"; _tk="$5"; _tv="$6"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] || err "external-add butuh PREFIX"
+    [ -n "$_p" ] || err "external-add requires PREFIX"
     valid_prefix "$_p" "external"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
-    case "$_h" in ''|hidden) ;; *) err "external-add argumen hidden harus kosong|hidden: $_h" ;; esac
+    case "$_h" in ''|hidden) ;; *) err "external-add argument hidden must be empty|hidden: $_h" ;; esac
     # Pertahankan atribut yang tidak disebut dari baris yang sudah ada
     # (hidden dan tag independen — `external-tag` tidak boleh menghapus
     # hidden, `external-hidden` tidak boleh menghapus tag).
@@ -891,8 +891,8 @@ cmd_external_add() {
     fi
     _line="instance $_i area $_a external $_p"
     if [ -n "$_tk" ]; then
-        [ "$_tk" = "tag" ] || err "external-add argumen ke-5 harus tag: $_tk"
-        [ -n "$_tv" ] || err "external tag butuh nilai"
+        [ "$_tk" = "tag" ] || err "external-add argument to-5 must be tag: $_tk"
+        [ -n "$_tv" ] || err "external tag requires value"
         valid_num "$_tv" 0 4294967295 "external tag"
         _line="$_line${_h:+ $_h} tag $_tv"
     else
@@ -910,11 +910,11 @@ cmd_external_del() {
     _i="$1"; _a="$2"; _p="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] || err "external-del butuh PREFIX"
+    [ -n "$_p" ] || err "external-del requires PREFIX"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
     dellines "^instance $_i area $_are external $_pre "
     dellines "^instance $_i area $_are external $_pre\$"
-    echo "OSPF $_i area $_a external $_p dihapus"
+    echo "OSPF $_i area $_a external $_p deleted"
 }
 
 # --- stubnet ---
@@ -922,13 +922,13 @@ cmd_stubnet_add() {
     _i="$1"; _a="$2"; _p="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] || err "stubnet-add butuh PREFIX"
+    [ -n "$_p" ] || err "stubnet-add requires PREFIX"
     valid_prefix "$_p" "stubnet"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
     touch_conf
     if grep -q "^instance $_i area $_are stubnet $_pre\$" "$CONF" 2>/dev/null || \
        grep -q "^instance $_i area $_are stubnet $_pre " "$CONF" 2>/dev/null; then
-        echo "OSPF $_i area $_a stubnet $_p sudah ada"
+        echo "OSPF $_i area $_a stubnet $_p already exists"
         return 0
     fi
     printf 'instance %s area %s stubnet %s\n' "$_i" "$_a" "$_p" >> "$CONF"
@@ -939,11 +939,11 @@ cmd_stubnet_del() {
     _i="$1"; _a="$2"; _p="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] || err "stubnet-del butuh PREFIX"
+    [ -n "$_p" ] || err "stubnet-del requires PREFIX"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
     dellines "^instance $_i area $_are stubnet $_pre\$"
     dellines "^instance $_i area $_are stubnet $_pre "
-    echo "OSPF $_i area $_a stubnet $_p dihapus"
+    echo "OSPF $_i area $_a stubnet $_p deleted"
 }
 
 cmd_stubnet_set() {
@@ -952,12 +952,12 @@ cmd_stubnet_set() {
     valid_inst "$_i"
     valid_area_id "$_a"
     [ -n "$_p" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "stubnet-set butuh INSTANCE AREA PREFIX FIELD VALUE"
+        err "stubnet-set requires INSTANCE AREA PREFIX FIELD VALUE"
     valid_prefix "$_p" "stubnet"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
     grep -q "^instance $_i area $_are stubnet $_pre\$" "$CONF" 2>/dev/null || \
     grep -q "^instance $_i area $_are stubnet $_pre " "$CONF" 2>/dev/null || \
-        err "stubnet $_p belum ada di area $_a (tambah dulu: stubnet $_p)"
+        err "stubnet $_p does not exist yet in area $_a (add first: stubnet $_p)"
     case "$_f" in
         hidden|summary)
             valid_onoff "$_v" "$_f"
@@ -965,7 +965,7 @@ cmd_stubnet_set() {
         cost)
             valid_num "$_v" 1 65535 "stubnet cost"
             upsert "^instance $_i area $_are stubnet $_pre $_f " "instance $_i area $_a stubnet $_p $_f $_v" ;;
-        *) err "field stubnet tidak dikenal: $_f (hidden|summary|cost)" ;;
+        *) err "field unknown stubnet: $_f (hidden|summary|cost)" ;;
     esac
     echo "OSPF $_i area $_a stubnet $_p $_f = $_v"
 }
@@ -974,14 +974,14 @@ cmd_stubnet_unset() {
     _i="$1"; _a="$2"; _p="$3"; _f="$4"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_p" ] && [ -n "$_f" ] || err "stubnet-unset butuh INSTANCE AREA PREFIX FIELD"
+    [ -n "$_p" ] && [ -n "$_f" ] || err "stubnet-unset requires INSTANCE AREA PREFIX FIELD"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_p")
     case "$_f" in
         hidden|summary|cost)
             dellines "^instance $_i area $_are stubnet $_pre $_f " ;;
-        *) err "field stubnet tidak dikenal: $_f" ;;
+        *) err "field unknown stubnet: $_f" ;;
     esac
-    echo "OSPF $_i area $_a stubnet $_p $_f dihapus"
+    echo "OSPF $_i area $_a stubnet $_p $_f deleted"
 }
 
 # --- interface (di dalam area) ---
@@ -989,7 +989,7 @@ cmd_interface_add() {
     _i="$1"; _a="$2"; _pat="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_pat" ] || err "interface-add butuh pola interface (mis. ge*)"
+    [ -n "$_pat" ] || err "interface-add requires pattern interface (e.g. ge*)"
     valid_pattern "$_pat" "interface"
     # Koreksi F3.2: interface-add HARUS persisten (sebelumnya no-op —
     # hanya touch + echo; interface hilang bila belum ada field yang
@@ -1004,11 +1004,11 @@ cmd_interface_del() {
     _i="$1"; _a="$2"; _pat="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_pat" ] || err "interface-del butuh pola interface"
+    [ -n "$_pat" ] || err "interface-del requires pattern interface"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_pat")
     dellines "^instance $_i area $_are interface $_pre "
     dellines "^instance $_i area $_are interface $_pre\$"
-    echo "OSPF $_i area $_a interface $_pat dihapus"
+    echo "OSPF $_i area $_a interface $_pat deleted"
 }
 
 cmd_interface_set() {
@@ -1017,7 +1017,7 @@ cmd_interface_set() {
     valid_inst "$_i"
     valid_area_id "$_a"
     [ -n "$_pat" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "interface-set butuh INSTANCE AREA PATTERN FIELD VALUE"
+        err "interface-set requires INSTANCE AREA PATTERN FIELD VALUE"
     valid_pattern "$_pat" "interface"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_pat")
     case "$_f" in
@@ -1057,7 +1057,7 @@ cmd_interface_set() {
             case "$_v" in
                 broadcast|bcast|pointopoint|ptp|nonbroadcast|nbma|pointomultipoint|ptmp)
                     upsert "^instance $_i area $_are interface $_pre type " "instance $_i area $_a interface $_pat type $_v" ;;
-                *) err "type harus broadcast|bcast|pointopoint|ptp|nonbroadcast|nbma|pointomultipoint|ptmp: $_v" ;;
+                *) err "type must be broadcast|bcast|pointopoint|ptp|nonbroadcast|nbma|pointomultipoint|ptmp: $_v" ;;
             esac ;;
         ecmp-weight)
             valid_num "$_v" 1 256 "ecmp-weight"
@@ -1065,7 +1065,7 @@ cmd_interface_set() {
         ttl-security)
             case "$_v" in
                 on|off|tx-only) upsert "^instance $_i area $_are interface $_pre ttl-security " "instance $_i area $_a interface $_pat ttl-security $_v" ;;
-                *) err "ttl-security harus on|off|tx-only: $_v" ;;
+                *) err "ttl-security must be on|off|tx-only: $_v" ;;
             esac ;;
         tx-class)
             valid_num "$_v" 0 255 "tx-class"
@@ -1078,11 +1078,11 @@ cmd_interface_set() {
                 none|cryptographic)
                     upsert "^instance $_i area $_are interface $_pre authentication " "instance $_i area $_a interface $_pat authentication $_v" ;;
                 simple)
-                    [ "$_i" = "ospf6" ] && err "authentication simple TIDAK tersedia di OSPFv3 (hanya OSPFv2) — pakai cryptographic"
+                    [ "$_i" = "ospf6" ] && err "authentication simple not available in OSPFv3 (only OSPFv2) — use cryptographic"
                     upsert "^instance $_i area $_are interface $_pre authentication " "instance $_i area $_a interface $_pat authentication $_v" ;;
-                *) err "authentication harus none|simple|cryptographic: $_v" ;;
+                *) err "authentication must be none|simple|cryptographic: $_v" ;;
             esac ;;
-        *) err "field interface OSPF tidak dikenal: $_f (instance|cost|stub|hello|poll|retransmit|transmit-delay|priority|wait|dead-count|dead|rx-buffer|tx-length|type|link-lsa-suppression|strict-nonbroadcast|real-broadcast|ptp-netmask|ptp-address|check-link|bfd|ecmp-weight|ttl-security|tx-class|tx-dscp|authentication)" ;;
+        *) err "unknown OSPF interface field: $_f (instance|cost|stub|hello|poll|retransmit|transmit-delay|priority|wait|dead-count|dead|rx-buffer|tx-length|type|link-lsa-suppression|strict-nonbroadcast|real-broadcast|ptp-netmask|ptp-address|check-link|bfd|ecmp-weight|ttl-security|tx-class|tx-dscp|authentication)" ;;
     esac
     case "$_f" in
         hello|poll|retransmit|transmit-delay|wait|dead-count|dead)
@@ -1091,7 +1091,7 @@ cmd_interface_set() {
             # tanpa restart OSPF. CLI TIDAK auto-restart (keputusan desain,
             # lihat HASIL.md); operator restart manual bila perlu
             # (`birdc restart ospf4`).
-            echo "Perhatian: timer OSPF $_f = $_v tersimpan di intent, baru berlaku sesudah OSPF di-restart (birdc restart ospf4) — CLI tidak auto-restart" >&2 ;;
+            echo "Note: OSPF timer $_f = $_v is stored in intent, only takes effect after OSPF is restarted (birdc restart ospf4) — CLI does not auto-restart" >&2 ;;
     esac
     echo "OSPF $_i area $_a interface $_pat $_f = $_v"
 }
@@ -1100,16 +1100,16 @@ cmd_interface_unset() {
     _i="$1"; _a="$2"; _pat="$3"; _f="$4"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_pat" ] && [ -n "$_f" ] || err "interface-unset butuh INSTANCE AREA PATTERN FIELD"
+    [ -n "$_pat" ] && [ -n "$_f" ] || err "interface-unset requires INSTANCE AREA PATTERN FIELD"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_pat")
     case "$_f" in
         instance|cost|stub|hello|poll|retransmit|transmit-delay|priority|wait|dead-count|dead|rx-buffer|tx-length|type|link-lsa-suppression|strict-nonbroadcast|real-broadcast|ptp-netmask|ptp-address|check-link|bfd|ecmp-weight|ttl-security|tx-class|tx-dscp|authentication)
             dellines "^instance $_i area $_are interface $_pre $_f " ;;
         password|neighbor)
-            err "$_f dihapus via password-del / neighbor-del" ;;
-        *) err "field interface OSPF tidak dikenal: $_f" ;;
+            err "$_f deleted via password-del / neighbor-del" ;;
+        *) err "field interface unknown OSPF: $_f" ;;
     esac
-    echo "OSPF $_i area $_a interface $_pat $_f dihapus (kembali ke default BIRD)"
+    echo "OSPF $_i area $_a interface $_pat $_f deleted (back to default BIRD)"
 }
 
 # --- neighbors (NBMA, per interface) ---
@@ -1118,10 +1118,10 @@ cmd_neighbor_add() {
     _i="$1"; _a="$2"; _pat="$3"; _ip="$4"; _el="$5"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_pat" ] && [ -n "$_ip" ] || err "neighbor-add butuh INSTANCE AREA PATTERN IP"
+    [ -n "$_pat" ] && [ -n "$_ip" ] || err "neighbor-add requires INSTANCE AREA PATTERN IP"
     valid_pattern "$_pat" "interface"
     valid_ip "$_ip" "neighbor"
-    case "$_el" in ''|eligible) ;; *) err "neighbor-add argumen ke-5 harus kosong|eligible: $_el" ;; esac
+    case "$_el" in ''|eligible) ;; *) err "neighbor-add argument to-5 must be empty|eligible: $_el" ;; esac
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_pat"); _ipe=$(re_esc "$_ip")
     # Jangan pakai upsert: baris telanjang `neighbor IP` (ujung baris)
     # tidak cocok dengan regex upsert yang berakhir spasi.
@@ -1135,11 +1135,11 @@ cmd_neighbor_del() {
     _i="$1"; _a="$2"; _pat="$3"; _ip="$4"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_pat" ] && [ -n "$_ip" ] || err "neighbor-del butuh INSTANCE AREA PATTERN IP"
+    [ -n "$_pat" ] && [ -n "$_ip" ] || err "neighbor-del requires INSTANCE AREA PATTERN IP"
     _are=$(re_esc "$_a"); _pre=$(re_esc "$_pat"); _ipe=$(re_esc "$_ip")
     dellines "^instance $_i area $_are interface $_pre neighbor $_ipe "
     dellines "^instance $_i area $_are interface $_pre neighbor $_ipe\$"
-    echo "OSPF $_i area $_a interface $_pat neighbor $_ip dihapus"
+    echo "OSPF $_i area $_a interface $_pat neighbor $_ip deleted"
 }
 
 # --- virtual link (di dalam area transit) ---
@@ -1147,7 +1147,7 @@ cmd_vlink_add() {
     _i="$1"; _a="$2"; _r="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_r" ] || err "vlink-add butuh router-id ABR ujung jauh (IPv4)"
+    [ -n "$_r" ] || err "vlink-add requires router-id ABR end far (IPv4)"
     valid_ip4 "$_r" "virtual link id"
     touch_conf
     echo "OSPF $_i area $_a virtual link $_r"
@@ -1157,12 +1157,12 @@ cmd_vlink_del() {
     _i="$1"; _a="$2"; _r="$3"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_r" ] || err "vlink-del butuh router-id"
+    [ -n "$_r" ] || err "vlink-del requires router-id"
     valid_ip4 "$_r" "virtual link id"
     _are=$(re_esc "$_a"); _re2=$(re_esc "$_r")
     dellines "^instance $_i area $_are vlink $_re2 "
     dellines "^instance $_i area $_are vlink $_re2\$"
-    echo "OSPF $_i area $_a virtual link $_r dihapus"
+    echo "OSPF $_i area $_a virtual link $_r deleted"
 }
 
 cmd_vlink_set() {
@@ -1171,7 +1171,7 @@ cmd_vlink_set() {
     valid_inst "$_i"
     valid_area_id "$_a"
     [ -n "$_r" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "vlink-set butuh INSTANCE AREA ROUTER-ID FIELD VALUE"
+        err "vlink-set requires INSTANCE AREA ROUTER-ID FIELD VALUE"
     valid_ip4 "$_r" "virtual link id"
     _are=$(re_esc "$_a"); _re2=$(re_esc "$_r")
     case "$_f" in
@@ -1191,17 +1191,17 @@ cmd_vlink_set() {
                 none|cryptographic)
                     upsert "^instance $_i area $_are vlink $_re2 authentication " "instance $_i area $_a vlink $_r authentication $_v" ;;
                 simple)
-                    [ "$_i" = "ospf6" ] && err "authentication simple TIDAK tersedia di OSPFv3 (hanya OSPFv2) — pakai cryptographic"
+                    [ "$_i" = "ospf6" ] && err "authentication simple not available in OSPFv3 (only OSPFv2) — use cryptographic"
                     upsert "^instance $_i area $_are vlink $_re2 authentication " "instance $_i area $_a vlink $_r authentication $_v" ;;
-                *) err "authentication harus none|simple|cryptographic: $_v" ;;
+                *) err "authentication must be none|simple|cryptographic: $_v" ;;
             esac ;;
-        *) err "field virtual link tidak dikenal: $_f (instance|hello|retransmit|wait|dead-count|dead|authentication)" ;;
+        *) err "unknown virtual link field: $_f (instance|hello|retransmit|wait|dead-count|dead|authentication)" ;;
     esac
     case "$_f" in
         hello|retransmit|wait|dead-count|dead)
             # B.5: sama seperti interface — timer vlink baru berlaku
             # sesudah OSPF di-restart; CLI tidak auto-restart.
-            echo "Perhatian: timer OSPF vlink $_f = $_v tersimpan di intent, baru berlaku sesudah OSPF di-restart (birdc restart ospf4) — CLI tidak auto-restart" >&2 ;;
+            echo "Note: OSPF vlink timer $_f = $_v is stored in intent, only takes effect after OSPF is restarted (birdc restart ospf4) — CLI does not auto-restart" >&2 ;;
     esac
     echo "OSPF $_i area $_a virtual link $_r $_f = $_v"
 }
@@ -1210,16 +1210,16 @@ cmd_vlink_unset() {
     _i="$1"; _a="$2"; _r="$3"; _f="$4"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_r" ] && [ -n "$_f" ] || err "vlink-unset butuh INSTANCE AREA ROUTER-ID FIELD"
+    [ -n "$_r" ] && [ -n "$_f" ] || err "vlink-unset requires INSTANCE AREA ROUTER-ID FIELD"
     _are=$(re_esc "$_a"); _re2=$(re_esc "$_r")
     case "$_f" in
         instance|hello|retransmit|wait|dead-count|dead|authentication)
             dellines "^instance $_i area $_are vlink $_re2 $_f " ;;
         password)
-            err "password dihapus via password-del (scope vlink)" ;;
-        *) err "field virtual link tidak dikenal: $_f" ;;
+            err "password deleted via password-del (scope vlink)" ;;
+        *) err "field virtual unknown link: $_f" ;;
     esac
-    echo "OSPF $_i area $_a virtual link $_r $_f dihapus (kembali ke default BIRD)"
+    echo "OSPF $_i area $_a virtual link $_r $_f deleted (back to default BIRD)"
 }
 
 # --- password (per interface ATAU per virtual link — rotasi kunci) ---
@@ -1232,19 +1232,19 @@ cmd_password_add() {
     case "$_sc" in
         interface) valid_pattern "$_par" "interface" ;;
         vlink) valid_ip4 "$_par" "virtual link id" ;;
-        *) err "scope password harus interface|vlink: $_sc" ;;
+        *) err "scope password must be interface|vlink: $_sc" ;;
     esac
-    [ -n "$_pw" ] || err "password-add butuh PASSWORD"
+    [ -n "$_pw" ] || err "password-add requires PASSWORD"
     valid_password "$_pw"
     _are=$(re_esc "$_a"); _pare=$(re_esc "$_par"); _pwre=$(re_esc "$_pw")
     if grep -q "^instance $_i area $_are $_sc $_pare password $_pwre\$" "$CONF" 2>/dev/null || \
        grep -q "^instance $_i area $_are $_sc $_pare password $_pwre " "$CONF" 2>/dev/null; then
-        echo "OSPF $_i area $_a $_sc $_par password sudah ada"
+        echo "OSPF $_i area $_a $_sc $_par password already exists"
         return 0
     fi
     touch_conf
     printf 'instance %s area %s %s %s password %s\n' "$_i" "$_a" "$_sc" "$_par" "$_pw" >> "$CONF"
-    echo "OSPF $_i area $_a $_sc $_par password ditambahkan"
+    echo "OSPF $_i area $_a $_sc $_par password added"
 }
 
 cmd_password_del() {
@@ -1253,11 +1253,11 @@ cmd_password_del() {
     _i="$1"; _a="$2"; _sc="$3"; _par="$4"; _pw="$5"
     valid_inst "$_i"
     valid_area_id "$_a"
-    [ -n "$_par" ] && [ -n "$_pw" ] || err "password-del butuh PARENT PASSWORD"
+    [ -n "$_par" ] && [ -n "$_pw" ] || err "password-del requires PARENT PASSWORD"
     _are=$(re_esc "$_a"); _pare=$(re_esc "$_par"); _pwre=$(re_esc "$_pw")
     dellines "^instance $_i area $_are $_sc $_pare password $_pwre\$"
     dellines "^instance $_i area $_are $_sc $_pare password $_pwre "
-    echo "OSPF $_i area $_a $_sc $_par password dihapus"
+    echo "OSPF $_i area $_a $_sc $_par password deleted"
 }
 
 cmd_password_set() {
@@ -1268,12 +1268,12 @@ cmd_password_set() {
     valid_inst "$_i"
     valid_area_id "$_a"
     [ -n "$_par" ] && [ -n "$_pw" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "password-set butuh INSTANCE AREA SCOPE PARENT PASSWORD FIELD VALUE"
+        err "password-set requires INSTANCE AREA SCOPE PARENT PASSWORD FIELD VALUE"
     valid_password "$_pw"
     _are=$(re_esc "$_a"); _pare=$(re_esc "$_par"); _pwre=$(re_esc "$_pw")
     grep -q "^instance $_i area $_are $_sc $_pare password $_pwre\$" "$CONF" 2>/dev/null || \
     grep -q "^instance $_i area $_are $_sc $_pare password $_pwre " "$CONF" 2>/dev/null || \
-        err "password belum ada di $_sc $_par (tambah dulu: password \"$_pw\")"
+        err "password does not exist yet in $_sc $_par (add first: password \"$_pw\")"
     case "$_f" in
         id)
             valid_num "$_v" 0 4294967295 "password id"
@@ -1285,9 +1285,9 @@ cmd_password_set() {
             case "$_v" in
                 keyed-md5|keyed-sha1|hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512|blake2s128|blake2s256|blake2b256|blake2b512)
                     upsert "^instance $_i area $_are $_sc $_pare password $_pwre algorithm " "instance $_i area $_a $_sc $_par password $_pw algorithm $_v" ;;
-                *) err "algorithm harus keyed-md5|keyed-sha1|hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512|blake2s128|blake2s256|blake2b256|blake2b512: $_v" ;;
+                *) err "algorithm must be keyed-md5|keyed-sha1|hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512|blake2s128|blake2s256|blake2b256|blake2b512: $_v" ;;
             esac ;;
-        *) err "field password tidak dikenal: $_f (id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm)" ;;
+        *) err "unknown password field: $_f (id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm)" ;;
     esac
     echo "OSPF $_i area $_a $_sc $_par password $_f = $_v"
 }
@@ -1298,14 +1298,14 @@ cmd_password_unset() {
     valid_inst "$_i"
     valid_area_id "$_a"
     [ -n "$_par" ] && [ -n "$_pw" ] && [ -n "$_f" ] || \
-        err "password-unset butuh INSTANCE AREA SCOPE PARENT PASSWORD FIELD"
+        err "password-unset requires INSTANCE AREA SCOPE PARENT PASSWORD FIELD"
     _are=$(re_esc "$_a"); _pare=$(re_esc "$_par"); _pwre=$(re_esc "$_pw")
     case "$_f" in
         id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm)
             dellines "^instance $_i area $_are $_sc $_pare password $_pwre $_f " ;;
-        *) err "field password tidak dikenal: $_f" ;;
+        *) err "field unknown password: $_f" ;;
     esac
-    echo "OSPF $_i area $_a $_sc $_par password $_f dihapus"
+    echo "OSPF $_i area $_a $_sc $_par password $_f deleted"
 }
 
 # --- getters (untuk generate) ---
@@ -1328,7 +1328,7 @@ cond_validate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" >/dev/null
     else
-        case "$1" in *[\;\{\}]* ) err "where: ekspresi mengandung karakter terlarang (; { })" ;; esac
+        case "$1" in *[\;\{\}]* ) err "where: expression contain character terlarang (; { })" ;; esac
     fi
 }
 
@@ -1339,7 +1339,7 @@ cond_translate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" || exit 33
     else
-        err "penerjemah kondisi tidak tersedia (titian-bgp.sh tidak ditemukan di $(dirname "$0"))"
+        err "penerjemah condition not available (titian-bgp.sh not found in $(dirname "$0"))"
     fi
 }
 
@@ -1608,9 +1608,9 @@ get_stubnet_field() {
 emit_limit() {
     _li=$(get_inst_field "$1" "$2-limit")
     _la=$(get_inst_field "$1" "$2-limit-action")
-    [ -n "$_li" ] || { [ -n "$_la" ] && err "instance $1: $2-limit-action tanpa $2-limit — set dulu $2-limit"; return 0; }
+    [ -n "$_li" ] || { [ -n "$_la" ] && err "instance $1: $2-limit-action without $2-limit — set first $2-limit"; return 0; }
     case "$_li" in
-        off) [ -n "$_la" ] && err "instance $1: $2-limit off tidak boleh pakai action — hapus $2-limit-action"
+        off) [ -n "$_la" ] && err "instance $1: $2-limit off must not use action — delete $2-limit-action"
              echo "        $2 limit off;" ;;
         *) if [ -n "$_la" ]; then echo "        $2 limit $_li action $_la;"; else echo "        $2 limit $_li;"; fi ;;
     esac
@@ -1648,20 +1648,20 @@ emit_instance() {
     if [ -n "$_m1" ] || [ -n "$_m2" ] || [ -n "$_tag" ]; then
         case "$_export" in
             all) ;;
-            *) err "export-ospf-metric1/metric2/tag hanya berlaku bila export all (instance $_i saat ini export $_export) — ubah export ke all dulu, atau hapus metric/tag" ;;
+            *) err "export-ospf-metric1/metric2/tag only apply when export is all (instance $_i currently exports $_export) — change export to all first, or delete metric/tag" ;;
         esac
     fi
     # ecmp-limit tanpa ecmp on: `ecmp` barisnya akan menggantung;
     # tolak di generate agar konfigurasi tidak ambigu.
     if [ -z "$_ecmp" ] && [ -n "$_eclimit" ]; then
-        err "ecmp-limit di instance $_i tanpa ecmp on — set dulu ecmp on (atau hapus ecmp-limit)"
+        err "ecmp-limit in instance $_i without ecmp on — set first ecmp on (or delete ecmp-limit)"
     fi
     # Guard area: stub dan nssa tidak boleh bersamaan; opsi stub/NSSA
     # hanya bermakna di area stub/NSSA.
     set -f
     for _a in $(grep "^instance $_i area " "$CONF" 2>/dev/null | awk '{print $4}' | awk '!s[$0]++'); do
         if area_flag "$_i" "$_a" stub && area_flag "$_i" "$_a" nssa; then
-            err "area $_a (instance $_i) tidak boleh stub DAN nssa sekaligus — pilih salah satu"
+            err "area $_a (instance $_i) must not be stub and nssa at once — choose wrong one"
         fi
         # Virtual link menghubungkan area ke backbone LEWAT area
         # transit — tidak boleh didefinisikan di backbone (area 0).
@@ -1670,9 +1670,9 @@ emit_instance() {
         if [ "$_a" = "0" ] || [ "$_a" = "0.0.0.0" ]; then
             _are=$(re_esc "$_a")
             grep -q "^instance $_i area $_are vlink " "$CONF" 2>/dev/null && \
-                err "area $_a adalah backbone — virtual link tidak boleh di backbone, harus di area transit (bukan area 0)"
+                err "area $_a is the backbone — virtual links must not be in the backbone, they must be in a transit area (not area 0)"
             if area_flag "$_i" "$_a" stub || area_flag "$_i" "$_a" nssa; then
-                err "area $_a adalah backbone — tidak boleh stub/NSSA (BIRD: Backbone area cannot be stub/NSSA); pakai area transit (bukan 0)"
+                err "area $_a is the backbone — must not be stub/NSSA (BIRD: Backbone area cannot be stub/NSSA); use a transit area (not 0)"
             fi
         fi
         _is_stub=0; _is_nssa=0
@@ -1681,16 +1681,16 @@ emit_instance() {
         if [ "$_is_nssa" = "0" ]; then
             for _f in default-nssa translator translator-stability; do
                 [ -n "$(get_area_field "$_i" "$_a" "$_f")" ] && \
-                    err "area $_a: $_f hanya berlaku di area NSSA — set dulu nssa di area itu, atau hapus $_f"
+                    err "area $_a: $_f only applies in area NSSA — set first nssa in area that, or delete $_f"
             done
             _are=$(re_esc "$_a")
             grep -q "^instance $_i area $_are external " "$CONF" 2>/dev/null && \
-                err "area $_a: external hanya berlaku di area NSSA — set dulu nssa di area itu, atau hapus external"
+                err "area $_a: external only applies in area NSSA — set first nssa in area that, or delete external"
         fi
         if [ "$_is_stub" = "0" ] && [ "$_is_nssa" = "0" ]; then
             for _f in summary default-cost default-cost2; do
                 [ -n "$(get_area_field "$_i" "$_a" "$_f")" ] && \
-                    err "area $_a: $_f hanya berlaku di area stub/NSSA — set dulu stub atau nssa di area itu, atau hapus $_f"
+                    err "area $_a: $_f only applies in area stub/NSSA — set first stub or nssa in area that, or delete $_f"
             done
         fi
     done
@@ -1698,7 +1698,7 @@ emit_instance() {
     if [ "$_i" = "ospf" ]; then
         echo "protocol ospf ospf4 {"
         _chan="${_chan:-ipv4}"
-        [ "$_chan" = "ipv4" ] || err "instance ospf (v2) hanya bisa channel ipv4"
+        [ "$_chan" = "ipv4" ] || err "instance ospf (v2) only can channel ipv4"
     else
         echo "protocol ospf v3 ospf6 {"
         _chan="${_chan:-ipv6}"
@@ -1778,14 +1778,14 @@ cmd_generate() {
                 _auth=$(get_iface_field "$_i" "$_a" "$_pat" authentication)
                 case "$_auth" in
                     simple)
-                        [ "$_i" = "ospf6" ] && err "interface $_pat (area $_a, ospf6) authentication simple TIDAK tersedia di OSPFv3 — pakai cryptographic"
+                        [ "$_i" = "ospf6" ] && err "interface $_pat (area $_a, ospf6) authentication simple not available in OSPFv3 — use cryptographic"
                         ;;
                 esac
                 case "$_auth" in
                     simple|cryptographic)
                         _pre=$(re_esc "$_pat")
                         grep -q "^instance $_i area $_are interface $_pre password " "$CONF" 2>/dev/null || \
-                            err "interface $_pat (area $_a, $_i) authentication $_auth tanpa password — tambah dulu password (router bird -> ospf -> area $_a -> interface $_pat -> password ...)"
+                            err "interface $_pat (area $_a, $_i) authentication $_auth without password — add a password first (router bird -> ospf -> area $_a -> interface $_pat -> password ...)"
                         ;;
                 esac
             done
@@ -1793,12 +1793,12 @@ cmd_generate() {
                 _auth=$(get_vlink_field "$_i" "$_a" "$_r" authentication)
                 case "$_auth" in
                     simple)
-                        [ "$_i" = "ospf6" ] && err "virtual link $_r (area $_a, ospf6) authentication simple TIDAK tersedia di OSPFv3 — pakai cryptographic"
+                        [ "$_i" = "ospf6" ] && err "virtual link $_r (area $_a, ospf6) authentication simple not available in OSPFv3 — use cryptographic"
                         ;;
                     simple|cryptographic)
                         _re2=$(re_esc "$_r")
                         grep -q "^instance $_i area $_are vlink $_re2 password " "$CONF" 2>/dev/null || \
-                            err "virtual link $_r (area $_a, $_i) authentication $_auth tanpa password — tambah dulu password (router bird -> ospf -> area $_a -> virtual-link $_r -> password ...)"
+                            err "virtual link $_r (area $_a, $_i) authentication $_auth without password — add a password first (router bird -> ospf -> area $_a -> virtual-link $_r -> password ...)"
                         ;;
                 esac
             done
@@ -1809,7 +1809,7 @@ cmd_generate() {
     for _i in ospf ospf6; do
         if inst_has "$_i"; then
             grep -q "^instance $_i area " "$CONF" 2>/dev/null || \
-                err "OSPF $_i tanpa area — BIRD menolak protocol tanpa area (No configured areas in OSPF); tambah dulu area (router bird -> ospf -> area 0 ...)"
+                err "OSPF $_i has no area — BIRD rejects a protocol without areas (No configured areas in OSPF); add an area first (router bird -> ospf -> area 0 ...)"
         fi
     done
     if has_facts; then
@@ -1821,18 +1821,18 @@ cmd_generate() {
     else
         {
             echo "# ospf.conf - generated by titian-ospf.sh, do not edit by hand"
-            echo "# (tidak ada config OSPF — protocol ospf tidak dibuat)"
+            echo "# (no OSPF config — protocol ospf not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "OSPF section ditulis: $SECTION"
+    echo "OSPF section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate ospf || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -1853,8 +1853,8 @@ cmd_show() {
     touch_conf
     echo "--- ospf.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/ospf.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/ospf.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol ospf4 / ospf6 ---"
     _birdc=$(birdc_bin)
     _done=0
@@ -1866,14 +1866,14 @@ cmd_show() {
             fi
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada instance OSPF — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any instance OSPF — birdc show protocol failed)"
     echo "--- birdc show ospf neighbors ---"
     if _out=$("$_birdc" $(birdc_sock) show ospf neighbors 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BIRD tidak jalan / belum ada neighbor OSPF — birdc show ospf neighbors gagal)"
+        echo "(BIRD not running / not yet any neighbor OSPF — birdc show ospf neighbors failed)"
     fi
-    echo "--- catatan: ospf_router_id adalah atribut read-only (hanya dibaca di filter); router-id OSPF = router-id BIRD global ---"
+    echo "--- note: ospf_router_id is a read-only attribute (only read in filters); OSPF router-id = global BIRD router-id ---"
     return 0
 }
 
@@ -1882,7 +1882,7 @@ cmd_show_neighbors() {
     if _out=$("$_birdc" $(birdc_sock) show ospf neighbors 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BIRD tidak jalan / belum ada neighbor OSPF — birdc show ospf neighbors gagal)"
+        echo "(BIRD not running / not yet any neighbor OSPF — birdc show ospf neighbors failed)"
     fi
     return 0
 }
@@ -1897,31 +1897,31 @@ split_area_ctx() { # <INST:AREA> -> _CX_I _CX_A
     case "$1" in
         *:*)
             _CX_I="${1%%:*}"; _CX_A="${1#*:}" ;;
-        *) err "ctx area OSPF harus <INST>:<AREA>: $1" ;;
+        *) err "ctx area OSPF must be <INST>:<AREA>: $1" ;;
     esac
     valid_inst "$_CX_I"
     valid_area_id "$_CX_A"
 }
 split_if_ctx() { # <INST:AREA:IFACE> -> _CX_I _CX_A _CX_PAT
-    case "$1" in *:*:*) ;; *) err "ctx interface OSPF harus <INST>:<AREA>:<IFACE>: $1" ;; esac
+    case "$1" in *:*:*) ;; *) err "ctx OSPF interface must be <INST>:<AREA>:<IFACE>: $1" ;; esac
     _CX_I="${1%%:*}"; _r="${1#*:}"
     _CX_A="${_r%%:*}"; _CX_PAT="${_r#*:}"
     valid_inst "$_CX_I"
     valid_area_id "$_CX_A"
-    [ -n "$_CX_PAT" ] || err "ctx interface OSPF butuh IFACE: $1"
+    [ -n "$_CX_PAT" ] || err "ctx OSPF interface requires IFACE: $1"
 }
 split_vl_ctx() { # <INST:AREA:VLINK> -> _CX_I _CX_A _CX_VL
-    case "$1" in *:*:*) ;; *) err "ctx vlink OSPF harus <INST>:<AREA>:<ROUTER-ID>: $1" ;; esac
+    case "$1" in *:*:*) ;; *) err "ctx vlink OSPF must be <INST>:<AREA>:<ROUTER-ID>: $1" ;; esac
     _CX_I="${1%%:*}"; _r="${1#*:}"
     _CX_A="${_r%%:*}"; _CX_VL="${_r#*:}"
     valid_inst "$_CX_I"
     valid_area_id "$_CX_A"
-    [ -n "$_CX_VL" ] || err "ctx vlink OSPF butuh ROUTER-ID: $1"
+    [ -n "$_CX_VL" ] || err "ctx vlink OSPF requires ROUTER-ID: $1"
 }
 split_pw_ctx() { # <INST:AREA:PARENT:SCOPE:TEXT> -> _CX_I _CX_A _CX_SCOPE _CX_PARENT _CX_TEXT
     # Urutan ctx mengikuti hierarki view (parent dulu, scope sesudah);
     # backend memakai urutan (scope, parent) — helper membalik.
-    case "$1" in *:*:*:*:*) ;; *) err "ctx password OSPF harus <INST>:<AREA>:<PARENT>:<SCOPE>:<TEXT>: $1" ;; esac
+    case "$1" in *:*:*:*:*) ;; *) err "ctx password OSPF must be <INST>:<AREA>:<PARENT>:<SCOPE>:<TEXT>: $1" ;; esac
     _CX_I="${1%%:*}"; _r="${1#*:}"
     _CX_A="${_r%%:*}"; _r="${_r#*:}"
     _CX_PARENT="${_r%%:*}"; _r="${_r#*:}"
@@ -1929,7 +1929,7 @@ split_pw_ctx() { # <INST:AREA:PARENT:SCOPE:TEXT> -> _CX_I _CX_A _CX_SCOPE _CX_PA
     valid_inst "$_CX_I"
     valid_area_id "$_CX_A"
     [ -n "$_CX_PARENT" ] && [ -n "$_CX_SCOPE" ] && [ -n "$_CX_TEXT" ] || \
-        err "ctx password OSPF tidak lengkap: $1"
+        err "ctx password OSPF not complete: $1"
 }
 
 case "$1" in
@@ -2000,5 +2000,5 @@ case "$1" in
     generate) cmd_generate ;;
     show) cmd_show ;;
     show-neighbors) cmd_show_neighbors ;;
-    *) echo "Usage: $0 {ospf-touch INST|has-facts|switch-set INST FIELD on|off|switch-del INST FIELD|router-id-set INST IP|router-id-del INST|description-set INST TEKS|description-del INST|instance-id-set INST N|instance-id-del INST|tick-set INST N|tick-del INST|ecmp-set INST on|off|ecmp-del INST|ecmp-limit-set INST N|ecmp-limit-del INST|gr-set INST off|aware|on|gr-del INST|gr-time-set INST N|gr-time-del INST|channel-set INST ipv4|ipv6|channel-del INST|chan-set INST import|export all|none|filter NAME|where COND|preference-set INST N|preference-del INST|import-keep-filtered-set INST on|off|import-keep-filtered-del INST|limit-set INST import|receive|export N|off [ACTION]|limit-action-set INST import|receive|export warn|block|restart|disable|limit-del INST import|receive|export|debug-set INST SPEC|debug-del INST|mrtdump-set INST SPEC|mrtdump-del INST|export-attr-set INST metric1|metric2|tag N|export-attr-del INST metric1|metric2|tag|area-add INST AREA|area-del INST AREA|area-flag-set CTX-AREA stub|nssa|area-flag-del CTX-AREA stub|nssa|area-set CTX-AREA FIELD VALUE|area-unset CTX-AREA FIELD|network-add CTX-AREA PREFIX [hidden]|network-del CTX-AREA PREFIX|external-add CTX-AREA PREFIX [hidden] [tag N]|external-del CTX-AREA PREFIX|stubnet-add CTX-AREA PREFIX|stubnet-del CTX-AREA PREFIX|stubnet-set CTX-AREA PREFIX FIELD VALUE|stubnet-unset CTX-AREA PREFIX FIELD|interface-add CTX-AREA PATTERN|interface-del CTX-AREA PATTERN|interface-set CTX-IFACE FIELD VALUE|interface-unset CTX-IFACE FIELD|neighbor-add CTX-IFACE IP [eligible]|neighbor-del CTX-IFACE IP|vlink-add CTX-AREA ROUTER-ID|vlink-del CTX-AREA ROUTER-ID|vlink-set CTX-VLINK FIELD VALUE|vlink-unset CTX-VLINK FIELD|password-add CTX-PW|password-del CTX-PW|password-set CTX-PW FIELD VALUE|password-unset CTX-PW FIELD|generate|show|show-neighbors}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {ospf-touch INST|has-facts|switch-set INST FIELD on|off|switch-del INST FIELD|router-id-set INST IP|router-id-del INST|description-set INST text|description-del INST|instance-id-set INST N|instance-id-del INST|tick-set INST N|tick-del INST|ecmp-set INST on|off|ecmp-del INST|ecmp-limit-set INST N|ecmp-limit-del INST|gr-set INST off|aware|on|gr-del INST|gr-time-set INST N|gr-time-del INST|channel-set INST ipv4|ipv6|channel-del INST|chan-set INST import|export all|none|filter NAME|where COND|preference-set INST N|preference-del INST|import-keep-filtered-set INST on|off|import-keep-filtered-del INST|limit-set INST import|receive|export N|off [ACTION]|limit-action-set INST import|receive|export warn|block|restart|disable|limit-del INST import|receive|export|debug-set INST SPEC|debug-del INST|mrtdump-set INST SPEC|mrtdump-del INST|export-attr-set INST metric1|metric2|tag N|export-attr-del INST metric1|metric2|tag|area-add INST AREA|area-del INST AREA|area-flag-set CTX-AREA stub|nssa|area-flag-del CTX-AREA stub|nssa|area-set CTX-AREA FIELD VALUE|area-unset CTX-AREA FIELD|network-add CTX-AREA PREFIX [hidden]|network-del CTX-AREA PREFIX|external-add CTX-AREA PREFIX [hidden] [tag N]|external-del CTX-AREA PREFIX|stubnet-add CTX-AREA PREFIX|stubnet-del CTX-AREA PREFIX|stubnet-set CTX-AREA PREFIX FIELD VALUE|stubnet-unset CTX-AREA PREFIX FIELD|interface-add CTX-AREA PATTERN|interface-del CTX-AREA PATTERN|interface-set CTX-IFACE FIELD VALUE|interface-unset CTX-IFACE FIELD|neighbor-add CTX-IFACE IP [eligible]|neighbor-del CTX-IFACE IP|vlink-add CTX-AREA ROUTER-ID|vlink-del CTX-AREA ROUTER-ID|vlink-set CTX-VLINK FIELD VALUE|vlink-unset CTX-VLINK FIELD|password-add CTX-PW|password-del CTX-PW|password-set CTX-PW FIELD VALUE|password-unset CTX-PW FIELD|generate|show|show-neighbors}" >&2; exit 2 ;;
 esac

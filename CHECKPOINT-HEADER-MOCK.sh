@@ -26,7 +26,7 @@ ok()   { PASS=$((PASS+1)); echo "PASS: $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL: $1"; }
 
 MOCKROOT=$(mktemp -d /tmp/ckpt-hdr-mock.XXXXXX) || { echo "FAIL: mktemp"; exit 1; }
-trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (dipertahankan untuk inspeksi): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
+trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (kept for inspection): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
 
 STATE_ROOT="$MOCKROOT/etc-titian"
 CFG_DIR="$MOCKROOT/cfg-titian"
@@ -84,7 +84,7 @@ chmod +x "$TITIAN_ROOT/bin/clish"
 # --- (a) save membuat startup-header 4 baris persis ---
 if sh "$CKPT_SH" save t1 >"$MOCKROOT/save.out" 2>&1; then ok "save t1 rc=0"; else bad "save t1 rc!=0"; cat "$MOCKROOT/save.out"; fi
 POINT="$STATE_ROOT/checkpoints/t1"
-[ -f "$POINT/running-config" ] && ok "running-config tersimpan" || bad "running-config tidak ada"
+[ -f "$POINT/running-config" ] && ok "running-saved config" || bad "running-config does not exist"
 cat > "$MOCKROOT/exp-header" <<'EOF'
 !
 ! version core: 2.2.5
@@ -92,36 +92,36 @@ cat > "$MOCKROOT/exp-header" <<'EOF'
 !
 EOF
 if [ -f "$POINT/startup-header" ] && cmp -s "$POINT/startup-header" "$MOCKROOT/exp-header"; then
-    ok "startup-header = 4 baris blok stempel persis"
+    ok "startup-header = 4-line exact stamp block"
 else
-    bad "startup-header tidak sama dengan blok stempel anchor"; cat "$POINT/startup-header" 2>/dev/null
+    bad "startup-header not same with stamp block anchor"; cat "$POINT/startup-header" 2>/dev/null
 fi
 # running-config titik = dump tanpa stempel
 tail -n +2 "$DUMP" > "$MOCKROOT/exp-running"
-if cmp -s "$POINT/running-config" "$MOCKROOT/exp-running"; then ok "running-config titik = dump tanpa stempel"; else bad "running-config titik != dump"; diff "$MOCKROOT/exp-running" "$POINT/running-config" | head; fi
+if cmp -s "$POINT/running-config" "$MOCKROOT/exp-running"; then ok "running-config checkpoint = dump without stamp"; else bad "running-config checkpoint != dump"; diff "$MOCKROOT/exp-running" "$POINT/running-config" | head; fi
 
 # --- (b) restore byte-identik di /etc + /cfg ---
 # Rusak dulu kedua salinan (simulasi "ubah" sesudah checkpoint)
 echo "GARBAGE-BARU" > "$STATE_ROOT/startup-config"
 echo "GARBAGE-CFG" > "$CFG_DIR/startup-config"
 FUNCS="$MOCKROOT/ckpt-funcs.sh"
-sed -e '/^case "${1:-}" in$/,$d' -e 's|^\. "\$SBIN_DIR/titian-page\.sh"|. /dev/null # mock: pager dinonaktifkan|' "$CKPT_SH" > "$FUNCS"
+sed -e '/^case "${1:-}" in$/,$d' -e 's|^\. "\$SBIN_DIR/titian-page\.sh"|. /dev/null # mock: pager disabled|' "$CKPT_SH" > "$FUNCS"
 titian_page_begin() { :; }
 . "$FUNCS"
 if restore_files "$POINT" 2>"$MOCKROOT/restore.err"; then ok "restore_files rc=0"; else bad "restore_files rc!=0"; cat "$MOCKROOT/restore.err"; fi
-if cmp -s "$STATE_ROOT/startup-config" "$ANCHOR"; then ok "/etc startup-config BYTE-IDENTIK dengan pra-uji (diff kosong)"; else bad "/etc startup-config != pra-uji"; diff "$ANCHOR" "$STATE_ROOT/startup-config" | head; fi
-if cmp -s "$CFG_DIR/startup-config" "$ANCHOR"; then ok "/cfg startup-config BYTE-IDENTIK dengan pra-uji"; else bad "/cfg startup-config != pra-uji"; diff "$ANCHOR" "$CFG_DIR/startup-config" | head; fi
+if cmp -s "$STATE_ROOT/startup-config" "$ANCHOR"; then ok "/etc startup-BYTE-IDENTIK config with pre-test (diff empty)"; else bad "/etc startup-config != pra-uji"; diff "$ANCHOR" "$STATE_ROOT/startup-config" | head; fi
+if cmp -s "$CFG_DIR/startup-config" "$ANCHOR"; then ok "/cfg startup-BYTE-IDENTIK config with pre-test"; else bad "/cfg startup-config != pra-uji"; diff "$ANCHOR" "$CFG_DIR/startup-config" | head; fi
 
 # --- (c) titik LAMA (tanpa startup-header): perilaku lama ---
 rm -f "$POINT/startup-header"
 echo "GARBAGE-BARU" > "$STATE_ROOT/startup-config"
 echo "GARBAGE-CFG-TETAP" > "$CFG_DIR/startup-config"
 CFG_MD5_BEFORE=$(md5sum "$CFG_DIR/startup-config" 2>/dev/null | awk '{print $1}')
-if restore_files "$POINT" 2>/dev/null; then ok "restore_files titik lama rc=0"; else bad "restore_files titik lama rc!=0"; fi
+if restore_files "$POINT" 2>/dev/null; then ok "restore_files old checkpoint rc=0"; else bad "restore_files old checkpoint rc!=0"; fi
 tail -n +2 "$DUMP" > "$MOCKROOT/exp-running"
-if cmp -s "$STATE_ROOT/startup-config" "$MOCKROOT/exp-running"; then ok "titik lama: /etc = dump polos (3 baris hilang, perilaku lama)"; else bad "titik lama: /etc bukan dump polos"; fi
+if cmp -s "$STATE_ROOT/startup-config" "$MOCKROOT/exp-running"; then ok "old checkpoint: /etc = dump plain (3 lines gone, old behavior)"; else bad "old checkpoint: /etc not dump plain"; fi
 CFG_MD5_AFTER=$(md5sum "$CFG_DIR/startup-config" 2>/dev/null | awk '{print $1}')
-if [ "$CFG_MD5_BEFORE" = "$CFG_MD5_AFTER" ]; then ok "titik lama: /cfg TIDAK disentuh"; else bad "titik lama: /cfg ikut berubah"; fi
+if [ "$CFG_MD5_BEFORE" = "$CFG_MD5_AFTER" ]; then ok "old checkpoint: /cfg not touched"; else bad "old checkpoint: /cfg also changed"; fi
 
 # --- (d) startup-config tanpa stempel: tidak ada startup-header ---
 cat > "$STATE_ROOT/startup-config" <<'EOF'
@@ -142,19 +142,19 @@ service ssh
 end
 EOF
 export MOCK_DUMP="$MOCKROOT/dump-nostamp.txt"
-if sh "$CKPT_SH" save t2 >"$MOCKROOT/save2.out" 2>&1; then ok "save t2 (tanpa stempel) rc=0"; else bad "save t2 rc!=0"; cat "$MOCKROOT/save2.out"; fi
-if [ ! -e "$STATE_ROOT/checkpoints/t2/startup-header" ]; then ok "tanpa stempel: tidak ada startup-header (fallback)"; else bad "tanpa stempel: startup-header malah ada"; fi
+if sh "$CKPT_SH" save t2 >"$MOCKROOT/save2.out" 2>&1; then ok "save t2 (without stamp) rc=0"; else bad "save t2 rc!=0"; cat "$MOCKROOT/save2.out"; fi
+if [ ! -e "$STATE_ROOT/checkpoints/t2/startup-header" ]; then ok "without stamp: no startup-header (fallback)"; else bad "without stamp: startup-header actually exists"; fi
 
 # --- (e) snapshot-last-save juga membuat startup-header ---
 cp -f "$ANCHOR" "$STATE_ROOT/startup-config"
 export MOCK_DUMP="$DUMP"
 if sh "$CKPT_SH" snapshot-last-save >"$MOCKROOT/snap.out" 2>&1; then ok "snapshot-last-save rc=0"; else bad "snapshot-last-save rc!=0"; cat "$MOCKROOT/snap.out"; fi
 if [ -f "$STATE_ROOT/checkpoints/.last-save/startup-header" ] && cmp -s "$STATE_ROOT/checkpoints/.last-save/startup-header" "$MOCKROOT/exp-header"; then
-    ok ".last-save/startup-header = blok stempel persis"
+    ok ".last-save/startup-header = exact stamp block"
 else
-    bad ".last-save/startup-header tidak ada / tidak sama"
+    bad ".last-save/startup-header no / not same"
 fi
 
-echo "HASIL: PASS=$PASS FAIL=$FAIL"
+echo "RESULT: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
 exit 0

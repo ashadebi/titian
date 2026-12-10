@@ -45,7 +45,7 @@ _LANG=$(_help_lang)
 MODE="$1"
 case "$MODE" in
     show|all) ;;
-    *) echo "Error(titian-help): mode harus 'show' atau 'all'." >&2; exit 33 ;;
+    *) echo "Error(titian-help): mode must be 'show' or 'all'." >&2; exit 33 ;;
 esac
 
 # Cari direktori XML: override env (mock) > lokasi mesin (flat, yang
@@ -57,7 +57,7 @@ if [ -z "$XMLDIR" ]; then
     done
 fi
 if [ -z "$XMLDIR" ] || [ ! -d "$XMLDIR" ]; then
-    echo "Error(titian-help): direktori XML clish-en tidak ditemukan." >&2
+    echo "Error(titian-help): directory XML clish-en not found." >&2
     exit 33
 fi
 
@@ -114,7 +114,7 @@ END { flush() }
 ' "$XMLDIR"/*.xml | LC_ALL=C sort -u)
 
 if [ -z "$_list" ]; then
-    echo "Error(titian-help): tidak ada perintah ditemukan di $XMLDIR." >&2
+    echo "Error(titian-help): no command found in $XMLDIR." >&2
     exit 33
 fi
 
@@ -125,10 +125,10 @@ _decode() {
 }
 
 if [ "$_LANG" = "indonesian" ]; then
-    _hdr_show="Sub-perintah show (sama seperti 'show ?', dipager):"
-    _tip_show="Tip: 'show ?' menampilkan daftar yang sama (tanpa pager)."
-    _hdr_all="Perintah top-level (sama seperti '?' di prompt, dipager):"
-    _tip_all="Tip: '?' di prompt menampilkan daftar yang sama (tanpa pager)."
+    _hdr_show="show subcommand (same as 'show ?', paged):"
+    _tip_show="Tip: 'show ?' shows the same list (without pager)."
+    _hdr_all="Top-level commands (same as '?' at the prompt, paged):"
+    _tip_all="Tip: '?' at the prompt shows the same list (without pager)."
 else
     _hdr_show="Sub-commands show (same as 'show ?', paged):"
     _tip_show="Tip: 'show ?' shows the same list (without pager)."

@@ -24,9 +24,9 @@ BIRDD="$STATE_ROOT/bird.d"
 FILTER="$BIRDD/filter.conf"
 BIRD_SH="$DIR/titian-bird.sh"
 err() { echo "Error: $*" >&2; exit 33; }
-[ -d "$BIRDD" ] || err "bird.d tidak ada: $BIRDD"
-[ -f "$FILTER" ] || err "filter.conf tidak ada: $FILTER"
-[ -x "$BIRD_SH" ] || err "titian-bird.sh tidak ada: $BIRD_SH"
+[ -d "$BIRDD" ] || err "bird.d does not exist: $BIRDD"
+[ -f "$FILTER" ] || err "filter.conf does not exist: $FILTER"
+[ -x "$BIRD_SH" ] || err "titian-bird.sh does not exist: $BIRD_SH"
 
 valid_name() {
     case "$1" in ''|*[!A-Za-z0-9_]*) return 1 ;; *) return 0 ;; esac
@@ -46,9 +46,9 @@ find_proto() {
         fi
     done
     case $n in
-        0) err "protokol $name tidak ditemukan di $BIRDD/*.conf (tulis dulu ke fragmen, lalu generate)" ;;
+        0) err "protocol $name not found in $BIRDD/*.conf (write first to fragment, then generate)" ;;
         1) ;;
-        *) err "protokol $name ditemukan di lebih dari satu fragmen:$files (rapikan dulu)" ;;
+        *) err "protocol $name found in more from one fragment:$files (tidy up first)" ;;
     esac
     echo "${files# }"
 }
@@ -60,7 +60,7 @@ section_of() {
     local sec=${base%.conf}
     case "$sec" in
         function|filter|protocol|static|bgp|ospf|direct|bfd|pipe) echo "$sec" ;;
-        *) err "fragmen $base bukan section generate (function|filter|protocol|static|bgp|ospf|direct|bfd|pipe)" ;;
+        *) err "fragment $base not section generate (function|filter|protocol|static|bgp|ospf|direct|bfd|pipe)" ;;
     esac
 }
 
@@ -181,10 +181,10 @@ apply() {
     if ! "$BIRD_SH" check "$sec" >/tmp/titian-filter-check.out 2>&1; then
         cat /tmp/titian-filter-check.out >&2
         cp -f "$frag.cli-bak" "$frag"
-        err "parse GAGAL, $frag dikembalikan (tidak ada perubahan diterapkan)"
+        err "parse failed, $frag restored (no changes applied)"
     fi
     "$BIRD_SH" generate "$sec" || {
-        echo "Warning: generate $sec failed after check pass; fragmen tetap teredit, backup pra-edit: $frag.cli-bak" >&2
+        echo "Warning: generate $sec failed after check pass; fragment still editable, pre-edit backup: $frag.cli-bak" >&2
         exit 33
     }
 }
@@ -192,7 +192,7 @@ apply() {
 # edit_finish FRAG RC: mv tmp bila rc=0, hapus tmp bila bukan.
 edit_finish() {
     if [ "$2" = 0 ]; then
-        mv -f "$1.tmp" "$1" || err "gagal tulis $1"
+        mv -f "$1.tmp" "$1" || err "failed to write $1"
     else
         rm -f "$1.tmp"
     fi
@@ -201,29 +201,29 @@ edit_finish() {
 edit_err() {
     # $1=rc $2=frag $3=proto $4=dir
     case "$1" in
-        2) err "protokol $3 tidak ditemukan di $2" ;;
-        3) err "blok ipv4 tidak ditemukan di protokol $3 ($2)" ;;
-        4) err "baris $4 tidak ditemukan di blok ipv4 protokol $3 (hanya baris satu baris didukung)" ;;
-        6) err "protokol $3 ganda dalam $2 (rapikan dulu)" ;;
-        7) err "filter inline multi-baris untuk $4 di $3 tidak didukung (edit manual)" ;;
-        *) err "gagal edit $2 (rc=$1)" ;;
+        2) err "protocol $3 not found in $2" ;;
+        3) err "block ipv4 not found in protocol $3 ($2)" ;;
+        4) err "lines $4 not found in block ipv4 protocol $3 (only lines one lines supported)" ;;
+        6) err "protocol $3 duplicate inside $2 (tidy up first)" ;;
+        7) err "filter inline multi-lines for $4 in $3 not supported (manual edit)" ;;
+        *) err "failed to edit $2 (rc=$1)" ;;
     esac
 }
 
 do_attach() {
     local proto=$1 dir=$2 filt=$3 frag sec stmt rc
-    valid_name "$proto" || err "nama protokol tidak valid: $proto"
-    valid_name "$filt" || err "nama filter tidak valid: $filt"
-    case "$dir" in import|export) ;; *) err "arah tidak valid: $dir (import|export)" ;; esac
+    valid_name "$proto" || err "invalid protocol name: $proto"
+    valid_name "$filt" || err "invalid filter name: $filt"
+    case "$dir" in import|export) ;; *) err "invalid direction: $dir (import|export)" ;; esac
     frag=$(find_proto "$proto") || exit 33
     sec=$(section_of "$frag") || exit 33
-    filter_defined "$filt" || err "filter $filt tidak didefinisikan di $FILTER (buat dulu di filter.conf)"
-    cp -f "$frag" "$frag.cli-bak" || err "gagal backup $frag"
+    filter_defined "$filt" || err "filter $filt not defined in $FILTER (create first in filter.conf)"
+    cp -f "$frag" "$frag.cli-bak" || err "failed to back up $frag"
     stmt="$dir filter $filt;"
     edit_frag "$frag" "$proto" "$dir" "$stmt"; rc=$?
     edit_finish "$frag" "$rc"
     case $rc in
-        5) echo "sudah ditempel: $proto $dir -> filter $filt (section $sec)"; return 0 ;;
+        5) echo "already ditempel: $proto $dir -> filter $filt (section $sec)"; return 0 ;;
         0) ;;
         *) edit_err "$rc" "$frag" "$proto" "$dir" ;;
     esac
@@ -233,26 +233,26 @@ do_attach() {
 
 do_detach() {
     local proto=$1 dir=$2 frag sec stmt rc
-    valid_name "$proto" || err "nama protokol tidak valid: $proto"
-    case "$dir" in import|export) ;; *) err "arah tidak valid: $dir (import|export)" ;; esac
+    valid_name "$proto" || err "invalid protocol name: $proto"
+    case "$dir" in import|export) ;; *) err "invalid direction: $dir (import|export)" ;; esac
     frag=$(find_proto "$proto") || exit 33
     sec=$(section_of "$frag") || exit 33
-    cp -f "$frag" "$frag.cli-bak" || err "gagal backup $frag"
+    cp -f "$frag" "$frag.cli-bak" || err "failed to back up $frag"
     if [ "$dir" = import ]; then stmt="import all;"; else stmt="export none;"; fi
     edit_frag "$frag" "$proto" "$dir" "$stmt"; rc=$?
     edit_finish "$frag" "$rc"
     case $rc in
-        5) echo "sudah default: $proto $dir -> $stmt (section $sec)"; return 0 ;;
+        5) echo "already default: $proto $dir -> $stmt (section $sec)"; return 0 ;;
         0) ;;
         *) edit_err "$rc" "$frag" "$proto" "$dir" ;;
     esac
     apply "$sec" "$frag" || exit 33
-    echo "dilepas: $proto $dir -> $stmt (default; section $sec)"
+    echo "removed: $proto $dir -> $stmt (default; section $sec)"
 }
 
 do_show() {
     local proto=$1 frag sec rc
-    valid_name "$proto" || err "nama protokol tidak valid: $proto"
+    valid_name "$proto" || err "invalid protocol name: $proto"
     frag=$(find_proto "$proto") || exit 33
     sec=$(section_of "$frag") || exit 33
     echo "$proto (section $sec):"

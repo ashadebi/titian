@@ -24,7 +24,7 @@ ok()   { PASS=$((PASS+1)); echo "PASS: $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL: $1"; }
 
 MOCKROOT=$(mktemp -d /tmp/svc-mock.XXXXXX) || { echo "FAIL: mktemp"; exit 1; }
-trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (dipertahankan untuk inspeksi): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
+trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (kept for inspection): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
 
 FAKEBIN="$MOCKROOT/bin"
 mkdir -p "$FAKEBIN"
@@ -59,10 +59,10 @@ EOF
 export TITIAN_SSHD_CONFIG="$SSHD"
 : > "$SVC_MOCK_LOG"
 if sh "$SYS_SH" ssh-port-del >"$MOCKROOT/a.out" 2>&1; then ok "ssh-port-del rc=0"; else bad "ssh-port-del rc!=0"; cat "$MOCKROOT/a.out"; fi
-if grep -q '^Port' "$SSHD"; then bad "baris Port masih ada sesudah ssh-port-del"; else ok "baris Port terhapus"; fi
-grep -q '^PermitRootLogin yes' "$SSHD" && ok "baris lain utuh" || bad "baris lain ikut berubah"
-grep -q "systemctl restart ssh" "$SVC_MOCK_LOG" && ok "sshd di-restart" || { bad "sshd tidak di-restart"; cat "$SVC_MOCK_LOG"; }
-grep -q "reset to default (22)" "$MOCKROOT/a.out" && ok "pesan reset tampil" || bad "pesan reset hilang"
+if grep -q '^Port' "$SSHD"; then bad "lines Port still exists after ssh-port-del"; else ok "lines Port deleted"; fi
+grep -q '^PermitRootLogin yes' "$SSHD" && ok "lines other intact" || bad "lines other also changed"
+grep -q "systemctl restart ssh" "$SVC_MOCK_LOG" && ok "sshd restarted" || { bad "sshd not restarted"; cat "$SVC_MOCK_LOG"; }
+grep -q "reset to default (22)" "$MOCKROOT/a.out" && ok "reset message shown" || bad "reset message gone"
 
 # --- (b) tanpa baris Port: no-op, tidak restart ---
 cat > "$SSHD" <<'EOF'
@@ -70,9 +70,9 @@ PermitRootLogin yes
 UseDNS no
 EOF
 : > "$SVC_MOCK_LOG"
-if sh "$SYS_SH" ssh-port-del >"$MOCKROOT/b.out" 2>&1; then ok "ssh-port-del (tanpa Port) rc=0"; else bad "ssh-port-del (tanpa Port) rc!=0"; fi
-if grep -q "restart" "$SVC_MOCK_LOG"; then bad "restart dipanggil padahal sudah default"; else ok "tidak ada restart (sudah default)"; fi
-grep -q "already default" "$MOCKROOT/b.out" && ok "pesan already-default tampil" || bad "pesan already-default hilang"
+if sh "$SYS_SH" ssh-port-del >"$MOCKROOT/b.out" 2>&1; then ok "ssh-port-del (without Port) rc=0"; else bad "ssh-port-del (without Port) rc!=0"; fi
+if grep -q "restart" "$SVC_MOCK_LOG"; then bad "restart dipanggil padahal already default"; else ok "no restart (already default)"; fi
+grep -q "already default" "$MOCKROOT/b.out" && ok "already-default message shown" || bad "already-default message gone"
 
 # --- (c) Port yang dikomentari saja: tidak berubah, tidak restart ---
 cat > "$SSHD" <<'EOF'
@@ -80,9 +80,9 @@ cat > "$SSHD" <<'EOF'
 PermitRootLogin yes
 EOF
 : > "$SVC_MOCK_LOG"
-if sh "$SYS_SH" ssh-port-del >"$MOCKROOT/c.out" 2>&1; then ok "ssh-port-del (Port komentar) rc=0"; else bad "ssh-port-del (Port komentar) rc!=0"; fi
-grep -q '^#Port 22' "$SSHD" && ok "baris komentar #Port dibiarkan" || bad "baris komentar ikut berubah"
-if grep -q "restart" "$SVC_MOCK_LOG"; then bad "restart dipanggil untuk Port komentar"; else ok "tidak ada restart (Port komentar)"; fi
+if sh "$SYS_SH" ssh-port-del >"$MOCKROOT/c.out" 2>&1; then ok "ssh-port-del (Port comment) rc=0"; else bad "ssh-port-del (Port comment) rc!=0"; fi
+grep -q '^#Port 22' "$SSHD" && ok "comment line #Port left alone" || bad "comment line also changed"
+if grep -q "restart" "$SVC_MOCK_LOG"; then bad "restart dipanggil for Port comment"; else ok "no restart (Port comment)"; fi
 
 # --- (d) service-names dari `service -l` ---
 NAMES=$(sh "$NAMES_SH")
@@ -101,13 +101,13 @@ EOF
 chmod +x "$MOCKROOT/bin2/service"
 NAMES2=$(PATH="$MOCKROOT/bin2:/usr/bin:/bin" sh "$NAMES_SH")
 echo "$NAMES2" | grep -qx "bird" && echo "$NAMES2" | grep -qx "sshd" && echo "$NAMES2" | grep -qx "titian" \
-    && ok "service-names fallback statis (bird/sshd/titian)" || bad "fallback statis salah: [$NAMES2]"
+    && ok "service-names fallback statis (bird/sshd/titian)" || bad "fallback statis wrong: [$NAMES2]"
 
 # --- (f) ssh-restart tetap jalan sesudah refactor ---
 : > "$SVC_MOCK_LOG"
-if sh "$SYS_SH" ssh-restart >"$MOCKROOT/f.out" 2>&1; then ok "ssh-restart rc=0 (refactor aman)"; else bad "ssh-restart rc!=0 sesudah refactor"; cat "$MOCKROOT/f.out"; fi
-grep -q "systemctl restart ssh" "$SVC_MOCK_LOG" && ok "ssh-restart memanggil systemctl restart" || bad "ssh-restart tidak memanggil restart"
+if sh "$SYS_SH" ssh-restart >"$MOCKROOT/f.out" 2>&1; then ok "ssh-restart rc=0 (refactor safe)"; else bad "ssh-restart rc!=0 after refactor"; cat "$MOCKROOT/f.out"; fi
+grep -q "systemctl restart ssh" "$SVC_MOCK_LOG" && ok "ssh-restart memanggil systemctl restart" || bad "ssh-restart not memanggil restart"
 
-echo "HASIL: PASS=$PASS FAIL=$FAIL"
+echo "RESULT: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
 exit 0

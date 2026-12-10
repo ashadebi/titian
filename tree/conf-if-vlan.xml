@@ -12,7 +12,7 @@
         view="configure-vlan-view"
         viewid="iface=${iface_vlan}">
         <PARAM name="iface_vlan"
-            help="nama-parent.VLAN-ID (contoh: enp9s0.100; parent boleh nama hasil rename)"
+            help="parent-name.VLAN-ID (ex: enp9s0.100; parent may be a renamed name)"
             completion="${Get_if_vlan}"
             ptype="IFACE_VLAN"/>
         <CONFIG priority="0x2200" pattern="^${__line}$"/>
@@ -53,7 +53,7 @@
 
 <!-- no vlan config-->
     <COMMAND name="no interface vlan"
-            help="hapus interface vlan">
+            help="Delete vlan interface">
             <PARAM name="iface_vlan"
                 help=""
                 completion="${Get_if_vlan}"
@@ -224,7 +224,7 @@
     </COMMAND>
 
     <COMMAND name="mtu"
-              help="MTU: ukuran paket terbesar lewat interface (live + persisten). 1500 = default Ethernet; 9000 = jumbo, wajib didukung seluruh path.">
+              help="MTU: largest packet size through the interface (live + persistent). 1500 = Ethernet default; 9000 = jumbo, must be supported along the whole path.">
             <PARAM name="mtu"
                 help="range 68-9000"
                 ptype="MTU"/>
@@ -240,7 +240,7 @@
     </COMMAND>
 
     <COMMAND name="no mtu"
-              help="Hapus setelan MTU Titian (kembali ke nilai sebelum di-set Titian (umumnya 1500); cermin bersih)">
+              help="Delete Titian MTU setting (back to the value before Titian set it (usually 1500); clean mirror)">
         <CONFIG operation="unset" pattern="^mtu"/>
         <ACTION>
             ${RT_SBIN}/titian-tune.sh mtu-del "${iface}"

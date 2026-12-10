@@ -25,53 +25,53 @@ set -u
 die() { echo "apply.sh: ERROR: $*" >&2; exit 1; }
 info() { echo "apply.sh: $*"; }
 
-[ $# -eq 1 ] || die "pakai: $0 /path/ke/checkout-BSDRP"
+[ $# -eq 1 ] || die "use: $0 /path/to/checkout-BSDRP"
 BSDRP=$1
 
 # --- resolve direktori skrip ini (root branch bsdrp-titian) ---
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || die "tidak bisa resolve direktori skrip"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || die "cannot resolve directory skrip"
 PATCH="$SCRIPT_DIR/patches/bsdrp-titian.patch"
 FILES_DIR="$SCRIPT_DIR/files"
-[ -f "$PATCH" ] || die "patch tidak ditemukan: $PATCH"
-[ -d "$FILES_DIR" ] || die "direktori files/ tidak ditemukan: $FILES_DIR"
+[ -f "$PATCH" ] || die "patch not found: $PATCH"
+[ -d "$FILES_DIR" ] || die "directory files/ not found: $FILES_DIR"
 
 # --- validasi checkout BSDRP ---
-[ -d "$BSDRP" ] || die "checkout BSDRP tidak ada: $BSDRP"
-[ -f "$BSDRP/Makefile" ] || die "$BSDRP bukan checkout BSDRP (Makefile tidak ada)"
-[ -d "$BSDRP/BSDRP" ] || die "$BSDRP bukan checkout BSDRP (dir BSDRP/ tidak ada)"
-[ -d "$BSDRP/poudriere.etc" ] || die "$BSDRP bukan checkout BSDRP (dir poudriere.etc/ tidak ada)"
-[ -d "$BSDRP/.git" ] || die "$BSDRP bukan repo git (butuh .git untuk git apply)"
-BSDRP=$(CDPATH= cd -- "$BSDRP" && pwd) || die "tidak bisa resolve path BSDRP"
+[ -d "$BSDRP" ] || die "checkout BSDRP does not exist: $BSDRP"
+[ -f "$BSDRP/Makefile" ] || die "$BSDRP not checkout BSDRP (Makefile does not exist)"
+[ -d "$BSDRP/BSDRP" ] || die "$BSDRP not checkout BSDRP (dir BSDRP/ no)"
+[ -d "$BSDRP/poudriere.etc" ] || die "$BSDRP not checkout BSDRP (dir poudriere.etc/ no)"
+[ -d "$BSDRP/.git" ] || die "$BSDRP not repo git (requires .git for git apply)"
+BSDRP=$(CDPATH= cd -- "$BSDRP" && pwd) || die "cannot resolve path BSDRP"
 info "checkout BSDRP: $BSDRP"
-info "sumber patch: $SCRIPT_DIR"
+info "source patch: $SCRIPT_DIR"
 
 # --- langkah 1: terapkan patch ---
 MARKER_FILE="$BSDRP/poudriere.etc/poudriere.d/BSDRP-pkglist.common"
 if grep -q "net/titian" "$MARKER_FILE" 2>/dev/null; then
-    info "patch sudah terpasang (net/titian ada di BSDRP-pkglist.common) — skip langkah 1"
+    info "patch already installed (net/titian exists in BSDRP-pkglist.common) — skip step 1"
 else
     info "menerapkan patch (12 file) ..."
-    cd "$BSDRP" || die "tidak bisa cd ke $BSDRP"
+    cd "$BSDRP" || die "cannot cd to $BSDRP"
     if git apply --check "$PATCH" 2>/tmp/apply-git-check.err; then
-        git apply "$PATCH" || die "git apply gagal (lihat error di atas)"
-        info "patch terpasang via git apply"
+        git apply "$PATCH" || die "git apply failed (see error above)"
+        info "patch applied via git apply"
     else
-        info "git apply --check gagal, coba fallback patch -p1 ..."
+        info "git apply --check failed, try fallback patch -p1 ..."
         if command -v patch >/dev/null 2>&1 && patch -p1 --dry-run < "$PATCH" >/dev/null 2>&1; then
-            patch -p1 < "$PATCH" || die "patch -p1 gagal"
-            info "patch terpasang via patch -p1"
+            patch -p1 < "$PATCH" || die "patch -p1 failed"
+            info "patch applied via patch -p1"
         else
             cat /tmp/apply-git-check.err >&2
-            die "patch tidak bisa diterapkan (bukan checkout BSDRP HEAD c3d134a? atau sudah dimodifikasi?). Periksa error di atas."
+            die "patch cannot applied (not checkout BSDRP HEAD c3d134a? or already dimodifikasi?). Check error above."
         fi
     fi
-    grep -q "net/titian" "$MARKER_FILE" || die "verifikasi gagal: net/titian tidak ada di BSDRP-pkglist.common setelah patch"
-    info "verifikasi patch OK (net/titian ada di pkglist.common)"
+    grep -q "net/titian" "$MARKER_FILE" || die "verification failed: net/titian does not exist in BSDRP-pkglist.common after patch"
+    info "verification patch OK (net/titian exists in pkglist.common)"
 fi
 
 # --- langkah 2: salin file baru (files/) ---
-info "menyalin file baru (9 file) dari files/ ..."
-cp -R "$FILES_DIR/"* "$BSDRP"/ || die "gagal menyalin files/ ke $BSDRP"
+info "copy new file (9 file) from files/ ..."
+cp -R "$FILES_DIR/"* "$BSDRP"/ || die "failed copy files/ to $BSDRP"
 for f in \
     "BSDRP/patches/ports.titian.shar" \
     "BSDRP/Files/etc/pf.conf" \
@@ -83,11 +83,11 @@ for f in \
     "poudriere.etc/poudriere.d/BSDRP-pkglist.bird2" \
     "poudriere.etc/poudriere.d/BSDRP-pkglist.bird3"
 do
-    [ -f "$BSDRP/$f" ] || die "verifikasi gagal: $f tidak ada setelah penyalinan"
+    [ -f "$BSDRP/$f" ] || die "verification failed: $f does not exist after copying"
 done
-info "verifikasi file baru OK (9/9 ada)"
+info "verification new file OK (9/9 exists)"
 
 # --- ringkasan ---
-info "SELESAI. Status checkout BSDRP:"
+info "DONE. BSDRP checkout status:"
 cd "$BSDRP" && git status --short | sed 's/^/  /'
-info "Lanjut: build image seperti biasa (lihat docs/INSTALL.md)."
+info "Continue: build image as usual (see docs/INSTALL.md)."

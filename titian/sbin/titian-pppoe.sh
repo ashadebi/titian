@@ -114,8 +114,8 @@ gen_console_pw() {
         _pw=$(head -c 8 /dev/urandom 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n')
     fi
     [ -n "$_pw" ] || die "cannot generate console password (no openssl/urandom)"
-    case "$_pw" in *[!0-9a-f]*) die "generated console password bukan hex" ;; esac
-    [ "${#_pw}" = "16" ] || die "generated console password bukan 16 char"
+    case "$_pw" in *[!0-9a-f]*) die "generated console password not hex" ;; esac
+    [ "${#_pw}" = "16" ] || die "generated console password not 16 char"
     printf '%s' "$_pw"
 }
 
@@ -188,7 +188,7 @@ cmd_show() {
     echo "radius-nas-ip: ${_rn:-unset}"
     echo "console: ${_co:-no}"
     if [ -s "$CONSOLE_PW_FILE" ]; then
-        echo "console password: set (mode 600, tidak ditampilkan)"
+        echo "console password: set (mode 600, not displayed)"
     else
         echo "console password: unset"
     fi
@@ -264,52 +264,52 @@ mpd_console() {
 # Arg: <username> <framed-ip>. Framed-IP didapat myRadDASH dari radacct.
 cmd_disconnect() {
     _user="$1"; _ip="$2"
-    case "$_user" in ''|*[!A-Za-z0-9_-]*) die "nama user tidak valid: $_user" ;; esac
-    valid_v4 "$_ip" || die "framed-ip harus IPv4 valid: $_ip"
+    case "$_user" in ''|*[!A-Za-z0-9_-]*) die "invalid user name: $_user" ;; esac
+    valid_v4 "$_ip" || die "framed-ip must be valid IPv4: $_ip"
     _co=$(sed -n 's/^console //p' "$CONF" | head -1)
-    [ "$_co" = "yes" ] || { echo "Error: console mpd5 belum di-enable (jalankan 'console' + commit dulu)" >&2; exit 1; }
-    [ -s "$CONSOLE_PW_FILE" ] || { echo "Error: file password console tidak ada ($CONSOLE_PW_FILE)" >&2; exit 1; }
-    command -v "${MPD_NC:-nc}" >/dev/null 2>&1 || { echo "Error: nc tidak tersedia (butuh netcat untuk console mpd5)" >&2; exit 1; }
+    [ "$_co" = "yes" ] || { echo "Error: console mpd5 not yet in-enable (run 'console' + commit first)" >&2; exit 1; }
+    [ -s "$CONSOLE_PW_FILE" ] || { echo "Error: file password console no ($CONSOLE_PW_FILE)" >&2; exit 1; }
+    command -v "${MPD_NC:-nc}" >/dev/null 2>&1 || { echo "Error: nc not available (requires netcat for console mpd5)" >&2; exit 1; }
     # 1) Verifikasi sesi ada + Framed-IP cocok.
     # Console me-echo perintah yang dikirim ("show sessions user <user>")
     # sehingga nama user SELALU muncul di output mentah walau sesi tidak
     # ada — hapus baris echo itu dulu sebelum memeriksa.
-    _out1=$(mpd_console "show sessions user $_user") || { echo "Error: tidak bisa terhubung ke console mpd5 (mpd5 jalan? console listen 5005?)" >&2; exit 1; }
+    _out1=$(mpd_console "show sessions user $_user") || { echo "Error: cannot connected to console mpd5 (mpd5 running? console listen 5005?)" >&2; exit 1; }
     case "$_out1" in
         *"Welcome!"*) ;;
-        *) echo "Error: auth console mpd5 gagal (periksa password console / mpd5 jalan?)" >&2; exit 1 ;;
+        *) echo "Error: auth console mpd5 failed (check password console / mpd5 running?)" >&2; exit 1 ;;
     esac
     _filt1=$(printf '%s\n' "$_out1" | grep -v "show sessions user")
     case "$_filt1" in
         *"$_user"*) ;;
-        *) echo "Error: tidak ada sesi PPPoE untuk user $_user (sesi tidak ditemukan)" >&2; exit 1 ;;
+        *) echo "Error: no session PPPoE for user $_user (session not found)" >&2; exit 1 ;;
     esac
     case "$_filt1" in
         *"$_ip"*) ;;
-        *) echo "Error: sesi $_user ada tapi Framed-IP tidak cocok (bukan $_ip)" >&2; exit 1 ;;
+        *) echo "Error: session $_user exists but Framed-IP DOES NOT MATCH (not $_ip)" >&2; exit 1 ;;
     esac
     # 2) Tutup sesi: pilih link lalu close (LCP graceful).
-    _out2=$(mpd_console "authname $_user" "close") || { echo "Error: tidak bisa terhubung ke console mpd5 saat close" >&2; exit 1; }
+    _out2=$(mpd_console "authname $_user" "close") || { echo "Error: cannot connected to console mpd5 when close" >&2; exit 1; }
     case "$_out2" in
         *"Welcome!"*) ;;
-        *) echo "Error: auth console mpd5 gagal saat close" >&2; exit 1 ;;
+        *) echo "Error: auth console mpd5 failed when close" >&2; exit 1 ;;
     esac
     case "$_out2" in
-        *"Incorrect context"*) echo "Error: console mpd5: link untuk user $_user tidak bisa dipilih (Incorrect context)" >&2; exit 1 ;;
+        *"Incorrect context"*) echo "Error: console mpd5: link for user $_user cannot chosen (Incorrect context)" >&2; exit 1 ;;
     esac
     # Beri waktu LCP Terminate diproses (peer balas + link turun).
     sleep 1
     # 3) Verifikasi sesi sudah hilang (hapus baris echo perintah dulu).
-    _out3=$(mpd_console "show sessions user $_user") || { echo "Error: tidak bisa terhubung ke console mpd5 saat verifikasi" >&2; exit 1; }
+    _out3=$(mpd_console "show sessions user $_user") || { echo "Error: cannot connected to console mpd5 when verification" >&2; exit 1; }
     case "$_out3" in
         *"Welcome!"*) ;;
-        *) echo "Error: auth console mpd5 gagal saat verifikasi" >&2; exit 1 ;;
+        *) echo "Error: auth console mpd5 failed when verification" >&2; exit 1 ;;
     esac
     _filt3=$(printf '%s\n' "$_out3" | grep -v "show sessions user")
     case "$_filt3" in
-        *"$_user"*) echo "Error: sesi $_user masih ada sesudah close (gagal diputus)" >&2; exit 1 ;;
+        *"$_user"*) echo "Error: session $_user still exists after close (failed to disconnect)" >&2; exit 1 ;;
     esac
-    echo "pppoe disconnect: sesi $_user (IP $_ip) diputus via console mpd5 (close LCP)"
+    echo "pppoe disconnect: session $_user (IP $_ip) disconnected via console mpd5 (close LCP)"
     exit 0
 }
 
@@ -327,26 +327,26 @@ cmd_set_interface() {
     exit 0
 }
 
-cmd_del_interface() { dellines '^interface ' "interface"; echo "pppoe-server interface dihapus"; exit 0; }
+cmd_del_interface() { dellines '^interface ' "interface"; echo "pppoe-server interface deleted"; exit 0; }
 
 cmd_set_pool() {
-    valid_v4 "$1" || die "pool start harus IPv4: $1"
-    valid_v4 "$2" || die "pool end harus IPv4: $2"
+    valid_v4 "$1" || die "pool start must be IPv4: $1"
+    valid_v4 "$2" || die "pool end must be IPv4: $2"
     upsert '^pool ' "pool $1 $2"
     echo "pppoe-server pool $1 - $2 (pending commit)"
     exit 0
 }
 
-cmd_del_pool() { dellines '^pool ' "pool"; echo "pppoe-server pool dihapus"; exit 0; }
+cmd_del_pool() { dellines '^pool ' "pool"; echo "pppoe-server pool deleted"; exit 0; }
 
 cmd_user_add() {
-    case "$1" in ''|*[!A-Za-z0-9_-]*) die "nama user tidak valid: $1" ;; esac
+    case "$1" in ''|*[!A-Za-z0-9_-]*) die "invalid user name: $1" ;; esac
     touch_conf
-    user_exists "$1" && { echo "pppoe user $1 sudah ada"; exit 0; }
+    user_exists "$1" && { echo "pppoe user $1 already exists"; exit 0; }
     printf 'user %s %s -\n' "$1" "changeme" >> "$CONF" || die "cannot write $CONF"
     chmod 600 "$CONF" 2>/dev/null || true
     mark_dirty
-    echo "pppoe user $1 added (password default 'changeme' — segera set via password)"
+    echo "pppoe user $1 added (password default 'changeme' — set it promptly via password)"
     exit 0
 }
 
@@ -364,22 +364,22 @@ cmd_user_set_password() {
     # password TestPppoe2026! tersimpan sebagai TestPppoe2026\! di
     # mpd.secret sehingga auth gagal/aneh).
     _pass=$(printf '%s' "$_pass" | sed 's/\\!/!/g')
-    case "$_pass" in *' '*) die "password tidak boleh mengandung spasi" ;; '' ) die "password tidak boleh kosong" ;; esac
+    case "$_pass" in *' '*) die "password must not contain spaces" ;; '' ) die "password must not be empty" ;; esac
     touch_conf
-    user_exists "$_name" || die "user $_name tidak ada (buat dulu: user $_name)"
+    user_exists "$_name" || die "user $_name no (create first: user $_name)"
     _line=$(grep "^user $_name " "$CONF" | head -1)
     set -- $_line
     _ip="${4:--}"
     upsert "^user $_name " "user $_name $_pass $_ip"
-    echo "pppoe user $_name: password diubah"
+    echo "pppoe user $_name: password changed"
     exit 0
 }
 
 cmd_user_set_ip() {
     _name="$1"; _addr="$2"
-    valid_v4 "$_addr" || die "IP harus IPv4: $_addr"
+    valid_v4 "$_addr" || die "IP must be IPv4: $_addr"
     touch_conf
-    user_exists "$_name" || die "user $_name tidak ada"
+    user_exists "$_name" || die "user $_name does not exist"
     _line=$(grep "^user $_name " "$CONF" | head -1)
     set -- $_line
     _pw="${3:-changeme}"
@@ -391,7 +391,7 @@ cmd_user_set_ip() {
 cmd_user_del_ip() {
     _name="$1"
     touch_conf
-    user_exists "$_name" || die "user $_name tidak ada"
+    user_exists "$_name" || die "user $_name does not exist"
     _line=$(grep "^user $_name " "$CONF" | head -1)
     set -- $_line
     _pw="${3:-changeme}"
@@ -401,24 +401,24 @@ cmd_user_del_ip() {
 }
 
 cmd_set_radius_server() {
-    valid_v4 "$1" || die "radius-server harus IPv4: $1"
+    valid_v4 "$1" || die "radius-server must be IPv4: $1"
     upsert '^radius-server ' "radius-server $1"
     echo "pppoe radius-server $1 (pending commit)"
     exit 0
 }
 
-cmd_del_radius_server() { dellines '^radius-server ' "radius-server"; echo "radius-server dihapus (auth lokal)"; exit 0; }
+cmd_del_radius_server() { dellines '^radius-server ' "radius-server"; echo "radius-server deleted (auth local)"; exit 0; }
 
 cmd_set_radius_secret() {
     # Unescape '!' seperti di cmd_user_set_password (alasan sama).
     _sec=$(printf '%s' "$1" | sed 's/\\!/!/g')
-    case "$_sec" in ''|*' '*) die "radius-secret tidak boleh kosong/berspasi" ;; esac
+    case "$_sec" in ''|*' '*) die "radius-secret must not be empty/berspasi" ;; esac
     upsert '^radius-secret ' "radius-secret $_sec"
-    echo "pppoe radius-secret diubah (pending commit)"
+    echo "pppoe radius-secret changed (pending commit)"
     exit 0
 }
 
-cmd_del_radius_secret() { dellines '^radius-secret ' "radius-secret"; echo "radius-secret dihapus"; exit 0; }
+cmd_del_radius_secret() { dellines '^radius-secret ' "radius-secret"; echo "radius-secret deleted"; exit 0; }
 
 # --- radius-acct (RADIUS accounting, 19 Nov 2026) ---
 # `set auth enable radius-acct` di mpd5 5.9 (sumber: mpd.conf.sample
@@ -434,7 +434,7 @@ cmd_set_radius_acct() {
     exit 0
 }
 
-cmd_del_radius_acct() { dellines '^radius-acct ' "radius-acct"; echo "radius-acct dihapus (accounting off)"; exit 0; }
+cmd_del_radius_acct() { dellines '^radius-acct ' "radius-acct"; echo "radius-acct deleted (accounting off)"; exit 0; }
 
 # --- radius-nas-ip (NAS-IP-Address, 19 Nov 2026) ---
 # `set radius me <ip>` — NAS-IP-Address yang dikirim mpd5 ke server
@@ -446,13 +446,13 @@ cmd_del_radius_acct() { dellines '^radius-acct ' "radius-acct"; echo "radius-acc
 # muncul tanpa nama NAS / tidak teratribusi). Pola sama seperti
 # `nas-ip` di IPoE (titian-ipoe-acct.py).
 cmd_set_radius_nas_ip() {
-    valid_v4 "$1" || die "radius-nas-ip harus IPv4: $1"
+    valid_v4 "$1" || die "radius-nas-ip must be IPv4: $1"
     upsert '^radius-nas-ip ' "radius-nas-ip $1"
     echo "pppoe radius-nas-ip $1 (pending commit)"
     exit 0
 }
 
-cmd_del_radius_nas_ip() { dellines '^radius-nas-ip ' "radius-nas-ip"; echo "radius-nas-ip dihapus"; exit 0; }
+cmd_del_radius_nas_ip() { dellines '^radius-nas-ip ' "radius-nas-ip"; echo "radius-nas-ip deleted"; exit 0; }
 
 # --- console mpd5 (20 Nov 2026) ---
 # `console` (enable): state `console yes` + generate password bila
@@ -463,27 +463,27 @@ cmd_del_radius_nas_ip() { dellines '^radius-nas-ip ' "radius-nas-ip"; echo "radi
 cmd_set_console() {
     case "$1" in yes) upsert '^console ' "console yes" ;; *) die "console takes yes" ;; esac
     ensure_console_pw
-    echo "pppoe console enabled (pending commit; password tersimpan mode 600, tidak ditampilkan)"
+    echo "pppoe console enabled (pending commit; password saved mode 600, not displayed)"
     exit 0
 }
 
 cmd_del_console() {
     dellines '^console ' "console"
     rm -f "$CONSOLE_PW_FILE" "$CONSOLE_PW_CFG" 2>/dev/null || true
-    echo "console dihapus (password file ikut dihapus)"
+    echo "console deleted (password file also deleted)"
     exit 0
 }
 
 cmd_set_console_password() {
     _c=$(sed -n 's/^console //p' "$CONF" | head -1)
-    [ "$_c" = "yes" ] || die "console belum di-enable (jalankan 'console' dulu)"
+    [ "$_c" = "yes" ] || die "console not yet in-enable (run 'console' first)"
     _pw=$(gen_console_pw)
     mkdir -p "$(dirname "$CONSOLE_PW_FILE")" "$(dirname "$CONSOLE_PW_CFG")" 2>/dev/null
     printf '%s\n' "$_pw" > "$CONSOLE_PW_FILE" || die "cannot write $CONSOLE_PW_FILE"
     printf '%s\n' "$_pw" > "$CONSOLE_PW_CFG" || true
     chmod 600 "$CONSOLE_PW_FILE" "$CONSOLE_PW_CFG" 2>/dev/null || true
     mark_dirty
-    echo "pppoe console password di-regenerasi (pending commit; password tidak ditampilkan)"
+    echo "pppoe console password in-regenerasi (pending commit; password not displayed)"
     exit 0
 }
 
@@ -492,7 +492,7 @@ cmd_flush() {
         || die "cannot write $CONF"
     chmod 600 "$CONF" 2>/dev/null || true
     mark_dirty
-    echo "pppoe-server: all konfigurasi deleted (pending commit)"
+    echo "pppoe-server: all configuration deleted (pending commit)"
     exit 0
 }
 
@@ -531,8 +531,8 @@ cmd_apply() {
         echo "pppoe-server: disabled + stopped"
         return 0
     fi
-    [ -n "$_if" ] || die "pppoe-server enable tapi interface belum di-set (interface <if>)"
-    [ -n "$_pool" ] || die "pppoe-server enable tapi pool belum di-set (pool <start> <end>)"
+    [ -n "$_if" ] || die "pppoe-server enable but interface not yet set (interface <if>)"
+    [ -n "$_pool" ] || die "pppoe-server enable but pool not yet set (pool <start> <end>)"
     set -- $_pool; _pstart="$1"; _pend="$2"
     {
         echo "# mpd.conf - generated by titian-pppoe.sh, do not edit by hand"
@@ -546,7 +546,7 @@ cmd_apply() {
         # (reboot, /etc tmpfs) dipulihkan dari /cfg atau di-generate.
         if [ "$_co" = "yes" ]; then
             ensure_console_pw
-            _cpw=$(read_console_pw) || die "console enabled tapi password tidak bisa dibaca"
+            _cpw=$(read_console_pw) || die "console enabled but password cannot be read"
             echo "    set user ${CONSOLE_USER} ${_cpw} admin"
             echo "    set console self ${CONSOLE_ADDR} ${CONSOLE_PORT}"
             echo "    set console open"
@@ -623,7 +623,7 @@ cmd_apply() {
     } > "$MPD_CONF.tmp.$$" || die "cannot write $MPD_CONF"
     mv "$MPD_CONF.tmp.$$" "$MPD_CONF" || die "cannot write $MPD_CONF"
     chmod 600 "$MPD_CONF" 2>/dev/null || true
-    if command -v sysrc >/dev/null 2>&1; then sysrc mpd_enable="YES" >/dev/null || die "sysrc mpd_enable gagal"; fi
+    if command -v sysrc >/dev/null 2>&1; then sysrc mpd_enable="YES" >/dev/null || die "sysrc mpd_enable failed"; fi
     if command -v service >/dev/null 2>&1; then
         # Restart eksplisit stop -> tunggu mati -> start (race 19 Nov:
         # `pkill` + start langsung bisa gagal "already running as
@@ -631,13 +631,13 @@ cmd_apply() {
         # agar jeda tunggu pgrep-kosong dijamin jalan.
         if pgrep -x mpd5 >/dev/null 2>&1; then
             service mpd5 stop 2>/dev/null || true
-            wait_mpd5_gone || die "mpd5 tidak mau mati sesudah stop (race restart)"
-            service mpd5 start || die "service mpd5 start gagal"
+            wait_mpd5_gone || die "mpd5 not want to off after stop (race restart)"
+            service mpd5 start || die "service mpd5 start failed"
         else
-            service mpd5 start || die "service mpd5 start gagal"
+            service mpd5 start || die "service mpd5 start failed"
         fi
     else
-        echo "(service no  at host ini — lewati start mpd5; config tertulis at $MPD_CONF)"
+        echo "(service no at host this — skip start mpd5; config written at $MPD_CONF)"
     fi
     echo "pppoe-server: enabled + applied (iface $_if, pool $_pstart-$_pend)"
     return 0

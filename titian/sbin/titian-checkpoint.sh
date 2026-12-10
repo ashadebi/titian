@@ -163,7 +163,7 @@ avail_names() {
         done
     fi
     if [ -n "$out" ]; then printf '%s' "${out# }"
-    else printf '(tidak ada checkpoint)'; fi
+    else printf '(no checkpoint)'; fi
 }
 
 now_wib() { TZ=Asia/Jakarta date '+%Y-%m-%d %H:%M:%S WIB'; }
@@ -333,7 +333,7 @@ dump_running() {
     # tingkat 1/2; bila keduanya gagal, prune dilewati — lihat
     # cmd_rollback).
     DUMP_FALLBACK=1
-    warn "dump live gagal (konf + batch clish) — fallback ke startup-config (config terakhir yang di-save)"
+    warn "live dump failed (conf + clish batch) — fallback ke startup-config (last saved config)"
     if [ -s "$STATE_ROOT/startup-config" ]; then
         grep -v -e '^! version' -e '^ ! last commit' -e '^! last commit' "$STATE_ROOT/startup-config" | \
             awk '{lines[NR]=$0} END {last=NR; while (last>0 && lines[last]=="") last--; for (i=1;i<=last;i++) print lines[i]}' > "$1"
@@ -391,7 +391,7 @@ snapshot_files() {
         if grep -qF '#-GLOBAL-#' "$conf" 2>/dev/null; then
             cp -f "$conf" "$d/bird.conf"
         else
-            warn "bird.conf live bukan hasil generate titian (tanpa marker #-GLOBAL-# — kemungkinan file default BSDRP pasca-reboot) — TIDAK dimasukkan ke checkpoint (snapshot lama dipertahankan)"
+            warn "live bird.conf is not a titian-generated file (no #-GLOBAL-# marker — possibly the BSDRP default file after reboot) — NOT included in the checkpoint (old snapshot kept)"
         fi
     fi
     mkdir -p "$d/bird.d" "$d/netstate" || return 1
@@ -438,34 +438,34 @@ write_meta() {
 cmd_save() {
     # $1=nama
     local name=$1 d tmp
-    valid_name "$name" || err "nama checkpoint tidak valid: '$name' (harus [A-Za-z0-9][A-Za-z0-9_-]*, maks 64 karakter)"
+    valid_name "$name" || err "invalid checkpoint name: '$name' (must be [A-Za-z0-9][A-Za-z0-9_-]*, max 64 characters)"
     d="$CKPT_DIR/$name"
-    [ -e "$d" ] && err "checkpoint sudah ada: $name — hapus dulu ('checkpoint delete $name') atau pakai nama lain (tidak ditimpa diam-diam)"
-    mkdir -p "$CKPT_DIR" 2>/dev/null || err "gagal mkdir $CKPT_DIR"
-    mkdir -p "$d" || err "gagal mkdir $d"
-    tmp=$(mktemp /tmp/titian-ckpt-save.XXXXXX) || { rmdir "$d" 2>/dev/null; err "gagal mktemp"; }
+    [ -e "$d" ] && err "checkpoint already exists: $name — delete it first ('checkpoint delete $name') or use another name (never silently overwritten)"
+    mkdir -p "$CKPT_DIR" 2>/dev/null || err "failed to mkdir $CKPT_DIR"
+    mkdir -p "$d" || err "failed to mkdir $d"
+    tmp=$(mktemp /tmp/titian-ckpt-save.XXXXXX) || { rmdir "$d" 2>/dev/null; err "mktemp failed"; }
     if ! dump_running "$tmp"; then
         rm -rf "$d" "$tmp"
-        err "gagal membuang running-config (dump kosong / konfd tidak terjangkau?) — checkpoint TIDAK dibuat, tidak ada perubahan"
+        err "failed to discard running-config (empty dump / konfd unreachable?) — checkpoint NOT created, no changes"
     fi
     if ! snapshot_files "$d" "$tmp"; then
         rm -rf "$d" "$tmp"
-        err "gagal memotret file state — checkpoint TIDAK dibuat, tidak ada perubahan"
+        err "failed memotret file state — checkpoint not created, no changes"
     fi
     rm -f "$tmp"
-    write_meta "$d" "$name" "running" || warn "gagal tulis meta (checkpoint tetap tersimpan)"
-    echo "checkpoint $name dibuat: $(grep '^created_wib=' "$d/meta" 2>/dev/null | cut -d= -f2-)"
-    echo "  isi: running-config + startup-header + bird.conf + bird.d + intent + netstate + sysctl (beku; 'save' biasa not mengubah point ini)"
+    write_meta "$d" "$name" "running" || warn "failed to write meta (checkpoint still saved)"
+    echo "checkpoint $name created: $(grep '^created_wib=' "$d/meta" 2>/dev/null | cut -d= -f2-)"
+    echo "  contents: running-config + startup-header + bird.conf + bird.d + intent + netstate + sysctl (frozen; plain 'save' does not change this checkpoint)"
 }
 
 cmd_snapshot_last_save() {
     # Dipanggil perintah `save` (best-effort; TIDAK PERNAH gagal fatal).
     # Sumber running-config = startup-config yang baru ditulis save.
     local d="$CKPT_DIR/.last-save"
-    mkdir -p "$CKPT_DIR" 2>/dev/null || { warn "gagal mkdir $CKPT_DIR"; return 0; }
-    mkdir -p "$d" 2>/dev/null || { warn "gagal mkdir $d"; return 0; }
+    mkdir -p "$CKPT_DIR" 2>/dev/null || { warn "failed to mkdir $CKPT_DIR"; return 0; }
+    mkdir -p "$d" 2>/dev/null || { warn "failed to mkdir $d"; return 0; }
     if ! snapshot_files "$d" "$STATE_ROOT/startup-config"; then
-        warn "gagal memotret .last-save (save tetap berhasil)"
+        warn "failed memotret .last-save (save still succeeded)"
         return 0
     fi
     write_meta "$d" ".last-save" "save" 2>/dev/null || true
@@ -482,19 +482,19 @@ cmd_list() {
         done
     fi
     if [ "$found" -eq 0 ]; then
-        echo "(none yet checkpoint — pakai 'checkpoint save <name>')"
+        echo "(none yet checkpoint — use 'checkpoint save <name>')"
         return 0
     fi
     tmp=$(mktemp /tmp/titian-ckpt-list.XXXXXX) || tmp=""
     if [ -n "$tmp" ] && ! dump_running "$tmp"; then rm -f "$tmp"; tmp=""; fi
-    printf '%-24s %-22s %s\n' "Name" "DIBUAT (WIB)" "SAAT INI"
+    printf '%-24s %-22s %s\n' "Name" "CREATED (WIB)" "CURRENTLY"
     # kumpulkan "created|name", urutkan kronologis, lalu cetak
     for d in "$CKPT_DIR/"*/; do
         [ -d "$d" ] || continue
         name=$(basename "$d")
         case "$name" in .* ) continue ;; esac
         created=$(grep '^created_wib=' "$d/meta" 2>/dev/null | cut -d= -f2-)
-        [ -n "$created" ] || created="(tanpa meta)"
+        [ -n "$created" ] || created="(without meta)"
         echo "$created|$name"
     done | LC_ALL=C sort | while IFS='|' read -r created name; do
         line=""
@@ -504,15 +504,15 @@ cmd_list() {
         printf '%-24s %-22s %s\n' "$name" "$created" "$line"
     done
     [ -n "$tmp" ] && rm -f "$tmp"
-    echo "  * = isi point sama persis with running-config current"
+    echo "  * = fill point same exact with running-config current"
 }
 
 cmd_delete() {
     local name=$1 d
-    valid_name "$name" || err "nama checkpoint tidak valid: '$name'"
+    valid_name "$name" || err "invalid checkpoint name: '$name'"
     d="$CKPT_DIR/$name"
-    [ -d "$d" ] || err "checkpoint tidak ada: $name — tidak ada yang dihapus (yang tersedia: $(avail_names))"
-    rm -rf "$d" || err "gagal hapus checkpoint $name"
+    [ -d "$d" ] || err "checkpoint does not exist: $name — nothing deleted (available: $(avail_names))"
+    rm -rf "$d" || err "failed to delete checkpoint $name"
     echo "checkpoint $name deleted"
 }
 
@@ -531,20 +531,20 @@ prune_iface() {
         bond=$(head -n 1 "$STATE_DIR/$iface.bond" 2>/dev/null)
         if [ -n "$bond" ]; then
             if [ "$OS" = "FreeBSD" ]; then
-                ifconfig "$bond" -laggport "$iface" 2>/dev/null || prune_note "gagal lepas $iface dari $bond (best-effort)"
+                ifconfig "$bond" -laggport "$iface" 2>/dev/null || prune_note "failed to remove $iface from $bond (best-effort)"
             else
                 if [ -w "/sys/class/net/$bond/bonding/slaves" ]; then
-                    echo "-$iface" > "/sys/class/net/$bond/bonding/slaves" 2>/dev/null || prune_note "gagal lepas $iface dari $bond"
+                    echo "-$iface" > "/sys/class/net/$bond/bonding/slaves" 2>/dev/null || prune_note "failed to remove $iface from $bond"
                 fi
             fi
         fi
     fi
     if [ "$OS" = "FreeBSD" ]; then
         ifconfig "$iface" >/dev/null 2>&1 || return 0
-        ifconfig "$iface" destroy 2>/dev/null || prune_note "gagal hapus interface $iface (best-effort)"
+        ifconfig "$iface" destroy 2>/dev/null || prune_note "failed to delete interface $iface (best-effort)"
     else
         [ -d "/sys/class/net/$iface" ] || return 0
-        ip link delete dev "$iface" 2>/dev/null || prune_note "gagal hapus interface $iface (best-effort)"
+        ip link delete dev "$iface" 2>/dev/null || prune_note "failed to delete interface $iface (best-effort)"
     fi
 }
 
@@ -561,16 +561,16 @@ prune_addrs() {
         case "$a" in
             inet)
                 if [ "$c" = "peer" ]; then
-                    "$SBIN/titian-if.sh" addr-del "$iface" "$b" "$d" 2>/dev/null || prune_note "gagal hapus alamat $line di $iface"
+                    "$SBIN/titian-if.sh" addr-del "$iface" "$b" "$d" 2>/dev/null || prune_note "failed to delete address $line in $iface"
                 else
-                    "$SBIN/titian-if.sh" addr-del "$iface" "$b" 2>/dev/null || prune_note "gagal hapus alamat $line di $iface"
+                    "$SBIN/titian-if.sh" addr-del "$iface" "$b" 2>/dev/null || prune_note "failed to delete address $line in $iface"
                 fi
                 ;;
             inet6)
                 if [ "$c" = "peer" ]; then
-                    "$SBIN/titian-if.sh" addr6-del "$iface" "$b" "$d" 2>/dev/null || prune_note "gagal hapus alamat $line di $iface"
+                    "$SBIN/titian-if.sh" addr6-del "$iface" "$b" "$d" 2>/dev/null || prune_note "failed to delete address $line in $iface"
                 else
-                    "$SBIN/titian-if.sh" addr6-del "$iface" "$b" 2>/dev/null || prune_note "gagal hapus alamat $line di $iface"
+                    "$SBIN/titian-if.sh" addr6-del "$iface" "$b" 2>/dev/null || prune_note "failed to delete address $line in $iface"
                 fi
                 ;;
         esac
@@ -594,11 +594,11 @@ prune_tuning() {
         key=$(tuning_key "$line")
         if [ -f "$tgt" ] && grep -q "^$key " "$tgt" 2>/dev/null; then continue; fi
         case "$key" in
-            mtu) "$SBIN/titian-tune.sh" mtu-del "$iface" 2>/dev/null || prune_note "gagal hapus tuning mtu di $iface" ;;
-            qlen) "$SBIN/titian-tune.sh" qlen-del "$iface" 2>/dev/null || prune_note "gagal hapus tuning qlen di $iface" ;;
-            'offload '*) feat=${key#offload }; "$SBIN/titian-tune.sh" offload-del "$iface" "$feat" 2>/dev/null || prune_note "gagal hapus tuning offload $feat di $iface" ;;
-            'coalesce '*) kind=${key#coalesce }; "$SBIN/titian-tune.sh" coalesce-del "$iface" "$kind" 2>/dev/null || prune_note "gagal hapus tuning coalesce $kind di $iface" ;;
-            speed) "$SBIN/titian-tune.sh" speed-del "$iface" 2>/dev/null || prune_note "gagal hapus tuning speed di $iface (live bertahan sampai reboot — batas driver)" ;;
+            mtu) "$SBIN/titian-tune.sh" mtu-del "$iface" 2>/dev/null || prune_note "failed to delete tuning mtu in $iface" ;;
+            qlen) "$SBIN/titian-tune.sh" qlen-del "$iface" 2>/dev/null || prune_note "failed to delete tuning qlen in $iface" ;;
+            'offload '*) feat=${key#offload }; "$SBIN/titian-tune.sh" offload-del "$iface" "$feat" 2>/dev/null || prune_note "failed to delete tuning offload $feat in $iface" ;;
+            'coalesce '*) kind=${key#coalesce }; "$SBIN/titian-tune.sh" coalesce-del "$iface" "$kind" 2>/dev/null || prune_note "failed to delete tuning coalesce $kind in $iface" ;;
+            speed) "$SBIN/titian-tune.sh" speed-del "$iface" 2>/dev/null || prune_note "failed to delete tuning speed in $iface (live persist until reboot — limit driver)" ;;
         esac
     done < "$cur"
 }
@@ -610,7 +610,7 @@ prune_sysctls() {
     while IFS='=' read -r k _v; do
         [ -n "$k" ] || continue
         if [ -f "$tgt" ] && grep -q "^$k=" "$tgt" 2>/dev/null; then continue; fi
-        "$SBIN/titian-sysctl.sh" del "$k" 2>/dev/null || prune_note "gagal hapus sysctl $k"
+        "$SBIN/titian-sysctl.sh" del "$k" 2>/dev/null || prune_note "failed to delete sysctl $k"
     done < "$cur"
 }
 
@@ -625,17 +625,17 @@ prune_routes() {
         grep -qxF "$line" "$tgt" 2>/dev/null && continue
         case "$line" in
             'ip route blackhole '*) prefix=${line#ip route blackhole }; prefix=${prefix%% *}
-                if [ "$OS" = "FreeBSD" ]; then prune_note "route blackhole $prefix tidak di-prune di FreeBSD (hapus lewat 'no' form bila perlu)"; continue; fi
-                ip route del blackhole "$prefix" 2>/dev/null || prune_note "gagal hapus route blackhole $prefix" ;;
+                if [ "$OS" = "FreeBSD" ]; then prune_note "route blackhole $prefix not pruned in FreeBSD (delete via 'no' form if needed)"; continue; fi
+                ip route del blackhole "$prefix" 2>/dev/null || prune_note "failed to delete route blackhole $prefix" ;;
             'ip route '*) prefix=${line#ip route }; prefix=${prefix%% *}
-                if [ "$OS" = "FreeBSD" ]; then route delete -inet "$prefix" 2>/dev/null || prune_note "gagal hapus route $prefix";
-                else ip route del to "$prefix" 2>/dev/null || prune_note "gagal hapus route $prefix"; fi ;;
+                if [ "$OS" = "FreeBSD" ]; then route delete -inet "$prefix" 2>/dev/null || prune_note "failed to delete route $prefix";
+                else ip route del to "$prefix" 2>/dev/null || prune_note "failed to delete route $prefix"; fi ;;
             'ipv6 route blackhole '*) prefix=${line#ipv6 route blackhole }; prefix=${prefix%% *}
-                if [ "$OS" = "FreeBSD" ]; then prune_note "route blackhole v6 $prefix tidak di-prune di FreeBSD (hapus lewat 'no' form bila perlu)"; continue; fi
-                ip -6 route del blackhole "$prefix" 2>/dev/null || prune_note "gagal hapus route blackhole v6 $prefix" ;;
+                if [ "$OS" = "FreeBSD" ]; then prune_note "route blackhole v6 $prefix not pruned in FreeBSD (delete via 'no' form if needed)"; continue; fi
+                ip -6 route del blackhole "$prefix" 2>/dev/null || prune_note "failed to delete route blackhole v6 $prefix" ;;
             'ipv6 route '*) prefix=${line#ipv6 route }; prefix=${prefix%% *}
-                if [ "$OS" = "FreeBSD" ]; then route delete -inet6 "$prefix" 2>/dev/null || prune_note "gagal hapus route v6 $prefix";
-                else ip -6 route del to "$prefix" 2>/dev/null || prune_note "gagal hapus route v6 $prefix"; fi ;;
+                if [ "$OS" = "FreeBSD" ]; then route delete -inet6 "$prefix" 2>/dev/null || prune_note "failed to delete route v6 $prefix";
+                else ip -6 route del to "$prefix" 2>/dev/null || prune_note "failed to delete route v6 $prefix"; fi ;;
         esac
     done < "$tmpf"
     rm -f "$tmpf"
@@ -749,7 +749,7 @@ restore_files() {
     # yang bagus dengan file 3-baris-pendek justru merusak.
     if [ -s "$d/startup-header" ] && [ -d "$CFG_DIR" ]; then
         cp -f "$STATE_ROOT/startup-config" "$CFG_DIR/startup-config" 2>/dev/null || \
-            warn "gagal mencerminkan startup-config ke $CFG_DIR/startup-config (rollback tetap berlaku di sesi ini, tapi TIDAK bertahan melewati reboot — jalankan 'save' sesudah rollback)"
+            warn "failed to mirror startup-config to $CFG_DIR/startup-config (rollback still applies in this session, but does NOT survive a reboot — run 'save' after rollback)"
     fi
     # MODE FILE LIVE (perbaikan 2 Nov 2026): cp FreeBSD MENULAR mode
     # sumber ke tujuan yang sudah ada (terbukti di lab: cp -f src600
@@ -820,7 +820,7 @@ restore_files() {
         # dari titik) — untuk titik lama ini yang terbaik yang bisa
         # dilakukan tanpa mengubah titik; checkpoint BARU (dibuat
         # sesudah perbaikan ini) mandiri (intent tertanam di titik).
-        warn "titik $(basename "$d") tidak menyimpan intent (checkpoint lama, pra-20 Nov 2026) — fallback ke intent persisten /cfg/titian (bila ada); bila /cfg juga kosong, bird.conf hasil regenerasi bisa kehilangan setting (import filter / graceful-restart-time / validate)"
+        warn "checkpoint $(basename "$d") tidak menyimpan intent (old checkpoint, pre-20 Nov 2026) — fallback to persistent intent /cfg/titian (if any); if /cfg is also empty, the regenerated bird.conf may lose settings (import filter / graceful-restart-time / validate)"
         if [ -d "$CFG_DIR" ]; then
             for _if in $INTENT_FILES; do
                 [ -f "$CFG_DIR/$_if" ] && cp -f "$CFG_DIR/$_if" "$STATE_ROOT/" 2>/dev/null || true
@@ -867,30 +867,30 @@ cmd_rollback() {
     # $1=nama (boleh kosong = startup-config via .last-save)
     local name=${1:-} d cur tmp bird
     if [ -n "$name" ]; then
-        valid_name "$name" || err "nama checkpoint tidak valid: '$name'"
+        valid_name "$name" || err "invalid checkpoint name: '$name'"
         d="$CKPT_DIR/$name"
-        [ -d "$d" ] || err "checkpoint tidak ada: $name — TIDAK ADA PERUBAHAN (yang tersedia: $(avail_names); buat dulu dengan 'checkpoint save $name')"
+        [ -d "$d" ] || err "checkpoint does not exist: $name — NO CHANGES (available: $(avail_names); create it first with 'checkpoint save $name')"
     else
         d="$CKPT_DIR/.last-save"
-        [ -d "$d" ] || err "belum pernah save (tidak ada titik .last-save) — TIDAK ADA PERUBAHAN (jalankan 'save' dulu atau buat checkpoint)"
+        [ -d "$d" ] || err "never saved (no .last-save checkpoint) — NO CHANGES (run 'save' first or create a checkpoint)"
         name="(startup-config)"
     fi
-    [ -f "$d/running-config" ] || err "checkpoint rusak: $d/running-config tidak ada — TIDAK ADA PERUBAHAN"
+    [ -f "$d/running-config" ] || err "checkpoint rusak: $d/running-config does not exist — NO CHANGES"
     # Titik lama (pra-23 Nov 2026, tanpa startup-header): rollback
     # tetap jalan dengan perilaku lama — startup-config hasil rollback
     # kehilangan 3 baris header stempel + /cfg TIDAK dipulihkan
     # (jalankan 'save' sesudah rollback untuk menyinkronkan /cfg).
     if [ ! -s "$d/startup-header" ]; then
-        warn "titik $name dibuat sebelum perbaikan header 23 Nov 2026 (tanpa startup-header) — startup-config hasil rollback kehilangan 3 baris header stempel + /cfg TIDAK dipulihkan; jalankan 'save' sesudah rollback untuk menyinkronkan /cfg"
+        warn "checkpoint $name was created before the 23 Nov 2026 header fix (without startup-header) — the rollback startup-config loses 3 stamp header lines + /cfg is NOT restored; run 'save' after rollback to sync /cfg"
     fi
     # parse check bird.conf titik SEBELUM mengganti apa pun
     if [ -f "$d/bird.conf" ]; then
         bird=$(bird_bin)
         if ! "$bird" -p -c "$d/bird.conf" >/dev/null 2>&1; then
-            err "bird.conf titik $name GAGAL parse — TIDAK ADA PERUBAHAN (titik rusak, jangan dipakai)"
+            err "bird.conf checkpoint $name failed parse — NO changes (checkpoint broken, do not used)"
         fi
     fi
-    cur=$(mktemp /tmp/titian-ckpt-rb.XXXXXX) || err "gagal mktemp"
+    cur=$(mktemp /tmp/titian-ckpt-rb.XXXXXX) || err "mktemp failed"
     if ! dump_running "$cur"; then
         # Rollback TIDAK BOLEH gagal hanya karena dump config saat ini
         # tidak bisa diambil (akar error "konfd tidak terjangkau" saat
@@ -905,7 +905,7 @@ cmd_rollback() {
         # dump hanya bisa gagal total bila startup-config pun tidak
         # ada (mesin ter-wipe) — dalam keadaan itu tidak ada objek
         # live Titian untuk di-prune.
-        warn "tidak bisa membuang running-config saat ini (konfd tidak terjangkau + tidak ada startup-config) — prune objek live DILEWATI, lanjut memulihkan file dari titik $name"
+        warn "cannot discard the current running-config (konfd unreachable + no startup-config) — prune objek live DILEWATI, continuing to restore files from checkpoint $name"
         : > "$cur"
     fi
     if [ "${DUMP_FALLBACK:-0}" = "1" ]; then
@@ -914,20 +914,20 @@ cmd_rollback() {
         # (uji 016: vlan101/102 lolos). File tetap dipulihkan dari
         # titik + restart jalan; verifikasi cmp di akhir akan
         # menangkap selisihnya (diff tidak kosong) — bukan silent.
-        warn "dump prune dari startup-config (bukan tree live) — perubahan yang di-commit tapi BELUM di-save TIDAK TERLIHAT prune dan bisa bertahan hidup sesudah rollback; verifikasi di akhir akan menangkapnya"
+        warn "prune dump from startup-config (not the live tree) — committed-but-unsaved changes are NOT VISIBLE to prune and may survive a rollback; final verification will catch them"
     fi
-    echo "rollback to $name — prune objek live that no  at point..."
+    echo "rollback to $name — pruning live objects not in the checkpoint..."
     prune_all "$cur" "$d"
-    echo "rollback to $name — pulihkan file (startup-config + bird + netstate + sysctl)..."
+    echo "rollback to $name — restore file (startup-config + bird + netstate + sysctl)..."
     if ! restore_files "$d"; then
         rm -f "$cur"
-        err "gagal memulihkan file dari titik $name — KEADAAN MUNGKIN SETENGAH (periksa manual; titik tidak diubah)"
+        err "failed to restore files from checkpoint $name — STATE MAY BE PARTIAL (check manually; checkpoint unchanged)"
     fi
     regen_mirrors
     echo "rollback to $name — restart service titian..."
     if ! service_restart; then
         rm -f "$cur"
-        err "service titian TIDAK KEMBALI setelah restart — file sudah dipulihkan dari titik, tapi konfd tidak jalan (periksa log service)"
+        err "titian service did NOT COME BACK after restart — files were restored from the checkpoint, but konfd is not running (check the service log)"
     fi
     # sysctl live dari state yang dipulihkan (boot OS tidak me-apply
     # ulang cermin titian saat restart service — apply eksplisit)
@@ -935,20 +935,20 @@ cmd_rollback() {
     if [ -f "$d/bird.conf" ]; then
         out=$("$(birdc_bin)" $(birdc_sock) configure 2>&1); rc=$?
         echo "$out" | grep -v '^BIRD' || true
-        [ "$rc" -ne 0 ] && warn "birdc configure gagal (bird.conf sudah dipulihkan + parse lolos; periksa birdc)"
+        [ "$rc" -ne 0 ] && warn "birdc configure failed (bird.conf already restored + parse passes; check birdc)"
     fi
     tmp=$(mktemp /tmp/titian-ckpt-rb2.XXXXXX) || tmp=""
     if [ -n "$tmp" ] && dump_running "$tmp"; then
         if dump_same "$tmp" "$d/running-config"; then
-            echo "rollback OK: running-config sama persis with point $name"
+            echo "rollback OK: running-config same exact with point $name"
         else
-            echo "Warning: running-config after rollback Differs from point $name (diff at below, tanpa pemisah '!'):" >&2
+            echo "Warning: running-config after rollback Differs from point $name (diff at below, without separator '!'):" >&2
             dump_diff "$d/running-config" "$tmp" >&2
-            warn "verifikasi diff tidak kosong — periksa manual"
+            warn "verification diff not empty — check manually"
         fi
         rm -f "$tmp"
     else
-        warn "verifikasi dump sesudah rollback gagal (konfd tidak menjawab) — periksa manual dengan 'show running-config'"
+        warn "dump verification after rollback failed (konfd not answering) — check manually with 'show running-config'"
         [ -n "$tmp" ] && rm -f "$tmp"
     fi
     rm -f "$cur"
@@ -957,8 +957,8 @@ cmd_rollback() {
         grep -v '^last_rollback_wib=' "$d/meta" > "$d/meta.tmp" 2>/dev/null && mv "$d/meta.tmp" "$d/meta" 2>/dev/null || true
         echo "last_rollback_wib=$(now_wib)" >> "$d/meta" 2>/dev/null || true
     fi
-    echo "rollback to $name Done (persistensi: startup-config already ditulis from point — bertahan melewati reboot)."
-    [ "$PRUNE_WARN" -eq 1 ] && warn "ada peringatan prune di atas — periksa baris Warning sebelum menganggap rollback bersih"
+    echo "rollback to $name Done (persistence: startup-config already written from checkpoint — survives reboot)."
+    [ "$PRUNE_WARN" -eq 1 ] && warn "exists warning prune above — check lines Warning before menganggap rollback clean"
     return 0
 }
 
@@ -969,5 +969,5 @@ case "${1:-}" in
     delete) cmd_delete "${2:-}" ;;
     rollback) cmd_rollback "${2:-}" ;;
     dump-running) dump_running "${2:-/dev/stdout}" ;;
-    *) echo "Usage: $0 {save <nama>|snapshot-last-save|list|delete <nama>|rollback [nama]|dump-running <file>}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {save <name>|snapshot-last-save|list|delete <name>|rollback [name]|dump-running <file>}" >&2; exit 2 ;;
 esac

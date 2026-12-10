@@ -109,8 +109,8 @@ cmd_direct_touch() {
 
 cmd_interface_add() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-add butuh pola interface (mis. ge* atau bridge0)"
-    case "$_pat" in *' '*) err "pola interface tidak boleh mengandung spasi: $_pat" ;; esac
+    [ -n "$_pat" ] || err "interface-add requires pattern interface (e.g. ge* or bridge0)"
+    case "$_pat" in *' '*) err "pattern interface must not contain spaces: $_pat" ;; esac
     touch_conf
     # Default channel: bila belum ada channel apa pun, catat ipv4
     # (perilaku lama redist direct enable). Setelah itu channel
@@ -119,7 +119,7 @@ cmd_interface_add() {
         printf 'channel ipv4\n' >> "$CONF"
     # Aman diulang: pola yang sama sudah ada -> tidak duplikat.
     if grep -q "^interface $(re_esc "$_pat")\$" "$CONF" 2>/dev/null; then
-        echo "Direct interface $_pat sudah ada"
+        echo "Direct interface $_pat already exists"
         return 0
     fi
     printf 'interface %s\n' "$_pat" >> "$CONF"
@@ -128,16 +128,16 @@ cmd_interface_add() {
 
 cmd_interface_del() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-del butuh pola interface"
+    [ -n "$_pat" ] || err "interface-del requires pattern interface"
     _re=$(re_esc "$_pat")
     dellines "^interface $_re\$"
-    echo "Direct interface $_pat dihapus"
+    echo "Direct interface $_pat deleted"
 }
 
 cmd_check_link_set() {
     case "$1" in
         on|off) upsert '^check-link ' "check-link $1" ;;
-        *) err "check-link harus on|off: $1" ;;
+        *) err "check-link must be on|off: $1" ;;
     esac
     echo "Direct check-link = $1"
 }
@@ -145,13 +145,13 @@ cmd_check_link_set() {
 cmd_channel_add() {
     case "$1" in
         ipv4|ipv6|ipv6-sadr) ;;
-        *) err "channel harus ipv4|ipv6|ipv6-sadr: $1" ;;
+        *) err "channel must be ipv4|ipv6|ipv6-sadr: $1" ;;
     esac
     if [ "$1" = "ipv6-sadr" ] && grep -q '^channel ipv6$' "$CONF" 2>/dev/null; then
-        err "ipv6-sadr tidak bisa bersama channel ipv6 (SADR menggantikan IPv6 reguler)"
+        err "ipv6-sadr cannot bersama channel ipv6 (SADR replaces IPv6 regular)"
     fi
     if [ "$1" = "ipv6" ] && grep -q '^channel ipv6-sadr$' "$CONF" 2>/dev/null; then
-        err "ipv6 tidak bisa bersama channel ipv6-sadr (SADR menggantikan IPv6 reguler)"
+        err "ipv6 cannot bersama channel ipv6-sadr (SADR replaces IPv6 regular)"
     fi
     upsert "^channel $1\$" "channel $1"
     echo "Direct channel $1"
@@ -160,29 +160,29 @@ cmd_channel_add() {
 cmd_channel_del() {
     case "$1" in
         ipv4|ipv6|ipv6-sadr) ;;
-        *) err "channel harus ipv4|ipv6|ipv6-sadr: $1" ;;
+        *) err "channel must be ipv4|ipv6|ipv6-sadr: $1" ;;
     esac
     dellines "^channel $1\$"
     # Hapus juga opsi channel (preference/import/export) bila ada.
     dellines "^channel $1 preference "
     dellines "^channel $1 import "
     dellines "^channel $1 export "
-    echo "Direct channel $1 dihapus"
+    echo "Direct channel $1 deleted"
 }
 
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_num() {
     # valid_num <nilai> <lo> <hi> <label> — bilangan bulat dalam range.
-    case "$1" in ''|*[!0-9]*) err "$4 harus bilangan $2..$3: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$4 must be a number $2..$3: $1" ;; esac
     [ "$1" -ge "$2" ] 2>/dev/null && [ "$1" -le "$3" ] 2>/dev/null || \
-        err "$4 harus bilangan $2..$3: $1"
+        err "$4 must be a number $2..$3: $1"
 }
 
 cond_validate() {
@@ -193,7 +193,7 @@ cond_validate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" >/dev/null
     else
-        case "$1" in *[\;\{\}]* ) err "where: ekspresi mengandung karakter terlarang (; { })" ;; esac
+        case "$1" in *[\;\{\}]* ) err "where: expression contain character terlarang (; { })" ;; esac
     fi
 }
 
@@ -204,25 +204,25 @@ cond_translate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" || exit 33
     else
-        err "penerjemah kondisi tidak tersedia (titian-bgp.sh tidak ditemukan di $(dirname "$0"))"
+        err "penerjemah condition not available (titian-bgp.sh not found in $(dirname "$0"))"
     fi
 }
 
 cmd_disabled_set() { # disabled-set on|off (Bab 3.4-1)
     case "$1" in
         on|off) upsert '^disabled ' "disabled $1" ;;
-        *) err "disabled harus on|off: $1" ;;
+        *) err "disabled must be on|off: $1" ;;
     esac
     echo "Direct disabled = $1"
 }
 
 cmd_disabled_del() { # disabled-del
     dellines '^disabled '
-    echo "Direct disabled dihapus (default BIRD: protokol aktif)"
+    echo "Direct disabled deleted (default BIRD: protocol active)"
 }
 
 cmd_from_set() { # from-set TEMPLATE (Bab 3.2-15/16; template direct)
-    [ -n "$1" ] || err "from butuh nama template direct"
+    [ -n "$1" ] || err "from requires template name direct"
     valid_name "$1" "from"
     upsert '^from ' "from $1"
     echo "Direct from = $1"
@@ -230,58 +230,58 @@ cmd_from_set() { # from-set TEMPLATE (Bab 3.2-15/16; template direct)
 
 cmd_from_del() { # from-del
     dellines '^from '
-    echo "Direct from dihapus"
+    echo "Direct from deleted"
 }
 
 cmd_channel_set() { # channel-set <TYPE> <preference|import|export> <nilai...>
     # (Bab 3.5-3/4/5; where = filter inline bentuk ringkas, mis.
     # net~10.0.0.0/8 — diterjemahkan saat generate.)
     _ch="$1"; _f="$2"; shift 2
-    case "$_ch" in ipv4|ipv6|ipv6-sadr) ;; *) err "channel harus ipv4|ipv6|ipv6-sadr: $_ch" ;; esac
+    case "$_ch" in ipv4|ipv6|ipv6-sadr) ;; *) err "channel must be ipv4|ipv6|ipv6-sadr: $_ch" ;; esac
     if [ "$_ch" = "ipv6-sadr" ] && grep -q '^channel ipv6$' "$CONF" 2>/dev/null; then
-        err "ipv6-sadr tidak bisa bersama channel ipv6 (SADR menggantikan IPv6 reguler)"
+        err "ipv6-sadr cannot bersama channel ipv6 (SADR replaces IPv6 regular)"
     fi
     if [ "$_ch" = "ipv6" ] && grep -q '^channel ipv6-sadr$' "$CONF" 2>/dev/null; then
-        err "ipv6 tidak bisa bersama channel ipv6-sadr (SADR menggantikan IPv6 reguler)"
+        err "ipv6 cannot bersama channel ipv6-sadr (SADR replaces IPv6 regular)"
     fi
     # Opsi butuh channel: bila belum ada, tambahkan baris channel polos.
     grep -q "^channel $_ch\$" "$CONF" 2>/dev/null || printf 'channel %s\n' "$_ch" >> "$CONF"
     case "$_f" in
         preference)
-            [ -n "$1" ] || err "channel $_ch preference butuh nilai 0..65535"
+            [ -n "$1" ] || err "channel $_ch preference requires value 0..65535"
             valid_num "$1" 0 65535 "preference"
             upsert "^channel $_ch preference " "channel $_ch preference $1"
             echo "Direct channel $_ch preference = $1"
             return 0 ;;
         import|export)
-            [ -n "$1" ] || err "channel $_ch $_f butuh all|none|filter <nama>|where <ekspresi>"
+            [ -n "$1" ] || err "channel $_ch $_f requires all|none|filter <name>|where <expression>"
             _val="$*"
             case "$1" in
                 all|none) upsert "^channel $_ch $_f " "channel $_ch $_f $1" ;;
-                filter) [ -n "$2" ] || err "channel $_ch $_f filter butuh nama filter"
-                    valid_name "$2" "nama filter"
+                filter) [ -n "$2" ] || err "channel $_ch $_f filter requires filter name"
+                    valid_name "$2" "filter name"
                     upsert "^channel $_ch $_f " "channel $_ch $_f filter $2" ;;
                 where)
                     shift
-                    [ -n "$*" ] || err "channel $_ch $_f where butuh ekspresi filter bentuk ringkas (mis. where net~10.0.0.0/8)"
+                    [ -n "$*" ] || err "channel $_ch $_f where requires concise filter expression (e.g. where net~10.0.0.0/8)"
                     cond_validate "$*" || exit 33
                     upsert "^channel $_ch $_f " "channel $_ch $_f where $*" ;;
-                *) err "channel $_ch $_f harus all|none|filter <nama>|where <ekspresi>: $1" ;;
+                *) err "channel $_ch $_f must be all|none|filter <name>|where <expression>: $1" ;;
             esac
             echo "Direct channel $_ch $_f = $_val"
             return 0 ;;
-        *) err "channel field harus preference|import|export: $_f" ;;
+        *) err "channel field must be preference|import|export: $_f" ;;
     esac
 }
 
 cmd_channel_unset() { # channel-unset <TYPE> <preference|import|export>
     _ch="$1"; _f="$2"
-    case "$_ch" in ipv4|ipv6|ipv6-sadr) ;; *) err "channel harus ipv4|ipv6|ipv6-sadr: $_ch" ;; esac
+    case "$_ch" in ipv4|ipv6|ipv6-sadr) ;; *) err "channel must be ipv4|ipv6|ipv6-sadr: $_ch" ;; esac
     case "$_f" in
         preference|import|export) dellines "^channel $_ch $_f " ;;
-        *) err "channel field harus preference|import|export: $_f" ;;
+        *) err "channel field must be preference|import|export: $_f" ;;
     esac
-    echo "Direct channel $_ch $_f dihapus (default BIRD)"
+    echo "Direct channel $_ch $_f deleted (default BIRD)"
 }
 
 cmd_clear() {
@@ -299,15 +299,15 @@ cmd_clear() {
 # salinan _rip_valid_spec; B9).
 valid_spec() {
     _vs_spec="$1"; _vs_kind="$2"
-    [ -n "$_vs_spec" ] || err "$_vs_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_vs_spec" ] || err "$_vs_kind requires all|off|kelas,kelas,..."
     case "$_vs_spec" in all|off) return 0 ;; esac
     _vs_rest="$_vs_spec"
     while [ -n "$_vs_rest" ]; do
         case "$_vs_rest" in *,*) _vs_done=${_vs_rest%%,*}; _vs_rest=${_vs_rest#*,} ;; *) _vs_done="$_vs_rest"; _vs_rest="" ;; esac
         if [ "$_vs_kind" = "debug" ]; then
-            case "$_vs_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_vs_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_vs_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_vs_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_vs_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_vs_done (boleh: states|messages)" ;; esac
+            case "$_vs_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_vs_done (allowed: states|messages)" ;; esac
         fi
     done
 }
@@ -351,24 +351,24 @@ emit_direct_channel() {
 }
 
 cmd_debug_set() { # B9: debug-set SPEC (Bab 3.4-2)
-    [ -n "$1" ] || err "debug butuh all|off|kelas,kelas,..."
+    [ -n "$1" ] || err "debug requires all|off|kelas,kelas,..."
     valid_spec "$1" debug
     upsert '^debug ' "debug $1"
     echo "Direct debug = $1"
 }
 cmd_debug_del() {
     dellines '^debug '
-    echo "Direct debug dihapus (default BIRD off)"
+    echo "Direct debug deleted (default BIRD off)"
 }
 cmd_mrtdump_set() { # B9: mrtdump-set SPEC (Bab 3.4-3)
-    [ -n "$1" ] || err "mrtdump butuh all|off|states,messages"
+    [ -n "$1" ] || err "mrtdump requires all|off|states,messages"
     valid_spec "$1" mrtdump
     upsert '^mrtdump ' "mrtdump $1"
     echo "Direct mrtdump = $1"
 }
 cmd_mrtdump_del() {
     dellines '^mrtdump '
-    echo "Direct mrtdump dihapus (default BIRD off)"
+    echo "Direct mrtdump deleted (default BIRD off)"
 }
 
 cmd_generate() {
@@ -383,7 +383,7 @@ cmd_generate() {
         if [ -n "$_from" ]; then
             _gf="$STATE_ROOT/bird-global.conf"
             [ -f "$_gf" ] && grep -q "^template direct $_from\( \|$\)" "$_gf" 2>/dev/null || \
-                err "direct: from template direct $_from tidak ada di bird-global.conf (template-add direct $_from dulu)"
+                err "direct: from template direct $_from does not exist in bird-global.conf (template-add direct $_from first)"
         fi
         _dis=$(grep '^disabled ' "$CONF" 2>/dev/null | head -1 | awk '{print $2}')
         {
@@ -412,18 +412,18 @@ cmd_generate() {
     else
         {
             echo "# direct.conf - generated by titian-direct.sh, do not edit by hand"
-            echo "# (tidak ada config direct — protocol direct tidak dibuat)"
+            echo "# (no config direct — protocol direct not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "Direct section ditulis: $SECTION"
+    echo "Direct section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate direct || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -444,14 +444,14 @@ cmd_show() {
     touch_conf
     echo "--- direct.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/direct.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/direct.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol direct ---"
     _birdc=$(birdc_bin)
     if _out=$("$_birdc" $(birdc_sock) show protocol direct 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BIRD tidak jalan / protocol direct belum ada — birdc show protocol direct gagal)"
+        echo "(BIRD not running / protocol direct not yet any — birdc show protocol direct failed)"
     fi
 }
 

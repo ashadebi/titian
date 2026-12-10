@@ -47,7 +47,7 @@ if [ -z "$XML" ]; then
     done
 fi
 if [ -z "$XML" ] || [ ! -f "$XML" ]; then
-    echo "Error(titian-show-route-help): XML en-show-birdc.xml tidak ditemukan." >&2
+    echo "Error(titian-show-route-help): XML en-show-birdc.xml not found." >&2
     exit 33
 fi
 
@@ -86,7 +86,7 @@ END { flush() }
 ' "$XML")
 
 if [ -z "$_all" ]; then
-    echo "Error(titian-show-route-help): tidak ada sub-perintah show route di $XML." >&2
+    echo "Error(titian-show-route-help): no subcommand show route in $XML." >&2
     exit 33
 fi
 
@@ -101,8 +101,8 @@ _decode() {
 }
 
 if [ "$_LANG" = "indonesian" ]; then
-    _hdr="Sub-perintah show route (sama seperti 'show route ?', dipager):"
-    _tip="Tip: 'show route ?' menampilkan daftar yang sama (tanpa pager)."
+    _hdr="Sub-commands show route (same as 'show route ?', paged):"
+    _tip="Tip: 'show route ?' shows the same list (without pager)."
 else
     _hdr="Sub-commands show route (same as 'show route ?', paged):"
     _tip="Tip: 'show route ?' shows the same list (without pager)."

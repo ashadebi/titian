@@ -116,45 +116,45 @@ has_facts() {
 
 valid_name() {
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_rd() { # RD: ASN:u32 | ASN4:u16 | IP:u32 (satu token, tanpa spasi)
     _v="$1"; _l="$2"
-    case "$_v" in *:* ) ;; *) err "$_l harus RD (ASN:u32 | ASN4:u16 | IP:u32): $_v" ;; esac
+    case "$_v" in *:* ) ;; *) err "$_l must be an RD (ASN:u32 | ASN4:u16 | IP:u32): $_v" ;; esac
     _a=${_v%%:*}; _b=${_v#*:}
     case "$_a" in *.*)
         for _o in $(printf '%s' "$_a" | tr '.' ' '); do
-            case "$_o" in ''|*[!0-9]*) err "$_l bagian IP RD harus oktet 0..255: $_v" ;; esac
-            [ "$_o" -le 255 ] 2>/dev/null || err "$_l bagian IP RD harus oktet 0..255: $_v"
+            case "$_o" in ''|*[!0-9]*) err "$_l section IP RD must be octet 0..255: $_v" ;; esac
+            [ "$_o" -le 255 ] 2>/dev/null || err "$_l section IP RD must be octet 0..255: $_v"
         done ;;
-        *) case "$_a" in ''|*[!0-9]*) err "$_l bagian ASN RD harus bilangan: $_v" ;; esac
-           [ "$_a" -le 4294967295 ] 2>/dev/null || err "$_l bagian ASN RD harus 0..4294967295: $_v" ;;
+        *) case "$_a" in ''|*[!0-9]*) err "$_l section ASN RD must be a number: $_v" ;; esac
+           [ "$_a" -le 4294967295 ] 2>/dev/null || err "$_l section ASN RD must be 0..4294967295: $_v" ;;
     esac
-    case "$_b" in ''|*[!0-9]*) err "$_l bagian kedua RD harus bilangan: $_v" ;; esac
-    [ "$_b" -le 4294967295 ] 2>/dev/null || err "$_l bagian kedua RD harus 0..4294967295: $_v"
+    case "$_b" in ''|*[!0-9]*) err "$_l section second RD must be a number: $_v" ;; esac
+    [ "$_b" -le 4294967295 ] 2>/dev/null || err "$_l section second RD must be 0..4294967295: $_v"
 }
 
 valid_rt_target() { # EC tunggal (rt|ro, A, B) atau EC-set [(rt, A, B), ...] — satu token
     _v="$1"; _l="$2"
-    case "$_v" in '['*']'|'('*')') ;; *) err "$_l harus EC (rt|ro, A, B) atau EC-set [(rt, A, B), ...] satu token tanpa spasi: $_v" ;; esac
+    case "$_v" in '['*']'|'('*')') ;; *) err "$_l must be EC (rt|ro, A, B) or EC-set [(rt, A, B), ...] one token without spaces: $_v" ;; esac
     case "$_v" in *' '*|*\;*|*\"*|*\\*|*'$'*) err "$_l tidak boleh mengandung spasi/;/\"/\\/\\$: $_v" ;; esac
     _inner=${_v#\[}; _inner=${_inner%\]}
     # Pisah elemen top-level pada "),(" — tiap elemen (rt|ro, A, B).
     for _e in $(printf '%s' "$_inner" | sed 's/),(/\n/g'); do
         _e2=${_e#(}; _e2=${_e2%)}
-        case "$_e2" in rt,*|ro,*) ;; *) err "$_l elemen EC harus diawali rt|ro: $_v" ;; esac
+        case "$_e2" in rt,*|ro,*) ;; *) err "$_l element EC must start with rt|ro: $_v" ;; esac
         _erest=${_e2#*,}
-        case "$_erest" in *,*) _ea=${_erest%%,*}; _eb=${_erest#*,} ;; *) err "$_l elemen EC harus (rt|ro, A, B): $_v" ;; esac
-        case "$_eb" in *,*) err "$_l elemen EC harus tepat 3 komponen: $_v" ;; esac
+        case "$_erest" in *,*) _ea=${_erest%%,*}; _eb=${_erest#*,} ;; *) err "$_l element EC must be (rt|ro, A, B): $_v" ;; esac
+        case "$_eb" in *,*) err "$_l element EC must be exactly 3 component: $_v" ;; esac
         for _ec in "$_ea" "$_eb"; do
             case "$_ec" in
                 '*') ;;
                 *..*) _elo=${_ec%%..*}; _ehi=${_ec#*..}
-                    case "$_elo$_ehi" in ''|*[!0-9]*) err "$_l range EC harus N..M bilangan: $_v" ;; esac ;;
-                *) case "$_ec" in ''|*[!0-9]*) err "$_l komponen EC harus bilangan/*/range: $_v" ;; esac ;;
+                    case "$_elo$_ehi" in ''|*[!0-9]*) err "$_l range EC must be N..M number: $_v" ;; esac ;;
+                *) case "$_ec" in ''|*[!0-9]*) err "$_l component EC must be a number/*/range: $_v" ;; esac ;;
             esac
         done
     done
@@ -163,10 +163,10 @@ valid_rt_target() { # EC tunggal (rt|ro, A, B) atau EC-set [(rt, A, B), ...] —
 valid_table() { # $1=nettype $2=tabel — master4/master6 sah; selain itu global
     _nt="$1"; _t="$2"
     case "$_t" in master4|master6) return 0 ;; esac
-    valid_name "$_t" "tabel $_nt"
-    [ -f "$GLOBAL_CONF" ] || err "tabel $_t belum didefinisikan (bird-global.conf belum ada — definisikan dulu: global -> table-add $_nt $_t)"
+    valid_name "$_t" "$_nt table"
+    [ -f "$GLOBAL_CONF" ] || err "$_t table not defined yet (bird-global.conf not yet any — define first: global -> table-add $_nt $_t)"
     grep -q "^table $_nt $_t\$" "$GLOBAL_CONF" 2>/dev/null || \
-        err "tabel $_t belum didefinisikan sebagai $_nt (definisikan dulu: global -> table-add $_nt $_t)"
+        err "$_t table not defined yet as $_nt (define first: global -> table-add $_nt $_t)"
 }
 
 inst_has() {
@@ -179,22 +179,22 @@ get_inst_field() {
 
 _l3_valid_spec() {
     _l3_spec="$1"; _l3_kind="$2"
-    [ -n "$_l3_spec" ] || err "$_l3_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_l3_spec" ] || err "$_l3_kind requires all|off|kelas,kelas,..."
     case "$_l3_spec" in all|off) return 0 ;; esac
     _l3_rest="$_l3_spec"
     while [ -n "$_l3_rest" ]; do
         case "$_l3_rest" in *,*) _l3_done=${_l3_rest%%,*}; _l3_rest=${_l3_rest#*,} ;; *) _l3_done="$_l3_rest"; _l3_rest="" ;; esac
         if [ "$_l3_kind" = "debug" ]; then
-            case "$_l3_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_l3_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_l3_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_l3_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_l3_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_l3_done (boleh: states|messages)" ;; esac
+            case "$_l3_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_l3_done (allowed: states|messages)" ;; esac
         fi
     done
 }
 
 cmd_l3vpn_touch() {
     _n="$1"
-    [ -n "$_n" ] || err "l3vpn butuh NAMA instance"
+    [ -n "$_n" ] || err "l3vpn requires name instance"
     valid_name "$_n" "l3vpn"
     touch_conf
     echo "L3VPN $_n"
@@ -211,13 +211,13 @@ cmd_rd_set() {
 cmd_rd_del() {
     _n="$1"; valid_name "$_n" "l3vpn"
     dellines "^instance $_n rd "
-    echo "L3VPN $_n rd dihapus (rd MANDATORY — generate akan menolak)"
+    echo "L3VPN $_n rd deleted (rd MANDATORY — generate will REJECT)"
 }
 
 cmd_target_set() { # target-set <NAME> <import-target|export-target|route-target> <EC|EC-SET>
     _n="$1"; _f="$2"; _v="$3"
     valid_name "$_n" "l3vpn"
-    case "$_f" in import-target|export-target|route-target) ;; *) err "target harus import-target|export-target|route-target: $_f" ;; esac
+    case "$_f" in import-target|export-target|route-target) ;; *) err "target must be import-target|export-target|route-target: $_f" ;; esac
     valid_rt_target "$_v" "$_f"
     upsert "^instance $_n $_f " "instance $_n $_f $_v"
     echo "L3VPN $_n $_f = $_v"
@@ -226,15 +226,15 @@ cmd_target_set() { # target-set <NAME> <import-target|export-target|route-target
 cmd_target_del() {
     _n="$1"; _f="$2"
     valid_name "$_n" "l3vpn"
-    case "$_f" in import-target|export-target|route-target) ;; *) err "target harus import-target|export-target|route-target: $_f" ;; esac
+    case "$_f" in import-target|export-target|route-target) ;; *) err "target must be import-target|export-target|route-target: $_f" ;; esac
     dellines "^instance $_n $_f "
-    echo "L3VPN $_n $_f dihapus"
+    echo "L3VPN $_n $_f deleted"
 }
 
 cmd_chan_set() { # chan-set <NAME> <ipv4|ipv6|vpn4|vpn6> <table|import|export> <VALUE> [FILTER]
     _n="$1"; _c="$2"; _f="$3"; _v="$4"; _fn="$5"
     valid_name "$_n" "l3vpn"
-    case "$_c" in ipv4|ipv6|vpn4|vpn6) ;; *) err "channel harus ipv4|ipv6|vpn4|vpn6: $_c" ;; esac
+    case "$_c" in ipv4|ipv6|vpn4|vpn6) ;; *) err "channel must be ipv4|ipv6|vpn4|vpn6: $_c" ;; esac
     case "$_f" in
         table)
             valid_table "$_c" "$_v"
@@ -243,12 +243,12 @@ cmd_chan_set() { # chan-set <NAME> <ipv4|ipv6|vpn4|vpn6> <table|import|export> <
             case "$_v" in
                 all|none) upsert "^instance $_n $_c-$_f " "instance $_n $_c-$_f $_v" ;;
                 filter)
-                    [ -n "$_fn" ] || err "$_c $_f filter butuh NAMA filter"
-                    valid_name "$_fn" "nama filter"
+                    [ -n "$_fn" ] || err "$_c $_f filter requires filter name"
+                    valid_name "$_fn" "filter name"
                     upsert "^instance $_n $_c-$_f " "instance $_n $_c-$_f filter $_fn" ;;
-                *) err "$_c $_f harus all|none|filter NAMA: $_v" ;;
+                *) err "$_c $_f must be all|none|filter name: $_v" ;;
             esac ;;
-        *) err "field channel harus table|import|export: $_f" ;;
+        *) err "field channel must be table|import|export: $_f" ;;
     esac
     echo "L3VPN $_n $_c $_f = $_v${_fn:+ $_fn}"
 }
@@ -256,16 +256,16 @@ cmd_chan_set() { # chan-set <NAME> <ipv4|ipv6|vpn4|vpn6> <table|import|export> <
 cmd_chan_del() {
     _n="$1"; _c="$2"; _f="$3"
     valid_name "$_n" "l3vpn"
-    case "$_c" in ipv4|ipv6|vpn4|vpn6) ;; *) err "channel harus ipv4|ipv6|vpn4|vpn6: $_c" ;; esac
-    case "$_f" in table|import|export) ;; *) err "field channel harus table|import|export: $_f" ;; esac
+    case "$_c" in ipv4|ipv6|vpn4|vpn6) ;; *) err "channel must be ipv4|ipv6|vpn4|vpn6: $_c" ;; esac
+    case "$_f" in table|import|export) ;; *) err "field channel must be table|import|export: $_f" ;; esac
     dellines "^instance $_n $_c-$_f "
-    echo "L3VPN $_n $_c $_f dihapus"
+    echo "L3VPN $_n $_c $_f deleted"
 }
 
 cmd_mpls_set() {
     _n="$1"; _v="$2"
     valid_name "$_n" "l3vpn"
-    case "$_v" in vrf|aggregate) ;; *) err "mpls label-policy harus vrf|aggregate: $_v" ;; esac
+    case "$_v" in vrf|aggregate) ;; *) err "mpls label-policy must be vrf|aggregate: $_v" ;; esac
     upsert "^instance $_n mpls-label-policy " "instance $_n mpls-label-policy $_v"
     echo "L3VPN $_n mpls-label-policy = $_v"
 }
@@ -273,7 +273,7 @@ cmd_mpls_set() {
 cmd_mpls_del() {
     _n="$1"; valid_name "$_n" "l3vpn"
     dellines "^instance $_n mpls-label-policy "
-    echo "L3VPN $_n mpls-label-policy dihapus (mpls channel MANDATORY — generate akan menolak)"
+    echo "L3VPN $_n mpls-label-policy deleted (mpls channel MANDATORY — generate will REJECT)"
 }
 
 cmd_debug_set() {
@@ -287,7 +287,7 @@ cmd_debug_set() {
 cmd_debug_del() {
     _n="$1"; valid_name "$_n" "l3vpn"
     dellines "^instance $_n debug "
-    echo "L3VPN $_n debug dihapus (default BIRD off)"
+    echo "L3VPN $_n debug deleted (default BIRD off)"
 }
 
 cmd_mrtdump_set() {
@@ -301,7 +301,7 @@ cmd_mrtdump_set() {
 cmd_mrtdump_del() {
     _n="$1"; valid_name "$_n" "l3vpn"
     dellines "^instance $_n mrtdump "
-    echo "L3VPN $_n mrtdump dihapus (default BIRD off)"
+    echo "L3VPN $_n mrtdump deleted (default BIRD off)"
 }
 
 # emit_chan <NAME> <ipv4|ipv6|vpn4|vpn6>
@@ -330,15 +330,15 @@ emit_instance() {
     _mlp=$(get_inst_field "$_n" mpls-label-policy)
     _dbg=$(get_inst_field "$_n" debug)
     _mrt=$(get_inst_field "$_n" mrtdump)
-    [ -n "$_rd" ] || err "l3vpn $_n tanpa rd — route distinguisher MANDATORY (docs §6.9, VPN1/VPN2)"
+    [ -n "$_rd" ] || err "l3vpn $_n without rd — route distinguisher MANDATORY (docs §6.9, VPN1/VPN2)"
     if [ -n "$_rt" ] && { [ -n "$_it" ] || [ -n "$_et" ]; }; then
-        err "l3vpn $_n: route-target (shorthand) tidak boleh dicampur import-target/export-target terpisah — pilih salah satu bentuk"
+        err "l3vpn $_n: route-target (shorthand) must not be mixed with separate import-target/export-target — choose one form"
     fi
     if [ -z "$_rt" ]; then
-        [ -n "$_it" ] || err "l3vpn $_n tanpa import-target — import target MANDATORY (docs §6.9, VPN3)"
-        [ -n "$_et" ] || err "l3vpn $_n tanpa export-target — export target MANDATORY (docs §6.9, VPN4)"
+        [ -n "$_it" ] || err "l3vpn $_n without import-target — import target MANDATORY (docs §6.9, VPN3)"
+        [ -n "$_et" ] || err "l3vpn $_n without export-target — export target MANDATORY (docs §6.9, VPN4)"
     fi
-    [ -n "$_mlp" ] || err "l3vpn $_n tanpa mpls label-policy — channel mpls MANDATORY (docs §6.9, VPN10)"
+    [ -n "$_mlp" ] || err "l3vpn $_n without mpls label-policy — channel mpls MANDATORY (docs §6.9, VPN10)"
     echo "protocol l3vpn $_n {"
     if [ -n "$_dbg" ]; then
         case "$_dbg" in all|off) echo "    debug $_dbg;" ;; *) echo "    debug { $(echo "$_dbg" | sed 's/,/, /g') };" ;; esac
@@ -377,18 +377,18 @@ cmd_generate() {
     else
         {
             echo "# l3vpn.conf - generated by titian-l3vpn.sh, do not edit by hand"
-            echo "# (tidak ada config L3VPN — protocol l3vpn tidak dibuat)"
+            echo "# (no L3VPN config — protocol l3vpn not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "L3VPN section ditulis: $SECTION"
+    echo "L3VPN section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate l3vpn || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -409,9 +409,9 @@ cmd_show() {
     touch_conf
     echo "--- l3vpn.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/l3vpn.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
-    echo "--- birdc show protocol (l3vpn; TIDAK ADA show l3vpn khusus — via show protocols) ---"
+    echo "--- bird.d/l3vpn.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
+    echo "--- birdc show protocol (l3vpn; no show l3vpn dedicated — via show protocols) ---"
     _birdc=$(birdc_bin)
     _done=0
     for _n in $(grep '^instance ' "$CONF" 2>/dev/null | awk '{print $2}' | awk '!s[$0]++'); do
@@ -422,7 +422,7 @@ cmd_show() {
             fi
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada instance L3VPN — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any instance L3VPN — birdc show protocol failed)"
     return 0
 }
 

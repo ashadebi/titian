@@ -37,26 +37,26 @@ cmd_create() {
     _br="$1"
     case "$_br" in
         bridge[0-9]*|bridge[0-9]) : ;;
-        *) err "nama bridge harus bridge[N] (contoh bridge0)" ;;
+        *) err "bridge name must be bridge[N] (example bridge0)" ;;
     esac
     if [ "$OS" = "FreeBSD" ]; then
         kldload if_bridge 2>/dev/null || true
         if ! grep -qx 'if_bridge_load="YES"' /boot/loader.conf 2>/dev/null; then
             echo 'if_bridge_load="YES"' >> /boot/loader.conf 2>/dev/null || \
-                warn "gagal tulis /boot/loader.conf (modul if_bridge tidak persisten reboot)"
+                warn "failed to write /boot/loader.conf (module if_bridge not persistent reboot)"
         fi
         if ! iface_exists "$_br"; then
-            ifconfig "$_br" create || err "gagal create $_br"
+            ifconfig "$_br" create || err "failed create $_br"
         fi
         ifconfig "$_br" up 2>/dev/null || true
     else
-        err "bridge belum didukung di $OS (baru FreeBSD)"
+        err "bridge not yet supported in $OS (new FreeBSD)"
     fi
     # Tandai managed agar ikut persist + startup-config.
     if [ -x "${RT_SBIN:-/opt/titian/sbin}/titian-persist.sh" ]; then
         "${RT_SBIN:-/opt/titian/sbin}/titian-persist.sh" mark-if "$_br" 2>/dev/null || true
     fi
-    echo "bridge $_br dibuat"
+    echo "bridge $_br created"
     exit 0
 }
 
@@ -64,9 +64,9 @@ cmd_create() {
 cmd_destroy() {
     _br="$1"
     if iface_exists "$_br"; then
-        ifconfig "$_br" destroy 2>/dev/null || err "gagal destroy $_br (masih ada anggota? lepas dulu)"
+        ifconfig "$_br" destroy 2>/dev/null || err "failed destroy $_br (still exists member? remove first)"
     else
-        echo "$_br not found (already hilang)"
+        echo "$_br not found (already gone)"
         exit 0
     fi
     if [ -x "${RT_SBIN:-/opt/titian/sbin}/titian-persist.sh" ]; then
@@ -79,20 +79,20 @@ cmd_destroy() {
 # --- add-member: gabung interface ke bridge ---
 cmd_add_member() {
     _br="$1"; _if="$2"
-    iface_exists "$_br" || err "bridge $_br tidak ada (buat dulu: interface bridge $_br)"
-    iface_exists "$_if" || err "interface $_if tidak ditemukan di sistem (lihat 'show interfaces')"
+    iface_exists "$_br" || err "bridge $_br no (create first: interface bridge $_br)"
+    iface_exists "$_if" || err "interface $_if not found in system (see 'show interfaces')"
     if [ "$_br" = "$_if" ]; then
-        err "bridge tidak bisa menjadi anggota dirinya sendiri"
+        err "bridge cannot becomes member itself"
     fi
     # Anggota harus UP agar bridge meneruskan trafik.
     ifconfig "$_if" up 2>/dev/null || true
     if ! ifconfig "$_br" addm "$_if" 2>/dev/null; then
         # Sudah anggota? cek.
         if ifconfig "$_br" 2>/dev/null | grep -q "member: $_if"; then
-            echo "$_if already anggota $_br"
+            echo "$_if already a member of $_br"
             exit 0
         fi
-        err "gagal tambah $_if ke $_br"
+        err "failed add $_if to $_br"
     fi
     echo "$_if added to $_br"
     exit 0
@@ -102,17 +102,17 @@ cmd_add_member() {
 cmd_del_member() {
     _br="$1"; _if="$2"
     if ! iface_exists "$_br"; then
-        echo "bridge $_br no  (already hilang)"
+        echo "bridge $_br no (already gone)"
         exit 0
     fi
     if ! ifconfig "$_br" deletem "$_if" 2>/dev/null; then
         if ! ifconfig "$_br" 2>/dev/null | grep -q "member: $_if"; then
-            echo "$_if not anggota $_br"
+            echo "$_if is not a member of $_br"
             exit 0
         fi
-        err "gagal lepas $_if dari $_br"
+        err "failed to remove $_if from $_br"
     fi
-    echo "$_if dilepas from $_br"
+    echo "$_if removed from $_br"
     exit 0
 }
 

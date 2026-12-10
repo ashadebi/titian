@@ -53,7 +53,7 @@ mount_cfg() {
         return 0
     fi
     mount "$CFG_MNT" 2>/dev/null && return 0
-    echo "Warning: $PROG: failed mount $CFG_MNT (config Not persisten reboot)" >&2
+    echo "Warning: $PROG: failed mount $CFG_MNT (config not persistent across reboot)" >&2
     return 1
 }
 
@@ -180,12 +180,12 @@ cmd_sync_rc_l2() {
         awk '/^#-TITIAN-L2-#/{skip=1; next} /^#-ENDTITIAN-L2-#/{skip=0; next} !skip {print}' "$_l2rc" > "$_l2rtmp" 2>/dev/null || { rm -f "$_l2rtmp"; continue; }
         cat "$_l2tmp" >> "$_l2rtmp" 2>/dev/null || { rm -f "$_l2rtmp"; continue; }
         if ! sh -n "$_l2rtmp" 2>/dev/null; then
-            echo "Warning: $PROG: rc.conf hasil sync L2 gagal sh -n, tidak ditulis ($_l2rc)" >&2
+            echo "Warning: $PROG: rc.conf result sync L2 failed sh -n, not written ($_l2rc)" >&2
             rm -f "$_l2rtmp"; continue
         fi
         if cmp -s "$_l2rtmp" "$_l2rc" 2>/dev/null; then rm -f "$_l2rtmp"; continue; fi
         cp -f "$_l2rc" "$_l2rc.titian-bak" 2>/dev/null || true
-        cat "$_l2rtmp" > "$_l2rc" 2>/dev/null || { echo "Warning: $PROG: gagal tulis $_l2rc" >&2; rm -f "$_l2rtmp"; continue; }
+        cat "$_l2rtmp" > "$_l2rc" 2>/dev/null || { echo "Warning: $PROG: failed to write $_l2rc" >&2; rm -f "$_l2rtmp"; continue; }
         rm -f "$_l2rtmp"
     done
     rm -f "$_l2tmp"
@@ -196,11 +196,11 @@ copy_all() {
     # Salin startup-config + netstate + aux dari /etc ke /cfg.
     # Dipakai save-now (sinkron) dan save-wait (sesudah dump mendarat).
     [ -f "$STATE_DIR/startup-config" ] || {
-        echo "Warning: $PROG: $STATE_DIR/startup-config tidak ada (belum save?)" >&2
+        echo "Warning: $PROG: $STATE_DIR/startup-config no (not yet save?)" >&2
         return 1
     }
     cp -f "$STATE_DIR/startup-config" "$CFG_DIR/startup-config" 2>/dev/null || {
-        echo "Warning: $PROG: gagal salin startup-config ke $CFG_DIR" >&2; return 1
+        echo "Warning: $PROG: failed copy startup-config to $CFG_DIR" >&2; return 1
     }
     # netstate ikut dipersistenkan (alamat/intent/managed) agar commit
     # sesudah reboot konsisten dengan startup-config.
@@ -242,7 +242,7 @@ copy_all() {
 cmd_save() {
     mount_cfg || return 0
     mkdir -p "$CFG_DIR" 2>/dev/null || {
-        echo "Warning: $PROG: gagal mkdir $CFG_DIR" >&2; return 0
+        echo "Warning: $PROG: failed to mkdir $CFG_DIR" >&2; return 0
     }
     # JANGAN salin sinkron di sini (lihat header: dump mendarat
     # sesudah ACTION selesai). Lepas proses latar yang menunggu dump
@@ -255,7 +255,7 @@ cmd_save() {
     else
         ( sh "$_self" save-wait "$_sig" >/dev/null 2>&1 </dev/null & )
     fi
-    echo "titian config persist dijadwalkan (menunggu dump startup-config selesai, lalu salin ke $CFG_DIR)"
+    echo "titian config persist scheduled (waiting for the startup-config dump to finish, then copy to $CFG_DIR)"
     return 0
 }
 
@@ -264,10 +264,10 @@ cmd_save_now() {
     # sudah mendarat (bukan dari ACTION `save`).
     mount_cfg || return 0
     mkdir -p "$CFG_DIR" 2>/dev/null || {
-        echo "Warning: $PROG: gagal mkdir $CFG_DIR" >&2; return 0
+        echo "Warning: $PROG: failed to mkdir $CFG_DIR" >&2; return 0
     }
     if copy_all; then
-        echo "titian config dipersistenkan ke $CFG_DIR (survive reboot)"
+        echo "titian config persisted to $CFG_DIR (survive reboot)"
     fi
     return 0
 }
@@ -290,12 +290,12 @@ cmd_save_wait() {
         _i=$((_i + 1))
     done
     if [ "$_i" -ge 50 ]; then
-        echo "$(date '+%Y-%m-%d %H:%M:%S') $PROG: dump startup-config tidak teramati dalam 10 detik, salin apa adanya" >> /var/log/titian-cfg.log 2>/dev/null || true
+        echo "$(date '+%Y-%m-%d %H:%M:%S') $PROG: startup-config dump not observed within 10 seconds, copying as-is" >> /var/log/titian-cfg.log 2>/dev/null || true
     fi
     if copy_all; then
-        echo "titian config dipersistenkan ke $CFG_DIR (survive reboot)"
+        echo "titian config persisted to $CFG_DIR (survive reboot)"
     else
-        echo "$(date '+%Y-%m-%d %H:%M:%S') $PROG: persist gagal" >> /var/log/titian-cfg.log 2>/dev/null || true
+        echo "$(date '+%Y-%m-%d %H:%M:%S') $PROG: persist failed" >> /var/log/titian-cfg.log 2>/dev/null || true
     fi
     # Segarkan snapshot .last-save agar rollback memakai isi save ini,
     # bukan versi sebelumnya (snapshot di ACTION punya race yang sama:
@@ -346,7 +346,7 @@ cmd_restore() {
             _btmp="$BIRD_LIVE.tmp.$$"
             if cp -f "$BIRD_PERSIST" "$_btmp" 2>/dev/null && mv "$_btmp" "$BIRD_LIVE" 2>/dev/null; then
                 chmod 644 "$BIRD_LIVE" 2>/dev/null || true
-                echo "titian config: bird.conf live dipulihkan dari $BIRD_PERSIST (default BSDRP pasca-reboot)"
+                echo "titian config: bird.conf live restored from $BIRD_PERSIST (default BSDRP post-reboot)"
             else
                 rm -f "$_btmp" 2>/dev/null || true
             fi

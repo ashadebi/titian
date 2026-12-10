@@ -72,8 +72,8 @@ valid_user() {
 }
 
 reject() {
-    echo "$PROG: perintah tidak diizinkan: ${SSH_ORIGINAL_COMMAND:-<kosong>}" >&2
-    echo "$PROG: yang diizinkan: kick <mac> | unblock <mac> | disconnect-pppoe <user> <framed-ip> | status | leases | blocked | pppoe-sessions" >&2
+    echo "$PROG: command not allowed: ${SSH_ORIGINAL_COMMAND:-<empty>}" >&2
+    echo "$PROG: allowed: kick <mac> | unblock <mac> | disconnect-pppoe <user> <framed-ip> | status | leases | blocked | pppoe-sessions" >&2
     exit 1
 }
 

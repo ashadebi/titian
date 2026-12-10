@@ -122,47 +122,47 @@ has_facts() {
 
 valid_name() {
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_num() { # <nilai> <min> <max> <label>
-    case "$1" in ''|*[!0-9]*) err "$4 harus bilangan $2..$3: $1" ;; esac
-    [ "$1" -ge "$2" ] 2>/dev/null || err "$4 harus $2..$3: $1"
-    [ "$1" -le "$3" ] 2>/dev/null || err "$4 harus $2..$3: $1"
+    case "$1" in ''|*[!0-9]*) err "$4 must be a number $2..$3: $1" ;; esac
+    [ "$1" -ge "$2" ] 2>/dev/null || err "$4 must be $2..$3: $1"
+    [ "$1" -le "$3" ] 2>/dev/null || err "$4 must be $2..$3: $1"
 }
 
 valid_onoff() {
-    case "$1" in on|off) ;; *) err "$2 harus on|off: $1" ;; esac
+    case "$1" in on|off) ;; *) err "$2 must be on|off: $1" ;; esac
 }
 
 valid_time() { # waktu BIRD: angka + satuan opsional ms|us|s|m|h|d
     _v="$1"; _l="$2"
     _n="$_v"
     case "$_n" in *ms|*us) _n=${_n%??} ;; *s|*m|*h|*d) _n=${_n%?} ;; esac
-    case "$_n" in ''|*[!0-9.]*) err "$_l harus waktu BIRD (mis. 4, 4s, 500ms, 1.5s): $_v" ;; esac
-    case "$_n" in *.*.*) err "$_l harus waktu BIRD (satu titik desimal saja): $_v" ;; esac
+    case "$_n" in ''|*[!0-9.]*) err "$_l must be time BIRD (e.g. 4, 4s, 500ms, 1.5s): $_v" ;; esac
+    case "$_n" in *.*.*) err "$_l must be time BIRD (one checkpoint decimal just): $_v" ;; esac
 }
 
 valid_ipv4() {
     _v="$1"; _l="$2"
-    case "$_v" in *:*|*[!0-9.]*) err "$_l harus alamat IPv4: $_v" ;; esac
-    [ "$(printf '%s' "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l harus alamat IPv4 (4 oktet): $_v"
+    case "$_v" in *:*|*[!0-9.]*) err "$_l must be an IPv4 address: $_v" ;; esac
+    [ "$(printf '%s' "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l must be an IPv4 address (4 octet): $_v"
     for _o in $(printf '%s' "$_v" | tr '.' ' '); do
-        case "$_o" in ''|*[!0-9]*) err "$_l harus alamat IPv4: $_v" ;; esac
-        [ "$_o" -le 255 ] 2>/dev/null || err "$_l harus alamat IPv4 (oktet 0..255): $_v"
+        case "$_o" in ''|*[!0-9]*) err "$_l must be an IPv4 address: $_v" ;; esac
+        [ "$_o" -le 255 ] 2>/dev/null || err "$_l must be an IPv4 address (octet 0..255): $_v"
     done
 }
 
 valid_ipv6() {
     _v="$1"; _l="$2"
-    case "$_v" in *:*) ;; *) err "$_l harus alamat IPv6: $_v" ;; esac
-    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l harus alamat IPv6 (karakter tidak valid): $_v" ;; esac
-    case "$_v" in *[!:]:) err "$_l harus alamat IPv6 (':' tunggal di akhir): $_v" ;; esac
-    case "$_v" in :[!:]*) err "$_l harus alamat IPv6 (':' di awal tanpa '::'): $_v" ;; esac
+    case "$_v" in *:*) ;; *) err "$_l must be an IPv6 address: $_v" ;; esac
+    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l must be an IPv6 address (invalid character): $_v" ;; esac
+    case "$_v" in *[!:]:) err "$_l must be an IPv6 address (':' tunggal at the end): $_v" ;; esac
+    case "$_v" in :[!:]*) err "$_l must be an IPv6 address (':' at the start without '::'): $_v" ;; esac
     _t=${_v#*::}
-    case "$_t" in *::*) err "$_l harus alamat IPv6 ('::' hanya boleh sekali): $_v" ;; esac
+    case "$_t" in *::*) err "$_l must be an IPv6 address ('::' only allowed sekali): $_v" ;; esac
 }
 
 valid_pattern() { # pola interface shell-like: tanpa spasi/;/kutip
@@ -173,15 +173,15 @@ re_esc() { printf '%s' "$1" | sed 's/[][\\.*^$]/\\&/g'; }
 
 _bbl_valid_spec() {
     _bb_spec="$1"; _bb_kind="$2"
-    [ -n "$_bb_spec" ] || err "$_bb_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_bb_spec" ] || err "$_bb_kind requires all|off|kelas,kelas,..."
     case "$_bb_spec" in all|off) return 0 ;; esac
     _bb_rest="$_bb_spec"
     while [ -n "$_bb_rest" ]; do
         case "$_bb_rest" in *,*) _bb_done=${_bb_rest%%,*}; _bb_rest=${_bb_rest#*,} ;; *) _bb_done="$_bb_rest"; _bb_rest="" ;; esac
         if [ "$_bb_kind" = "debug" ]; then
-            case "$_bb_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_bb_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_bb_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_bb_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_bb_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_bb_done (boleh: states|messages)" ;; esac
+            case "$_bb_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_bb_done (allowed: states|messages)" ;; esac
         fi
     done
 }
@@ -193,7 +193,7 @@ cmd_babel_touch() {
 
 cmd_top_set() { # top-set <randomize-router-id|ipv6-sadr> <on|off>
     _f="$1"; _v="$2"
-    case "$_f" in randomize-router-id|ipv6-sadr) ;; *) err "field harus randomize-router-id|ipv6-sadr: $_f" ;; esac
+    case "$_f" in randomize-router-id|ipv6-sadr) ;; *) err "field must be randomize-router-id|ipv6-sadr: $_f" ;; esac
     valid_onoff "$_v" "$_f"
     upsert "^$_f " "$_f $_v"
     echo "Babel $_f = $_v"
@@ -201,42 +201,42 @@ cmd_top_set() { # top-set <randomize-router-id|ipv6-sadr> <on|off>
 
 cmd_top_del() {
     _f="$1"
-    case "$_f" in randomize-router-id|ipv6-sadr) ;; *) err "field harus randomize-router-id|ipv6-sadr: $_f" ;; esac
+    case "$_f" in randomize-router-id|ipv6-sadr) ;; *) err "field must be randomize-router-id|ipv6-sadr: $_f" ;; esac
     dellines "^$_f "
-    echo "Babel $_f dihapus (default BIRD: randomize no / ipv6 tanpa sadr)"
+    echo "Babel $_f deleted (default BIRD: randomize no / ipv6 without sadr)"
 }
 
 cmd_chan_set() { # chan-set <ipv4|ipv6> <table|import|export> <VALUE> [FILTER-NAME]
     _c="$1"; _f="$2"; _v="$3"; _fn="$4"
-    case "$_c" in ipv4|ipv6) ;; *) err "channel harus ipv4|ipv6: $_c" ;; esac
+    case "$_c" in ipv4|ipv6) ;; *) err "channel must be ipv4|ipv6: $_c" ;; esac
     case "$_f" in
         table)
-            valid_name "$_v" "tabel channel $_c"
+            valid_name "$_v" "channel table $_c"
             case "$_c" in
-                ipv4) [ -f "$GLOBAL_CONF" ] && grep -q "^table ipv4 $_v\$" "$GLOBAL_CONF" 2>/dev/null || [ "$_v" = "master4" ] || err "tabel $_v belum didefinisikan (global -> table-add ipv4 $_v)" ;;
-                ipv6) { grep -q "^table ipv6 $_v\$" "$GLOBAL_CONF" 2>/dev/null || grep -q "^table ipv6-sadr $_v\$" "$GLOBAL_CONF" 2>/dev/null || [ "$_v" = "master6" ]; } || err "tabel $_v belum didefinisikan (global -> table-add ipv6|ipv6-sadr $_v)" ;;
+                ipv4) [ -f "$GLOBAL_CONF" ] && grep -q "^table ipv4 $_v\$" "$GLOBAL_CONF" 2>/dev/null || [ "$_v" = "master4" ] || err "$_v table not defined yet (global -> table-add ipv4 $_v)" ;;
+                ipv6) { grep -q "^table ipv6 $_v\$" "$GLOBAL_CONF" 2>/dev/null || grep -q "^table ipv6-sadr $_v\$" "$GLOBAL_CONF" 2>/dev/null || [ "$_v" = "master6" ]; } || err "$_v table not defined yet (global -> table-add ipv6|ipv6-sadr $_v)" ;;
             esac
             upsert "^$_c-table " "$_c-table $_v" ;;
         import|export)
             case "$_v" in
                 all|none) upsert "^$_c-$_f " "$_c-$_f $_v" ;;
                 filter)
-                    [ -n "$_fn" ] || err "$_c $_f filter butuh NAMA filter"
-                    valid_name "$_fn" "nama filter"
+                    [ -n "$_fn" ] || err "$_c $_f filter requires filter name"
+                    valid_name "$_fn" "filter name"
                     upsert "^$_c-$_f " "$_c-$_f filter $_fn" ;;
-                *) err "$_c $_f harus all|none|filter NAMA: $_v" ;;
+                *) err "$_c $_f must be all|none|filter name: $_v" ;;
             esac ;;
-        *) err "field channel harus table|import|export: $_f" ;;
+        *) err "field channel must be table|import|export: $_f" ;;
     esac
     echo "Babel $_c $_f = $_v${_fn:+ $_fn}"
 }
 
 cmd_chan_del() {
     _c="$1"; _f="$2"
-    case "$_c" in ipv4|ipv6) ;; *) err "channel harus ipv4|ipv6: $_c" ;; esac
-    case "$_f" in table|import|export) ;; *) err "field channel harus table|import|export: $_f" ;; esac
+    case "$_c" in ipv4|ipv6) ;; *) err "channel must be ipv4|ipv6: $_c" ;; esac
+    case "$_f" in table|import|export) ;; *) err "field channel must be table|import|export: $_f" ;; esac
     dellines "^$_c-$_f "
-    echo "Babel $_c $_f dihapus"
+    echo "Babel $_c $_f deleted"
 }
 
 cmd_debug_set() {
@@ -247,7 +247,7 @@ cmd_debug_set() {
 
 cmd_debug_del() {
     dellines '^debug '
-    echo "Babel debug dihapus (default BIRD off)"
+    echo "Babel debug deleted (default BIRD off)"
 }
 
 cmd_mrtdump_set() {
@@ -258,7 +258,7 @@ cmd_mrtdump_set() {
 
 cmd_mrtdump_del() {
     dellines '^mrtdump '
-    echo "Babel mrtdump dihapus (default BIRD off)"
+    echo "Babel mrtdump deleted (default BIRD off)"
 }
 
 # --- interface ---
@@ -289,17 +289,17 @@ cmd_interface_del() {
     _patre=$(re_esc "$_pat")
     dellines "^interface $_patre "
     dellines "^interface $_patre\$"
-    echo "Babel interface $_pat dihapus"
+    echo "Babel interface $_pat deleted"
 }
 
 cmd_interface_set() { # interface-set <PAT> <FIELD> <VALUE>
     _pat="$1"; _f="$2"; _v="$3"
     valid_pattern "$_pat" "interface"
-    [ -n "$_v" ] || err "interface $_pat $_f butuh nilai"
+    [ -n "$_v" ] || err "interface $_pat $_f requires value"
     case "$_f" in
-        type) case "$_v" in wired|wireless|tunnel) ;; *) err "type harus wired|wireless|tunnel: $_v" ;; esac ;;
+        type) case "$_v" in wired|wireless|tunnel) ;; *) err "type must be wired|wireless|tunnel: $_v" ;; esac ;;
         rxcost) valid_num "$_v" 0 65535 "rxcost" ;;
-        limit) valid_num "$_v" 0 16 "limit (0..16 Hello terakhir)" ;;
+        limit) valid_num "$_v" 0 16 "limit (0..16 last Hello)" ;;
         hello-interval|update-interval) valid_time "$_v" "$_f" ;;
         port) valid_num "$_v" 1 65535 "port" ;;
         tx-class) valid_num "$_v" 0 255 "tx-class" ;;
@@ -311,8 +311,8 @@ cmd_interface_set() { # interface-set <PAT> <FIELD> <VALUE>
         rtt-cost) valid_num "$_v" 0 65535 "rtt-cost" ;;
         rtt-min|rtt-max) valid_time "$_v" "$_f" ;;
         rtt-decay) valid_num "$_v" 1 256 "rtt-decay (1..256)" ;;
-        authentication) case "$_v" in none|mac|mac-permissive) ;; *) err "authentication harus none|mac|mac-permissive: $_v" ;; esac ;;
-        *) err "field interface tidak dikenal: $_f" ;;
+        authentication) case "$_v" in none|mac|mac-permissive) ;; *) err "authentication must be none|mac|mac-permissive: $_v" ;; esac ;;
+        *) err "field unknown interface: $_f" ;;
     esac
     upsert "^interface $(re_esc "$_pat") $_f " "interface $_pat $_f $_v"
     echo "Babel interface $_pat $_f = $_v"
@@ -321,18 +321,18 @@ cmd_interface_set() { # interface-set <PAT> <FIELD> <VALUE>
 cmd_interface_unset() {
     _pat="$1"; _f="$2"
     valid_pattern "$_pat" "interface"
-    case "$_f" in type|rxcost|limit|hello-interval|update-interval|port|tx-class|tx-dscp|rx-buffer|tx-length|check-link|next-hop-ipv4|next-hop-ipv6|extended-next-hop|rtt-cost|rtt-min|rtt-max|rtt-decay|send-timestamps|authentication) ;; *) err "field interface tidak dikenal: $_f" ;; esac
+    case "$_f" in type|rxcost|limit|hello-interval|update-interval|port|tx-class|tx-dscp|rx-buffer|tx-length|check-link|next-hop-ipv4|next-hop-ipv6|extended-next-hop|rtt-cost|rtt-min|rtt-max|rtt-decay|send-timestamps|authentication) ;; *) err "field unknown interface: $_f" ;; esac
     dellines "^interface $(re_esc "$_pat") $_f "
-    echo "Babel interface $_pat $_f dihapus"
+    echo "Babel interface $_pat $_f deleted"
 }
 
 cmd_password_add() { # password-add <PAT> <TEXT>
     _pat="$1"; _v="$2"
     valid_pattern "$_pat" "interface"
-    [ -n "$_v" ] || err "password butuh teks (tanpa spasi)"
+    [ -n "$_v" ] || err "password requires text (without spaces)"
     case "$_v" in *' '*|*\"*|*\\*|*\`*|*'$'*) err "password tidak boleh mengandung spasi/kutip/\\\\/\$/\`: $_v" ;; esac
     upsert "^interface $(re_esc "$_pat") password " "interface $_pat password $_v"
-    echo "Babel interface $_pat password = (diset, tidak ditampilkan)"
+    echo "Babel interface $_pat password = (set, not displayed)"
 }
 
 cmd_password_del() {
@@ -340,13 +340,13 @@ cmd_password_del() {
     valid_pattern "$_pat" "interface"
     dellines "^interface $(re_esc "$_pat") password "
     dellines "^interface $(re_esc "$_pat") pw-"
-    echo "Babel interface $_pat password dihapus (sub-opsi password ikut dihapus)"
+    echo "Babel interface $_pat password deleted (sub-option password also deleted)"
 }
 
 cmd_password_set() { # password-set <PAT> <TEXT> <FIELD> <VALUE>
     _pat="$1"; _pw="$2"; _f="$3"; _v="$4"
     valid_pattern "$_pat" "interface"
-    [ -n "$_pw" ] && [ -n "$_v" ] || err "password-set butuh PATTERN PASSWORD FIELD VALUE"
+    [ -n "$_pw" ] && [ -n "$_v" ] || err "password-set requires PATTERN PASSWORD FIELD VALUE"
     case "$_f" in
         id) valid_num "$_v" 0 255 "password id" ;;
         generate-from|generate-to|accept-from|accept-to|from|to)
@@ -354,13 +354,13 @@ cmd_password_set() { # password-set <PAT> <TEXT> <FIELD> <VALUE>
             # datetime (T maupun spasi) DITOLAK bird -p "Invalid date/time"
             # (B24 t8/t9). Cermin valid_bfd_date titian-bfd.sh.
             case "$_v" in *' '*|*\;*|*\"*) err "tanggal $_f tanpa spasi/;/kutip (YYYY-MM-DD saja): $_v" ;; esac
-            case "$_v" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) err "password $_f harus tanggal YYYY-MM-DD saja (BIRD 2.20.0 menolak tanggal+jam di password): $_v" ;; esac ;;
-        algorithm) case "$_v" in hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512) ;; *) err "algorithm harus hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512 (blake2s/blake2b TIDAK ada di BIRD 2.20 — ditolak bird -p; keyed md5/sha1 TIDAK ada di Babel): $_v" ;; esac ;;
-        *) err "field password harus id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm: $_f" ;;
+            case "$_v" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) err "password $_f must be date YYYY-MM-DD just (BIRD 2.20.0 rejects date+hour in password): $_v" ;; esac ;;
+        algorithm) case "$_v" in hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512) ;; *) err "algorithm must be hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512 (blake2s/blake2b do NOT exist in BIRD 2.20 — rejected by bird -p; keyed md5/sha1 do NOT exist in Babel): $_v" ;; esac ;;
+        *) err "field password must be id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm: $_f" ;;
     esac
     _cur=$(grep "^interface $(re_esc "$_pat") password " "$CONF" 2>/dev/null | head -1 | awk '{print $4}')
     if [ -n "$_cur" ] && [ "$_cur" != "$_pw" ]; then
-        err "password-set: password interface $_pat sudah '$_cur' — hapus dulu (password-del) bila mau ganti password"
+        err "password-set: password interface $_pat already '$_cur' — delete first (password-del) if you want to change the password"
     fi
     upsert "^interface $(re_esc "$_pat") password " "interface $_pat password $_pw"
     upsert "^interface $(re_esc "$_pat") pw-$_f " "interface $_pat pw-$_f $_v"
@@ -370,9 +370,9 @@ cmd_password_set() { # password-set <PAT> <TEXT> <FIELD> <VALUE>
 cmd_password_unset() {
     _pat="$1"; _f="$2"
     valid_pattern "$_pat" "interface"
-    case "$_f" in id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm) ;; *) err "field password harus id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm: $_f" ;; esac
+    case "$_f" in id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm) ;; *) err "field password must be id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm: $_f" ;; esac
     dellines "^interface $(re_esc "$_pat") pw-$_f "
-    echo "Babel interface $_pat password $_f dihapus"
+    echo "Babel interface $_pat password $_f deleted"
 }
 
 # --- getters (untuk generate) ---
@@ -432,7 +432,7 @@ emit_iface() {
     _pw=$(get_field "$_pat" password)
     case "$_auth" in
         mac|mac-permissive)
-            [ -n "$_pw" ] || err "interface $_pat authentication $_auth tanpa password — tambah dulu password" ;;
+            [ -n "$_pw" ] || err "interface $_pat authentication $_auth without password — add a password first" ;;
     esac
     # B24 (17 Nov 2026, temuan live): BIRD 2.20.0 menolak password tanpa
     # authentication mac — "Authentication and password options should be
@@ -442,10 +442,10 @@ emit_iface() {
     # generate dengan pesan jelas, bukan error BIRD saat commit.
     case "$_auth" in
         ""|none)
-            [ -z "$_pw" ] || err "interface $_pat password tanpa authentication mac — set dulu authentication mac (BIRD 2.20.0 menolak password tanpa authentication)" ;;
+            [ -z "$_pw" ] || err "interface $_pat password without mac authentication — set mac authentication first (BIRD 2.20.0 rejects a password without authentication)" ;;
     esac
     if grep -q "^interface $(re_esc "$_pat") pw-" "$CONF" 2>/dev/null && [ -z "$_pw" ]; then
-        err "interface $_pat punya sub-opsi password tanpa password — tambah dulu password"
+        err "interface $_pat has sub-option password without password — add a password first"
     fi
     echo "    interface \"$_pat\" {"
     emit_iface_field "$_pat" type "type"
@@ -512,7 +512,7 @@ emit_chan() { # <ipv4|ipv6> [sadr]
         if [ -n "$_tab" ]; then
             _is_sadr=0
             [ -f "$GLOBAL_CONF" ] && grep -q "^table ipv6-sadr $_tab\$" "$GLOBAL_CONF" 2>/dev/null && _is_sadr=1
-            [ "$_is_sadr" = "0" ] && err "Babel ipv6-sadr on tapi tabel channel ipv6 = $_tab (bukan tabel ipv6-sadr) — BIRD menolak (Incompatible table type); buat tabel ipv6-sadr dulu (global -> table-add ipv6-sadr <nama>) lalu chan-set ipv6 table <nama>"
+            [ "$_is_sadr" = "0" ] && err "Babel ipv6-sadr on but ipv6 channel table = $_tab (not an ipv6-sadr table) — BIRD rejects it (Incompatible table type); create the ipv6-sadr table first (global -> table-add ipv6-sadr <name>) then chan-set ipv6 table <name>"
         fi
         echo "    ipv6 sadr {"
     else
@@ -557,18 +557,18 @@ cmd_generate() {
     else
         {
             echo "# babel.conf - generated by titian-babel.sh, do not edit by hand"
-            echo "# (tidak ada config Babel — protocol babel tidak dibuat)"
+            echo "# (no Babel config — protocol babel not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "Babel section ditulis: $SECTION"
+    echo "Babel section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate babel || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -589,14 +589,14 @@ cmd_show() {
     touch_conf
     echo "--- babel.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/babel.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
-    echo "--- birdc show protocol (babel; TIDAK ADA show babel khusus — via show protocols) ---"
+    echo "--- bird.d/babel.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
+    echo "--- birdc show protocol (babel; no show babel dedicated — via show protocols) ---"
     _birdc=$(birdc_bin)
     if _out=$("$_birdc" $(birdc_sock) show protocol babel 2>&1); then
         echo "$_out" | grep -v '^BIRD'
     else
-        echo "(BIRD tidak jalan / protocol babel belum ada — birdc show protocol babel gagal)"
+        echo "(BIRD not running / protocol babel not yet any — birdc show protocol babel failed)"
     fi
     return 0
 }

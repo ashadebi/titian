@@ -197,20 +197,20 @@ cmd_stats() {
     # walau 134 ribu paket lewat pipe — quirk tampilan dummynet, bukan
     # bug Titian). JANGAN ukur throughput dari situ. Counter yang
     # bergerak ada di dua seksi bawah ini.
-    echo "NOTE: kolom BKT Tot_pkt/bytes di ipfw pipe show di atas TIDAK bergerak (quirk tampilan dummynet, terbukti live 22 Nov 2026) — ukur throughput dari seksi pf + netstat di bawah."
-    echo "== pf anchor traffic-shape rules (counter BERGERAK: Packets/Bytes per rule = offered ke pipe) =="
+    echo "NOTE: the BKT Tot_pkt/bytes column in the ipfw pipe show above does NOT move (dummynet display quirk, proven live 22 Nov 2026) — measure throughput from the pf + netstat sections below."
+    echo "== pf anchor traffic-shape rules (counter BERGERAK: Packets/Bytes per rule = offered to pipe) =="
     if pf_enabled; then
-        pfctl -a "$ANCHOR" -s rules -v 2>/dev/null || echo "(anchor traffic-shape kosong / tidak termuat)"
+        pfctl -a "$ANCHOR" -s rules -v 2>/dev/null || echo "(anchor traffic-shape empty / not termuat)"
     else
-        echo "(pf disabled — tidak ada counter pf)"
+        echo "(pf disabled — no counter pf)"
     fi
     echo "== interface counters (netstat — BERGERAK: Ibytes/Obytes per interface terikat) =="
     _ifs=$(grep -h -E '^(rule|bind) ' "$CONF" 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="on" || $i=="interface") print $(i+1)}' | sort -u)
     if [ -z "$_ifs" ]; then
-        echo "(tidak ada interface terikat di config)"
+        echo "(no interface terikat in config)"
     else
         for _if in $_ifs; do
-            netstat -I "$_if" 2>/dev/null || echo "(interface $_if tidak ada)"
+            netstat -I "$_if" 2>/dev/null || echo "(interface $_if does not exist)"
         done
     fi
     exit 0
@@ -521,9 +521,9 @@ cmd_del_rule() {
 
 valid_profile_name() {
     case "$1" in
-        *[!A-Za-z0-9_-]*|"") die "bad profile name: $1 (use [A-Za-z0-9_-]+, maks 12)" ;;
+        *[!A-Za-z0-9_-]*|"") die "bad profile name: $1 (use [A-Za-z0-9_-]+, max 12)" ;;
     esac
-    [ "${#1}" -le 12 ] || die "bad profile name: $1 (maks 12 karakter)"
+    [ "${#1}" -le 12 ] || die "bad profile name: $1 (max 12 characters)"
 }
 
 regex_escape() {
@@ -543,7 +543,7 @@ slug_for() {
 check_derived_len() {
     _p="$1"; _s="$2"
     for _n in "$_p-$_s-d" "$_p-$_s-u" "$_p-$_s-down" "$_p-$_s-up"; do
-        [ "${#_n}" -le 32 ] || die "nama turunan '$_n' melebihi 32 karakter (profile '$_p' + target '$_s' terlalu panjang — pakai nama profile lebih pendek)"
+        [ "${#_n}" -le 32 ] || die "derived name '$_n' exceeds 32 characters (profile '$_p' + target '$_s' too long — use a shorter profile name)"
     done
 }
 
@@ -650,7 +650,7 @@ cmd_bind_interface() {
     valid_profile_name "$_prof"
     profile_exists "$_prof" || die "profile $_prof not found (create it first: profile $_prof, then download/upload)"
     iface_exists "$_if"
-    profile_complete "$_prof" || die "profile $_prof belum lengkap (set download + upload dulu)"
+    profile_complete "$_prof" || die "profile $_prof not yet complete (set download + upload first)"
     _slug=$(slug_for interface "$_if")
     check_derived_len "$_prof" "$_slug"
     bind_upsert "bind $_prof interface $_if"
@@ -671,7 +671,7 @@ cmd_bind_ip() {
         uplink|customer) ;;
         *) die "side must be uplink|customer" ;;
     esac
-    profile_complete "$_prof" || die "profile $_prof belum lengkap (set download + upload dulu)"
+    profile_complete "$_prof" || die "profile $_prof not yet complete (set download + upload first)"
     _slug=$(slug_for ip "$_addr")
     check_derived_len "$_prof" "$_slug"
     _addr_re=$(regex_escape "$_addr"); _if_re=$(regex_escape "$_if")
@@ -693,7 +693,7 @@ delete_derived() {
         _dep=$(grep -E "^queue [^ ]+ pipe $_p( |\$)" "$CONF" 2>/dev/null | awk '{print $2}' | tr '\n' ' ')
         _dep2=$(grep -E "^rule [^ ]+ .* pipe $_p( |\$)" "$CONF" 2>/dev/null | awk '{print $2}' | tr '\n' ' ')
         if [ -n "$_dep$_dep2" ]; then
-            echo "warning: pipe $_p masih dipakai (queues [${_dep:-none}] rules [${_dep2:-none}]) — tidak dihapus" >&2
+            echo "warning: pipe $_p still used (queues [${_dep:-none}] rules [${_dep2:-none}]) — not deleted" >&2
             continue
         fi
         dellines "^pipe $_p " "pipe $_p"

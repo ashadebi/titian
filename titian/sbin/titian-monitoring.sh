@@ -29,7 +29,7 @@ svc_name() {
         node-exporter) echo "node_exporter" ;;
         bird-exporter) echo "bird_exporter" ;;
         nfacctd) echo "nfacctd" ;;
-        *) die "service tidak dikenal: $1 (snmp|node-exporter|bird-exporter|nfacctd)" ;;
+        *) die "unknown service: $1 (snmp|node-exporter|bird-exporter|nfacctd)" ;;
     esac
 }
 
@@ -165,7 +165,7 @@ _last_bw_snapshot() {
 _live_bandwidth() {
     # $1 = durasi detik. Update tiap detik, q = berhenti lebih awal.
     _secs=$1
-    _tmp=$(mktemp /tmp/titian-bwm.XXXXXX) || die "gagal buat temp file"
+    _tmp=$(mktemp /tmp/titian-bwm.XXXXXX) || die "failed create temp file"
     _bwm_pid=""
     _saved_stty=""
     _is_tty=0
@@ -199,13 +199,13 @@ _live_bandwidth() {
         _snap=$(_last_bw_snapshot "$_tmp")
         if [ -n "$_snap" ]; then
             if [ "$_is_tty" -eq 1 ]; then printf '\033[2J\033[H'; fi
-            printf '%s\n' "$_snap" | _print_bw_table "Bandwidth (bwm-ng, live, bps) — detik $_elapsed/$_secs (q = berhenti):"
+            printf '%s\n' "$_snap" | _print_bw_table "Bandwidth (bwm-ng, live, bps) — seconds $_elapsed/$_secs (q = stop):"
         fi
     done
     _cleanup_live
     trap - EXIT INT TERM
     if [ -n "$_stopped" ]; then
-        printf '\nBerhenti (q ditekan) setelah %s detik.\n' "$_elapsed"
+        printf '\nBerhenti (q pressed) after %s seconds.\n' "$_elapsed"
     fi
     exit 0
 }
@@ -214,17 +214,17 @@ cmd_bandwidth() {
     # $1 = durasi detik (opsional, default 1 = satu snapshot)
     _secs=${1:-1}
     case "$_secs" in
-        ''|*[!0-9]*) die "waktu harus angka detik (>= 1), contoh: show monitoring bandwidth 10" ;;
+        ''|*[!0-9]*) die "time must be a number seconds (>= 1), example: show monitoring bandwidth 10" ;;
     esac
-    if [ "$_secs" -lt 1 ]; then die "waktu harus >= 1 detik"; fi
-    if [ "$_secs" -gt 3600 ]; then die "waktu maksimal 3600 detik (1 jam)"; fi
+    if [ "$_secs" -lt 1 ]; then die "time must be >= 1 seconds"; fi
+    if [ "$_secs" -gt 3600 ]; then die "time maksimal 3600 seconds (1 hour)"; fi
     if ! command -v bwm-ng >/dev/null 2>&1; then
-        die "bwm-ng tidak terpasang (FreeBSD: pkg install net-mgmt/bwm-ng; Debian: apt install bwm-ng)"
+        die "bwm-ng not installed (FreeBSD: pkg install net-mgmt/bwm-ng; Debian: apt install bwm-ng)"
     fi
     if [ "$_secs" -eq 1 ]; then
-        _out=$(bwm-ng -o csv -c 1 -t 1000 2>/dev/null) || die "bwm-ng gagal dijalankan"
-        if [ -z "$_out" ]; then die "bwm-ng tidak mengembalikan data"; fi
-        printf '%s\n' "$_out" | _print_bw_table "Bandwidth (bwm-ng, snapshot 1 detik, bps):"
+        _out=$(bwm-ng -o csv -c 1 -t 1000 2>/dev/null) || die "bwm-ng failed run"
+        if [ -z "$_out" ]; then die "bwm-ng not restore data"; fi
+        printf '%s\n' "$_out" | _print_bw_table "Bandwidth (bwm-ng, 1-second snapshot, bps):"
         exit 0
     fi
     _live_bandwidth "$_secs"
@@ -234,16 +234,16 @@ cmd_bandwidth() {
 cmd_set() {
     # $1=service $2=yes|no
     svc_name "$1" >/dev/null
-    case "$2" in yes|no) ;; *) die "set butuh yes|no" ;; esac
+    case "$2" in yes|no) ;; *) die "set requires yes|no" ;; esac
     upsert "$1" "$2"
     echo "monitoring $1 $2 (pending commit)"
     exit 0
 }
 
 cmd_set_community() {
-    case "$1" in ''|*' '*) die "community tidak boleh kosong/berspasi" ;; esac
+    case "$1" in ''|*' '*) die "community must not be empty/berspasi" ;; esac
     upsert snmp-community "$1"
-    echo "monitoring snmp community diubah (pending commit — berlaku saat snmpd at-apply)"
+    echo "monitoring snmp community changed (pending commit — applies when snmpd at-apply)"
     exit 0
 }
 
@@ -268,19 +268,19 @@ cmd_apply() {
         fi
         if command -v service >/dev/null 2>&1; then
             if [ "$_want" = "yes" ]; then
-                if command -v sysrc >/dev/null 2>&1; then sysrc "${_name}_enable=YES" >/dev/null || err "sysrc ${_name}_enable gagal"; fi
-                if svc_running "$_name"; then service "$_name" restart || err "service $_name restart gagal"
-                else service "$_name" start || err "service $_name start gagal"; fi
+                if command -v sysrc >/dev/null 2>&1; then sysrc "${_name}_enable=YES" >/dev/null || err "sysrc ${_name}_enable failed"; fi
+                if svc_running "$_name"; then service "$_name" restart || err "service $_name restart failed"
+                else service "$_name" start || err "service $_name start failed"; fi
                 echo "monitoring: $_name enabled + running"
             else
                 # Berhenti DULU — pakai `onestop` (FreeBSD) agar tetap berhenti
                 # walau enable sudah NO. `onestop` gagal di Linux -> fallback `stop`.
                 service "$_name" onestop 2>/dev/null || service "$_name" stop 2>/dev/null || true
-                if command -v sysrc >/dev/null 2>&1; then sysrc "${_name}_enable=NO" >/dev/null || err "sysrc ${_name}_enable gagal"; fi
+                if command -v sysrc >/dev/null 2>&1; then sysrc "${_name}_enable=NO" >/dev/null || err "sysrc ${_name}_enable failed"; fi
                 echo "monitoring: $_name disabled + stopped"
             fi
         else
-            echo "(service no  at host ini — lewati: $_name $_want)"
+            echo "(service no at host this — skip: $_name $_want)"
         fi
     done
     rm -f "$DIRTY"
@@ -295,5 +295,5 @@ case "${1:-}" in
     set-community) cmd_set_community "${2:-}" ;;
     apply) cmd_apply ;;
     apply-all) cmd_apply ;;
-    *) echo "Usage: $0 {check|show [service]|bandwidth [detik]|set <service> yes|no|set-community <string>|apply} ..." >&2; exit 2 ;;
+    *) echo "Usage: $0 {check|show [service]|bandwidth [seconds]|set <service> yes|no|set-community <string>|apply} ..." >&2; exit 2 ;;
 esac

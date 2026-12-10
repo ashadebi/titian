@@ -117,9 +117,9 @@ has_facts() {
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_table() {
@@ -128,9 +128,9 @@ valid_table() {
     # bird-global.conf belum ada, hanya master yang diterima.
     case "$1" in master4|master6) return 0 ;; esac
     valid_name "$1" "$2"
-    [ -f "$GLOBAL_CONF" ] || err "$2 tabel $1 belum didefinisikan (bird-global.conf belum ada — definisikan dulu: global -> table-add ... $1)"
+    [ -f "$GLOBAL_CONF" ] || err "$2 $1 table not defined yet (bird-global.conf not yet any — define first: global -> table-add ... $1)"
     grep -q "^table [^ ]* $1\$" "$GLOBAL_CONF" 2>/dev/null || \
-        err "$2 tabel $1 belum didefinisikan (definisikan dulu: global -> table-add <nettype> $1)"
+        err "$2 $1 table not defined yet (define first: global -> table-add <nettype> $1)"
 }
 
 # inst_has <NAME>: exit 0 bila ada >=1 fakta instance itu.
@@ -140,7 +140,7 @@ inst_has() {
 
 cmd_agg_touch() {
     _n="$1"
-    [ -n "$_n" ] || err "aggregator butuh NAMA instance"
+    [ -n "$_n" ] || err "aggregator requires name instance"
     valid_name "$_n" "aggregator"
     touch_conf
     echo "Aggregator $_n"
@@ -149,7 +149,7 @@ cmd_agg_touch() {
 cmd_table_set() {
     _n="$1"; _t="$2"
     valid_name "$_n" "aggregator"
-    [ -n "$_t" ] || err "table butuh nama tabel"
+    [ -n "$_t" ] || err "table requires table name"
     valid_table "$_t" "aggregator table"
     upsert "^instance $_n table " "instance $_n table $_t"
     echo "Aggregator $_n table = $_t"
@@ -159,21 +159,21 @@ cmd_table_del() {
     _n="$1"
     valid_name "$_n" "aggregator"
     dellines "^instance $_n table "
-    echo "Aggregator $_n table dihapus (default BIRD)"
+    echo "Aggregator $_n table deleted (default BIRD)"
 }
 
 cmd_chan_set() {
     # chan-set <NAME> <import|export> <all|none|filter NAMA>
     _n="$1"; _d="$2"; _v="$3"; _fn="$4"
     valid_name "$_n" "aggregator"
-    case "$_d" in import|export) ;; *) err "channel harus import|export: $_d" ;; esac
+    case "$_d" in import|export) ;; *) err "channel must be import|export: $_d" ;; esac
     case "$_v" in
         all|none) upsert "^instance $_n $_d " "instance $_n $_d $_v" ;;
         filter)
-            [ -n "$_fn" ] || err "$_d filter butuh NAMA filter"
-            valid_name "$_fn" "nama filter"
+            [ -n "$_fn" ] || err "$_d filter requires filter name"
+            valid_name "$_fn" "filter name"
             upsert "^instance $_n $_d " "instance $_n $_d filter $_fn" ;;
-        *) err "$_d harus all|none|filter NAMA: $_v" ;;
+        *) err "$_d must be all|none|filter name: $_v" ;;
     esac
     echo "Aggregator $_n $_d = $_v${_fn:+ $_fn}"
 }
@@ -194,22 +194,22 @@ valid_agg_attr() {
     # Atribut int kustom (B5 attribute-int di bgp.conf).
     [ -f "$STATE_ROOT/bgp.conf" ] && \
         grep -q "^attribute-int $_a\$" "$STATE_ROOT/bgp.conf" 2>/dev/null && return 0
-    err "aggregate-on atribut tidak dikenal / bukan compact: $_a (boleh: net, bgp_path.len, bgp_local_pref, bgp_med, bgp_origin, bgp_community, bgp_ext_community, bgp_large_community, bgp_next_hop, source, preference, igp_metric, weight, net.len, net.ip, net.type, net.rd, net.maxlen, net.asn, ra_preference, ra_lifetime, rip_metric, ospf_metric1/2, ospf_tag, atau attribute-int kustom)"
+    err "aggregate-on unknown attribute / not compact: $_a (allowed: net, bgp_path.len, bgp_local_pref, bgp_med, bgp_origin, bgp_community, bgp_ext_community, bgp_large_community, bgp_next_hop, source, preference, igp_metric, weight, net.len, net.ip, net.type, net.rd, net.maxlen, net.asn, ra_preference, ra_lifetime, rip_metric, ospf_metric1/2, ospf_tag, or attribute-int custom)"
 }
 
 cmd_agg_on_set() {
     _n="$1"; _list="$2"
     valid_name "$_n" "aggregator"
-    [ -n "$_list" ] || err "aggregate-on butuh daftar (mis. net,bgp_path.len)"
+    [ -n "$_list" ] || err "aggregate-on requires list (e.g. net,bgp_path.len)"
     case "$_list" in
         net|net,*) ;;
-        *) err "aggregate-on elemen pertama WAJIB net (docs §6.1: 'we can't merge prefixes yet'): $_list" ;;
+        *) err "aggregate-on element first must net (docs §6.1: 'we can't merge prefixes yet'): $_list" ;;
     esac
-    case "$_list" in *[[:space:]]*|*\;*|*\{*|*\}*) err "aggregate-on daftar tanpa spasi/;/{} (dipisah koma, mis. net,bgp_path.len): $_list" ;; esac
+    case "$_list" in *[[:space:]]*|*\;*|*\{*|*\}*) err "aggregate-on list without spaces/;/{} (comma-separated, e.g. net,bgp_path.len): $_list" ;; esac
     _rest="$_list"
     while [ -n "$_rest" ]; do
         case "$_rest" in *,*) _one=${_rest%%,*}; _rest=${_rest#*,} ;; *) _one="$_rest"; _rest="" ;; esac
-        [ -n "$_one" ] || err "aggregate-on ada elemen kosong: $_list"
+        [ -n "$_one" ] || err "aggregate-on exists element empty: $_list"
         valid_agg_attr "$_one"
     done
     upsert "^instance $_n aggregate-on " "instance $_n aggregate-on $_list"
@@ -220,7 +220,7 @@ cmd_agg_on_del() {
     _n="$1"
     valid_name "$_n" "aggregator"
     dellines "^instance $_n aggregate-on "
-    echo "Aggregator $_n aggregate-on dihapus"
+    echo "Aggregator $_n aggregate-on deleted"
 }
 
 # join_words: gabung argumen tak-kosong dengan satu spasi.
@@ -237,9 +237,9 @@ join_words() {
 # `merge by { ... }` (komentar, string, escape, substitusi shell).
 valid_merge_line() {
     _t="$1"
-    [ -n "$_t" ] || err "merge-line butuh isi (maks 8 kata/baris; baris panjang boleh dipecah — BIRD tidak peduli baris baru)"
+    [ -n "$_t" ] || err "merge-line requires content (max 8 words/lines; long lines may be split — BIRD does not care about new lines)"
     case "$_t" in
-        *'/*'*|*'*/'*) err "merge-line tidak boleh mengandung komentar /* */: $_t" ;;
+        *'/*'*|*'*/'*) err "merge-line must not contain comment /* */: $_t" ;;
         *\"*|*\\*|*'`'*|*'$'*) err "merge-line tidak boleh mengandung \" \\ \` \$: $_t" ;;
     esac
 }
@@ -260,28 +260,28 @@ cmd_merge_del() {
     # merge-line-del <NAME> <N>: hapus baris merge ke-N (1-based).
     _n="$1"; _no="$2"
     valid_name "$_n" "aggregator"
-    case "$_no" in ''|*[!0-9]*) err "merge-line-del butuh nomor baris (1..): $_no" ;; esac
-    [ "$_no" -ge 1 ] 2>/dev/null || err "merge-line-del nomor harus >= 1: $_no"
+    case "$_no" in ''|*[!0-9]*) err "merge-line-del requires number lines (1..): $_no" ;; esac
+    [ "$_no" -ge 1 ] 2>/dev/null || err "merge-line-del number must be >= 1: $_no"
     _tmp="$CONF.tmp.$$"
     awk -v n="$_no" -v inst="$_n" '
         $1=="instance" && $2==inst && $3=="merge" { c++; if (c==n) next }
         { print }
     ' "$CONF" > "$_tmp" 2>/dev/null || die "cannot write $CONF"
     mv "$_tmp" "$CONF" || die "cannot write $CONF"
-    echo "Aggregator $_n merge-line #$_no dihapus"
+    echo "Aggregator $_n merge-line #$_no deleted"
 }
 
 cmd_merge_clear() {
     _n="$1"
     valid_name "$_n" "aggregator"
     dellines "^instance $_n merge "
-    echo "Aggregator $_n merge-line dihapus semua (merge by kosong — set ulang sebelum generate)"
+    echo "Aggregator $_n merge-line deleted all (merge by empty — set again before generate)"
 }
 
 cmd_peer_table_set() {
     _n="$1"; _t="$2"
     valid_name "$_n" "aggregator"
-    [ -n "$_t" ] || err "peer-table butuh nama tabel"
+    [ -n "$_t" ] || err "peer-table requires table name"
     valid_table "$_t" "aggregator peer-table"
     upsert "^instance $_n peer-table " "instance $_n peer-table $_t"
     echo "Aggregator $_n peer-table = $_t"
@@ -291,7 +291,7 @@ cmd_peer_table_del() {
     _n="$1"
     valid_name "$_n" "aggregator"
     dellines "^instance $_n peer-table "
-    echo "Aggregator $_n peer-table dihapus (default BIRD)"
+    echo "Aggregator $_n peer-table deleted (default BIRD)"
 }
 
 # --- getters (untuk generate) ---
@@ -317,16 +317,16 @@ emit_instance() {
     _peer=$(get_inst_field "$_n" peer-table)
     [ -n "$_export" ] || _export="all"
     [ -n "$_import" ] || _import="all"
-    [ -n "$_aggon" ] || err "aggregator $_n tanpa aggregate-on — set dulu (aggregate-on wajib, docs §6.1; mis. net,bgp_path.len)"
+    [ -n "$_aggon" ] || err "aggregator $_n without aggregate-on — set first (aggregate-on must, docs §6.1; e.g. net,bgp_path.len)"
     # Merge lines: wajib ada, kurawal seimbang, mengandung `accept`.
     _merges=$(grep "^instance $_n merge " "$CONF" 2>/dev/null | sed "s/^instance $_n merge //")
-    [ -n "$_merges" ] || err "aggregator $_n tanpa merge-by — tambah dulu merge-line (merge by wajib, docs §6.1)"
+    [ -n "$_merges" ] || err "aggregator $_n without merge-by — add first merge-line (merge by must, docs §6.1)"
     _opens=$(printf '%s' "$_merges" | tr -cd '{' | wc -c)
     _closes=$(printf '%s' "$_merges" | tr -cd '}' | wc -c)
-    [ "$_opens" = "$_closes" ] || err "aggregator $_n merge-by kurung kurawal tidak seimbang (buka $_opens, tutup $_closes) — rapikan merge-line"
+    [ "$_opens" = "$_closes" ] || err "aggregator $_n merge-by unbalanced braces (open $_opens, close $_closes) — tidy up the merge-line"
     case "$_merges" in
         *accept*) ;;
-        *) err "aggregator $_n merge-by tanpa accept — route hasil merge harus difinalisasi accept (docs §6.1)" ;;
+        *) err "aggregator $_n merge-by without accept — route result merge must be difinalisasi accept (docs §6.1)" ;;
     esac
     echo "protocol aggregator $_n {"
     [ -n "$_table" ] && echo "    table $_table;"
@@ -356,18 +356,18 @@ cmd_generate() {
     else
         {
             echo "# aggregator.conf - generated by titian-aggregator.sh, do not edit by hand"
-            echo "# (tidak ada config aggregator — protocol aggregator tidak dibuat)"
+            echo "# (no config aggregator — protocol aggregator not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "Aggregator section ditulis: $SECTION"
+    echo "Aggregator section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate aggregator || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -388,8 +388,8 @@ cmd_show() {
     touch_conf
     echo "--- aggregator.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/aggregator.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/aggregator.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol (aggregator) ---"
     _birdc=$(birdc_bin)
     _done=0
@@ -401,7 +401,7 @@ cmd_show() {
             fi
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada instance aggregator — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any instance aggregator — birdc show protocol failed)"
     return 0
 }
 
@@ -420,5 +420,5 @@ case "$1" in
     peer-table-del) shift; cmd_peer_table_del "$@" ;;
     generate) cmd_generate ;;
     show) cmd_show ;;
-    *) echo "Usage: $0 {aggregator-touch NAME|has-facts|table-set NAME TABEL|table-del NAME|chan-set NAME import|export all|none|filter NAMA|aggregate-on-set NAME net[,ATTR...]|aggregate-on-del NAME|merge-line-add NAME W1..W8|merge-line-del NAME N|merge-line-clear NAME|peer-table-set NAME TABEL|peer-table-del NAME|generate|show}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {aggregator-touch NAME|has-facts|table-set NAME table|table-del NAME|chan-set NAME import|export all|none|filter name|aggregate-on-set NAME net[,ATTR...]|aggregate-on-del NAME|merge-line-add NAME W1..W8|merge-line-del NAME N|merge-line-clear NAME|peer-table-set NAME table|peer-table-del NAME|generate|show}" >&2; exit 2 ;;
 esac

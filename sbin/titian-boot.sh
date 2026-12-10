@@ -36,7 +36,7 @@ LOG=/var/log/titian-konfd.log
 if [ -f "$PIDFILE" ]; then
     oldpid=$(cat "$PIDFILE" 2>/dev/null)
     if [ -n "$oldpid" ] && kill -0 "$oldpid" 2>/dev/null; then
-        echo "konfd already jalan (pid $oldpid)"
+        echo "konfd already running (pid $oldpid)"
     else
         rm -f "$PIDFILE" "$SOCKFILE"
     fi
@@ -57,7 +57,7 @@ if [ ! -f "$PIDFILE" ]; then
         cp -f /var/run/konfd.pid "$PIDFILE" 2>/dev/null || true
     fi
     if [ ! -S "$SOCKFILE" ]; then
-        echo "Warning: socket konfd not muncul; show $LOG" >&2
+        echo "Warning: socket konfd not appears; show $LOG" >&2
     fi
 fi
 
@@ -100,7 +100,7 @@ restore_default_route() {
         if [ -n "$_if" ]; then ip route add default via "$_gw" dev "$_if" 2>/dev/null || true
         else ip route add default via "$_gw" 2>/dev/null || true; fi
     fi
-    echo "default route dikembalikan: $_gw (via ${_if:-?})"
+    echo "default route restored: $_gw (via ${_if:-?})"
 }
 
 # replay startup-config (bila ada) — aman diulang (replace semantics)
@@ -223,14 +223,14 @@ restore_default_route "$_defroute"
     else
         ip route show default 2>/dev/null | grep -q '^default' && _has_route=1
     fi
-    [ "$_has_route" = "1" ] || { echo "$(date '+%Y-%m-%d %H:%M:%S') rpki-boot: default route tidak muncul (timeout 120 dtk), lewati"; exit 0; }
+    [ "$_has_route" = "1" ] || { echo "$(date '+%Y-%m-%d %H:%M:%S') rpki-boot: default route not appears (timeout 120 sec), skip"; exit 0; }
     # Beri BIRD waktu menyelesaikan connect awal sesudah route muncul.
     sleep 5
     if command -v birdc >/dev/null 2>&1; then
         if birdc show proto lab 2>/dev/null | grep -q 'Established'; then
-            echo "$(date '+%Y-%m-%d %H:%M:%S') rpki-boot: lab sudah Established, tidak ada aksi"
+            echo "$(date '+%Y-%m-%d %H:%M:%S') rpki-boot: lab already Established, no action"
         else
-            echo "$(date '+%Y-%m-%d %H:%M:%S') rpki-boot: lab belum Established, restart lab"
+            echo "$(date '+%Y-%m-%d %H:%M:%S') rpki-boot: lab not yet Established, restart lab"
             birdc restart lab 2>&1 || true
         fi
     fi

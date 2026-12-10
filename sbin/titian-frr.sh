@@ -76,7 +76,7 @@ run_bounded() {
             wait "$_pid" 2>/dev/null
             cat "$_out" 2>/dev/null
             rm -f "$_out"
-            echo "Error: perintah kehabisan waktu sesudah ${_limit} detik: $*" >&2
+            echo "Error: command timed out after ${_limit} seconds: $*" >&2
             return 124
         fi
         sleep 0.5 2>/dev/null || sleep 1
@@ -92,8 +92,8 @@ vtysh_c() {
     # vtysh -c satu-tembak dengan batas waktu (hang mgmtd = gagal
     # LOUD, bukan gantung). Dipakai semua show + pemanggilan vtysh
     # yang hasilnya wajib ada (bukan best-effort).
-    have_vtysh || err "vtysh tidak ditemukan (FRR tidak terpasang di image ini?)"
-    run_bounded "$VTYSH_TIMEOUT" vtysh -c "$1" || err "vtysh gagal/timeout: $1"
+    have_vtysh || err "vtysh not found (FRR not installed in this image?)"
+    run_bounded "$VTYSH_TIMEOUT" vtysh -c "$1" || err "vtysh failed/timeout: $1"
 }
 
 sysrc_val() {
@@ -108,7 +108,7 @@ set_intent() {
     _tmp="$INTENT.tmp.$$"
     grep -v "^frr " "$INTENT" > "$_tmp" 2>/dev/null || true
     printf 'frr %s\n' "$1" >> "$_tmp"
-    mv "$_tmp" "$INTENT" || err "gagal tulis $INTENT"
+    mv "$_tmp" "$INTENT" || err "failed to write $INTENT"
     touch "$DIRTY" 2>/dev/null || true
 }
 
@@ -123,7 +123,7 @@ svc() {
     if command -v service >/dev/null 2>&1; then
         service "$1" "$2"
     else
-        echo "(service no  at host ini — lewati: service $1 $2)"
+        echo "(service no at host this — skip: service $1 $2)"
     fi
 }
 
@@ -195,38 +195,38 @@ _mirror_rc_enable() {
 }
 
 do_check() {
-    have_vtysh || err "FRR tidak terpasang (vtysh tidak ditemukan)"
+    have_vtysh || err "FRR not installed (vtysh not found)"
     exit 0
 }
 
 do_enable() {
-    have_vtysh || err "FRR tidak terpasang (vtysh tidak ditemukan)"
+    have_vtysh || err "FRR not installed (vtysh not found)"
     # Mutual exclusion: tolak bila BIRD aktif (sysrc / service / proses / niat).
     sh "$BIRD_SH" check-exclusion frr || exit 33
     set_intent yes
-    echo "router frr enable (pending commit — service frr naik saat commit)"
+    echo "router frr enable (pending commit — service frr up when commit)"
 }
 
 do_disable() {
     set_intent no
-    echo "router frr disable (pending commit — service frr berhenti saat commit)"
+    echo "router frr disable (pending commit — service frr stop when commit)"
 }
 
 do_apply() {
     # Dipanggil commit (dan boot). Terapkan niat: sysrc + service.
     local want
     want=$(intent_val)
-    [ "$want" = "unset" ] && { echo "frr: tidak ada niat pending"; rm -f "$DIRTY"; return 0; }
+    [ "$want" = "unset" ] && { echo "frr: no niat pending"; rm -f "$DIRTY"; return 0; }
     if [ "$want" = "yes" ]; then
         # Periksa ulang konflik SEBELUM menaikkan service.
         sh "$BIRD_SH" check-exclusion frr || exit 33
-        if command -v sysrc >/dev/null 2>&1; then sysrc frr_enable="YES" >/dev/null || err "sysrc frr_enable gagal"; fi
+        if command -v sysrc >/dev/null 2>&1; then sysrc frr_enable="YES" >/dev/null || err "sysrc frr_enable failed"; fi
         _mirror_rc_enable NO YES
         if [ -n "$(pgrep -x zebra 2>/dev/null | head -1)" ]; then
-            echo "frr: zebra already jalan (not at-restart)"
+            echo "frr: zebra already running (not at-restart)"
         else
             run_bounded "$SERVICE_TIMEOUT" svc frr start \
-                || err "service frr start gagal/timeout sesudah ${SERVICE_TIMEOUT} detik (daemon FRR tidak naik? cek 'show frr' + log daemon)"
+                || err "service frr start failed/timed out after ${SERVICE_TIMEOUT} seconds (FRR daemon not up? check 'show frr' + daemon log)"
         fi
         echo "frr: enabled + running"
     else
@@ -239,7 +239,7 @@ do_apply() {
         run_bounded 30 svc frr onestop >/dev/null 2>&1 \
             || run_bounded 30 svc frr stop >/dev/null 2>&1 || true
         stop_frr_daemons
-        if command -v sysrc >/dev/null 2>&1; then sysrc frr_enable="NO" >/dev/null || err "sysrc frr_enable gagal"; fi
+        if command -v sysrc >/dev/null 2>&1; then sysrc frr_enable="NO" >/dev/null || err "sysrc frr_enable failed"; fi
         # Cermin: frr=NO; bird ikut niat BIRD (bukan YES paksa — disable
         # FRR saja tidak berarti enable BIRD).
         _bird_want=$(sed -n 's/^bird //p' "$INTENT" 2>/dev/null | head -1)
@@ -257,17 +257,17 @@ do_vtysh() {
     # saat sesi interaktif di TTY, child mendapat TTY; saat stdin
     # ter-pipe, tidak ada TTY -> gagal LOUD (bukan hang diam-diam).
     # Sesudah vtysh keluar, sinkronisasi persistensi best-effort.
-    have_vtysh || err "vtysh tidak ditemukan (FRR tidak terpasang di image ini?)"
+    have_vtysh || err "vtysh not found (FRR not installed in this image?)"
     _zpid=$(pgrep -x zebra 2>/dev/null | head -1)
-    [ -n "$_zpid" ] || err "FRR belum jalan (zebra tidak ditemukan) — enable dulu: router frr enable + commit"
+    [ -n "$_zpid" ] || err "FRR not yet running (zebra not found) — enable first: router frr enable + commit"
     if [ ! -t 0 ] || [ ! -t 1 ]; then
-        err "vtysh butuh sesi interaktif (TTY) — perintah ini tidak bisa dipakai dari pipe/skrip; jalankan dari sesi klish interaktif"
+        err "vtysh needs an interactive session (TTY) — this command cannot be used from a pipe/script; run it from an interactive klish session"
     fi
-    echo "Masuk vtysh (CLI native FRR). Ketik 'exit' untuk kembali ke klish."
+    echo "Enter vtysh (CLI native FRR). Ketik 'exit' for back to klish."
     vtysh
     _rc=$?
     _sync_persist
-    echo "frr: keluar vtysh (rc=$_rc) — running-config disinkronkan ke $CFG_DIR/frr.conf (best-effort)"
+    echo "frr: exit vtysh (rc=$_rc) — running-config synced to $CFG_DIR/frr.conf (best-effort)"
     return "$_rc"
 }
 
@@ -281,7 +281,7 @@ _sync_persist() {
     _zpid=$(pgrep -x zebra 2>/dev/null | head -1)
     if [ -n "$_zpid" ] && have_vtysh; then
         if ! run_bounded "$VTYSH_TIMEOUT" vtysh -c "write memory" >/dev/null 2>&1; then
-            echo "Warning: frr-sync: vtysh 'write memory' gagal/timeout — snapshot /cfg mungkin tertinggal satu versi" >&2
+            echo "Warning: frr-sync: vtysh 'write memory' failed/timeout — snapshot /cfg possibly tertinggal one version" >&2
         fi
     fi
     [ -f "$FRR_CONF" ] || return 0
@@ -293,13 +293,13 @@ _sync_persist() {
     if cmp -s "$FRR_CONF" "$CFG_DIR/frr.conf" 2>/dev/null; then return 0; fi
     _tmp="$CFG_DIR/frr.conf.tmp.$$"
     cp -f "$FRR_CONF" "$_tmp" 2>/dev/null && mv "$_tmp" "$CFG_DIR/frr.conf" 2>/dev/null \
-        || { rm -f "$_tmp" 2>/dev/null; echo "Warning: frr-sync: gagal salin frr.conf ke $CFG_DIR" >&2; return 0; }
+        || { rm -f "$_tmp" 2>/dev/null; echo "Warning: frr-sync: failed copy frr.conf to $CFG_DIR" >&2; return 0; }
     return 0
 }
 
 do_sync() {
     _sync_persist
-    echo "frr: running-config disinkronkan ke $CFG_DIR/frr.conf"
+    echo "frr: running-config synced to $CFG_DIR/frr.conf"
 }
 
 do_restore() {
@@ -326,25 +326,25 @@ do_restore() {
     _first=$(grep -v '^#' "$_snap" 2>/dev/null | grep -v '^$' | head -1)
     case "$_first" in
         bgp\ *|ospf\ *|route-map\ *|prefix-list\ *|community-list\ *)
-            echo "Warning: frr-restore: snapshot $_snap berformat intent klish lama — TIDAK dipasang sebagai frr.conf live (konfigurasi ulang via vtysh, lalu save)" >&2
+            echo "Warning: frr-restore: snapshot $_snap is in old klish intent format — NOT installed as live frr.conf (reconfigure via vtysh, then save)" >&2
             return 0 ;;
     esac
     if grep -q 'intent klish' "$_snap" 2>/dev/null; then
-        echo "Warning: frr-restore: snapshot $_snap berformat intent klish lama — TIDAK dipasang sebagai frr.conf live (konfigurasi ulang via vtysh, lalu save)" >&2
+        echo "Warning: frr-restore: snapshot $_snap is in old klish intent format — NOT installed as live frr.conf (reconfigure via vtysh, then save)" >&2
         return 0
     fi
     if cmp -s "$_snap" "$FRR_CONF" 2>/dev/null; then return 0; fi
     mkdir -p "$(dirname "$FRR_CONF")" 2>/dev/null || return 0
     _tmp="$FRR_CONF.tmp.$$"
     cp -f "$_snap" "$_tmp" 2>/dev/null && mv "$_tmp" "$FRR_CONF" 2>/dev/null \
-        || { rm -f "$_tmp" 2>/dev/null; echo "Warning: frr-restore: gagal pasang $_snap ke $FRR_CONF" >&2; return 0; }
+        || { rm -f "$_tmp" 2>/dev/null; echo "Warning: frr-restore: failed install $_snap to $FRR_CONF" >&2; return 0; }
     # `write memory` dari vtysh harus bisa menulis file ini: owner
     # frr:frr bila user itu ada (seperti yang dibuat rc script FRR).
     chown frr:frr "$FRR_CONF" 2>/dev/null || true
     # Tandai pemasangan untuk frr-boot-reconcile (Temuan 1).
     mkdir -p "$STATE_ROOT" 2>/dev/null || true
     touch "$STATE_ROOT/.frr-restored" 2>/dev/null || true
-    echo "frr: frr.conf live dipulihkan dari $_snap"
+    echo "frr: frr.conf live restored from $_snap"
     return 0
 }
 
@@ -366,7 +366,7 @@ do_boot_reconcile() {
     [ "$_want" = "unset" ] && return 0
     _bird_want=$(sed -n 's/^bird //p' "$INTENT" 2>/dev/null | head -1)
     if [ "$_want" = "yes" ] && [ "$_bird_want" = "yes" ]; then
-        echo "Warning: frr-boot: intent bentrok (bird yes + frr yes) — tidak direkonsiliasi, commit yang akan memblokir" >&2
+        echo "Warning: frr-boot: conflicting intent (bird yes + frr yes) — not reconciled, will block commit" >&2
         return 0
     fi
     if [ "$_want" = "yes" ]; then
@@ -376,7 +376,7 @@ do_boot_reconcile() {
         fi
         _mirror_rc_enable NO YES
         if [ -n "$(pgrep -x bird 2>/dev/null | head -1)" ]; then
-            echo "frr-boot: intent FRR — menghentikan BIRD yang sempat naik saat boot"
+            echo "frr-boot: intent FRR — stop BIRD that briefly up when boot"
             run_bounded 30 svc bird onestop >/dev/null 2>&1 \
                 || run_bounded 30 svc bird stop >/dev/null 2>&1 || true
         fi
@@ -396,10 +396,10 @@ do_boot_reconcile() {
         # staging ini: rc script titian tidak ada di repo ini —
         # hanya etc/rc.d/firewall + traffic-shape.)
         if [ "$_restored" = "1" ] && [ -n "$(pgrep -x zebra 2>/dev/null | head -1)" ]; then
-            echo "frr-boot: intent FRR — restart FRR agar frr.conf yang dipulihkan dipakai (race boot, Temuan 1)"
+            echo "frr-boot: intent FRR — restart FRR so the restored frr.conf is used (boot race, Finding 1)"
             run_bounded "$SERVICE_TIMEOUT" svc frr restart >/dev/null 2>&1 \
                 || run_bounded "$SERVICE_TIMEOUT" svc frr onerestart >/dev/null 2>&1 \
-                || echo "Warning: frr-boot: restart FRR gagal — running-config mungkin masih minimal; jalankan 'service frr restart' manual" >&2
+                || echo "Warning: frr-boot: FRR restart failed — running-config may still be minimal; run 'service frr restart' manually" >&2
         fi
     elif [ "$_bird_want" = "yes" ]; then
         if command -v sysrc >/dev/null 2>&1; then
@@ -408,7 +408,7 @@ do_boot_reconcile() {
         fi
         _mirror_rc_enable YES NO
         if [ -n "$(pgrep -x zebra 2>/dev/null | head -1)" ]; then
-            echo "frr-boot: intent BIRD — menghentikan daemon FRR yang sempat naik saat boot"
+            echo "frr-boot: intent BIRD — stop daemon FRR that briefly up when boot"
             run_bounded 30 svc frr onestop >/dev/null 2>&1 \
                 || run_bounded 30 svc frr stop >/dev/null 2>&1 || true
             stop_frr_daemons
@@ -423,7 +423,7 @@ do_boot_reconcile() {
         [ "$_ben" = "YES" ] || _ben=NO
         _mirror_rc_enable "$_ben" NO
         if [ -n "$(pgrep -x zebra 2>/dev/null | head -1)" ]; then
-            echo "frr-boot: tidak ada niat routing — menghentikan daemon FRR yang sempat naik saat boot"
+            echo "frr-boot: no niat routing — stop daemon FRR that briefly up when boot"
             run_bounded 30 svc frr onestop >/dev/null 2>&1 \
                 || run_bounded 30 svc frr stop >/dev/null 2>&1 || true
             stop_frr_daemons
@@ -481,7 +481,7 @@ do_show_ip() {
     titian_page_begin
     # $1 = perintah vtysh lengkap, mis. "show ip bgp"
     _zpid=$(pgrep -x zebra 2>/dev/null | head -1)
-    [ -n "$_zpid" ] || err "FRR belum jalan (enable dulu: router frr enable + commit)"
+    [ -n "$_zpid" ] || err "FRR not yet running (enable first: router frr enable + commit)"
     vtysh_c "$1"
 }
 

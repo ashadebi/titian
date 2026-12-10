@@ -94,7 +94,7 @@ has_facts() {
 valid_name() {
     # $1=nama $2=konteks: [A-Za-z0-9_]+ (nama pipe/tabel/filter BIRD).
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
 }
 
@@ -112,7 +112,7 @@ cond_validate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" >/dev/null
     else
-        case "$1" in *[\;\{\}]* ) err "where: ekspresi mengandung karakter terlarang (; { })" ;; esac
+        case "$1" in *[\;\{\}]* ) err "where: expression contain character terlarang (; { })" ;; esac
     fi
 }
 
@@ -123,7 +123,7 @@ cond_translate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" || exit 33
     else
-        err "penerjemah kondisi tidak tersedia (titian-bgp.sh tidak ditemukan di $(dirname "$0"))"
+        err "penerjemah condition not available (titian-bgp.sh not found in $(dirname "$0"))"
     fi
 }
 
@@ -147,42 +147,42 @@ table_nettype() {
 
 cmd_pipe_touch() {
     _n="$1"
-    [ -n "$_n" ] || err "pipe-touch butuh NAMA pipe"
-    valid_name "$_n" "nama pipe"
+    [ -n "$_n" ] || err "pipe-touch requires pipe name"
+    valid_name "$_n" "pipe name"
     touch_conf
     echo "Pipe $_n"
 }
 
 cmd_pipe_add() {
     _n="$1"
-    [ -n "$_n" ] || err "pipe-add butuh NAMA pipe"
-    valid_name "$_n" "nama pipe"
+    [ -n "$_n" ] || err "pipe-add requires pipe name"
+    valid_name "$_n" "pipe name"
     touch_conf
     echo "Pipe $_n"
 }
 
 cmd_pipe_del() {
     _n="$1"
-    [ -n "$_n" ] || err "pipe-del butuh NAMA pipe"
+    [ -n "$_n" ] || err "pipe-del requires pipe name"
     _tmp="$CONF.tmp.$$"
     awk -v n="$_n" '$1!="pipe" || $2!=n' "$CONF" 2>/dev/null > "$_tmp" || true
     mv "$_tmp" "$CONF" || die "cannot write $CONF"
-    echo "Pipe $_n dihapus"
+    echo "Pipe $_n deleted"
 }
 
 # valid_spec <SPEC> <debug|mrtdump> — validasi daftar kelas koma (Bab 3.4-2/3,
 # salinan _rip_valid_spec; B9).
 valid_spec() {
     _vs_spec="$1"; _vs_kind="$2"
-    [ -n "$_vs_spec" ] || err "$_vs_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_vs_spec" ] || err "$_vs_kind requires all|off|kelas,kelas,..."
     case "$_vs_spec" in all|off) return 0 ;; esac
     _vs_rest="$_vs_spec"
     while [ -n "$_vs_rest" ]; do
         case "$_vs_rest" in *,*) _vs_done=${_vs_rest%%,*}; _vs_rest=${_vs_rest#*,} ;; *) _vs_done="$_vs_rest"; _vs_rest="" ;; esac
         if [ "$_vs_kind" = "debug" ]; then
-            case "$_vs_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_vs_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_vs_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_vs_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_vs_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_vs_done (boleh: states|messages)" ;; esac
+            case "$_vs_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_vs_done (allowed: states|messages)" ;; esac
         fi
     done
 }
@@ -193,42 +193,42 @@ emit_dbg() {
 
 cmd_debug_set() { # B9: debug-set NAME SPEC (Bab 3.4-2, per-instance)
     _n="$1"; _v="$2"
-    [ -n "$_n" ] && [ -n "$_v" ] || err "debug-set butuh NAMA SPEC"
-    valid_name "$_n" "nama pipe"
+    [ -n "$_n" ] && [ -n "$_v" ] || err "debug-set requires name SPEC"
+    valid_name "$_n" "pipe name"
     valid_spec "$_v" debug
     upsert "^pipe $_n debug " "pipe $_n debug $_v"
     echo "Pipe $_n debug = $_v"
 }
 cmd_debug_del() { # B9: debug-del NAME
-    [ -n "$1" ] || err "debug-del butuh NAMA"
-    valid_name "$1" "nama pipe"
+    [ -n "$1" ] || err "debug-del requires name"
+    valid_name "$1" "pipe name"
     dellines "^pipe $1 debug "
-    echo "Pipe $1 debug dihapus (default BIRD off)"
+    echo "Pipe $1 debug deleted (default BIRD off)"
 }
 cmd_mrtdump_set() { # B9: mrtdump-set NAME SPEC (Bab 3.4-3, per-instance)
     _n="$1"; _v="$2"
-    [ -n "$_n" ] && [ -n "$_v" ] || err "mrtdump-set butuh NAMA SPEC"
-    valid_name "$_n" "nama pipe"
+    [ -n "$_n" ] && [ -n "$_v" ] || err "mrtdump-set requires name SPEC"
+    valid_name "$_n" "pipe name"
     valid_spec "$_v" mrtdump
     upsert "^pipe $_n mrtdump " "pipe $_n mrtdump $_v"
     echo "Pipe $_n mrtdump = $_v"
 }
 cmd_mrtdump_del() { # B9: mrtdump-del NAME
-    [ -n "$1" ] || err "mrtdump-del butuh NAMA"
-    valid_name "$1" "nama pipe"
+    [ -n "$1" ] || err "mrtdump-del requires name"
+    valid_name "$1" "pipe name"
     dellines "^pipe $1 mrtdump "
-    echo "Pipe $1 mrtdump dihapus (default BIRD off)"
+    echo "Pipe $1 mrtdump deleted (default BIRD off)"
 }
 
 cmd_pipe_unset() { # pipe-unset <NAME> <field> — hapus satu field (kembali ke default BIRD)
     _n="$1"; _f="$2"
-    [ -n "$_n" ] && [ -n "$_f" ] || err "pipe-unset butuh NAMA FIELD"
-    valid_name "$_n" "nama pipe"
+    [ -n "$_n" ] && [ -n "$_f" ] || err "pipe-unset requires name FIELD"
+    valid_name "$_n" "pipe name"
     case "$_f" in
         table|peer-table|import|export|disabled|from) dellines "^pipe $_n $_f " ;;
-        *) err "field pipe tidak dikenal: $_f (table|peer-table|import|export|disabled|from)" ;;
+        *) err "field unknown pipe: $_f (table|peer-table|import|export|disabled|from)" ;;
     esac
-    echo "Pipe $_n $_f dihapus (default BIRD)"
+    echo "Pipe $_n $_f deleted (default BIRD)"
 }
 
 cmd_pipe_set() {
@@ -238,8 +238,8 @@ cmd_pipe_set() {
     # where = filter inline bentuk ringkas, mis. net~10.0.0.0/8.)
     _n="$1"; _f="$2"; shift 2
     [ -n "$_n" ] && [ -n "$_f" ] && [ -n "$1" ] || \
-        err "pipe-set butuh NAMA FIELD VALUE"
-    valid_name "$_n" "nama pipe"
+        err "pipe-set requires name FIELD VALUE"
+    valid_name "$_n" "pipe name"
     _val="$*"
     case "$_f" in
         table)
@@ -251,7 +251,7 @@ cmd_pipe_set() {
         disabled)
             case "$1" in
                 on|off) upsert "^pipe $_n disabled " "pipe $_n disabled $1" ;;
-                *) err "disabled harus on|off: $1" ;;
+                *) err "disabled must be on|off: $1" ;;
             esac ;;
         from)
             valid_name "$1" "from"
@@ -260,17 +260,17 @@ cmd_pipe_set() {
             case "$1" in
                 all|none) upsert "^pipe $_n $_f " "pipe $_n $_f $1" ;;
                 filter)
-                    [ -n "$2" ] || err "$_f filter butuh nama filter"
-                    valid_name "$2" "nama filter"
+                    [ -n "$2" ] || err "$_f filter requires filter name"
+                    valid_name "$2" "filter name"
                     upsert "^pipe $_n $_f " "pipe $_n $_f filter $2" ;;
                 where)
                     shift
-                    [ -n "$*" ] || err "$_f where butuh ekspresi filter bentuk ringkas (mis. where net~10.0.0.0/8)"
+                    [ -n "$*" ] || err "$_f where requires concise filter expression (e.g. where net~10.0.0.0/8)"
                     cond_validate "$*" || exit 33
                     upsert "^pipe $_n $_f " "pipe $_n $_f where $*" ;;
-                *) err "$_f harus all|none|filter <nama>|where <ekspresi>: $1" ;;
+                *) err "$_f must be all|none|filter <name>|where <expression>: $1" ;;
             esac ;;
-        *) err "field pipe tidak dikenal: $_f (table|peer-table|import|export|disabled|from)" ;;
+        *) err "field unknown pipe: $_f (table|peer-table|import|export|disabled|from)" ;;
     esac
     echo "Pipe $_n $_f = $_val"
 }
@@ -286,21 +286,21 @@ cmd_generate() {
             for _n in $(grep '^pipe ' "$CONF" 2>/dev/null | awk '{print $2}' | awk '!s[$0]++'); do
                 _tab=$(get_field "$_n" table)
                 _peer=$(get_field "$_n" peer-table)
-                [ -n "$_tab" ] || err "pipe $_n belum punya table (pipe <nama> -> table <nama>)"
-                [ -n "$_peer" ] || err "pipe $_n belum punya peer table (pipe <nama> -> peer-table <nama>)"
+                [ -n "$_tab" ] || err "pipe $_n does not have table (pipe <name> -> table <name>)"
+                [ -n "$_peer" ] || err "pipe $_n does not have peer table (pipe <name> -> peer-table <name>)"
                 # Guard: primary dan peer table HARUS satu tipe (BIRD:
                 # "Primary table and peer table must have the same type").
                 # Hanya ditegakkan bila kedua tipe bisa dilacak.
                 _tt=$(table_nettype "$_tab" 2>/dev/null) || _tt=""
                 _pt=$(table_nettype "$_peer" 2>/dev/null) || _pt=""
                 if [ -n "$_tt" ] && [ -n "$_pt" ] && [ "$_tt" != "$_pt" ]; then
-                    err "pipe $_n: table $_tab ($_tt) dan peer table $_peer ($_pt) beda tipe — BIRD menolak (Primary table and peer table must have the same type)"
+                    err "pipe $_n: table $_tab ($_tt) and peer table $_peer ($_pt) have different types — BIRD rejects it (Primary table and peer table must have the same type)"
                 fi
                 _from=$(get_field "$_n" from)
                 if [ -n "$_from" ]; then
                     _gf="$STATE_ROOT/bird-global.conf"
                     [ -f "$_gf" ] && grep -q "^template pipe $_from\( \|$\)" "$_gf" 2>/dev/null || \
-                        err "pipe $_n: from template pipe $_from tidak ada di bird-global.conf (template-add pipe $_from dulu)"
+                        err "pipe $_n: from template pipe $_from does not exist in bird-global.conf (template-add pipe $_from first)"
                     echo "protocol pipe $_n from $_from {"
                 else
                     echo "protocol pipe $_n {"
@@ -336,18 +336,18 @@ cmd_generate() {
     else
         {
             echo "# pipe.conf - generated by titian-pipe.sh, do not edit by hand"
-            echo "# (tidak ada config pipe — protocol pipe tidak dibuat)"
+            echo "# (no config pipe — protocol pipe not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "Pipe section ditulis: $SECTION"
+    echo "Pipe section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate pipe || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -368,8 +368,8 @@ cmd_show() {
     touch_conf
     echo "--- pipe.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/pipe.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/pipe.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol (pipe) ---"
     _birdc=$(birdc_bin)
     _done=0
@@ -381,7 +381,7 @@ cmd_show() {
         fi
     done
     set +f
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada pipe — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any pipe — birdc show protocol failed)"
     return 0
 }
 

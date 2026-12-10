@@ -50,14 +50,14 @@ apply_routing() {
     _bird=$(sed -n 's/^bird //p' "$intent" 2>/dev/null | head -1)
     _frr=$(sed -n 's/^frr //p' "$intent" 2>/dev/null | head -1)
     if [ "$_bird" = "yes" ]; then
-        if command -v sysrc >/dev/null 2>&1; then sysrc bird_enable="YES" >/dev/null || err "sysrc bird_enable gagal"; fi
+        if command -v sysrc >/dev/null 2>&1; then sysrc bird_enable="YES" >/dev/null || err "sysrc bird_enable failed"; fi
         if [ -n "$(pgrep -x bird 2>/dev/null | head -1)" ]; then
             sh "$BIRD_SH" check filter >/dev/null 2>&1 || true
             _birdc=$(command -v birdc 2>/dev/null || echo birdc)
             $_birdc $(birdc_sock) configure 2>&1 | grep -v '^BIRD' || true
-            echo "commit: bird already jalan — config at-reload (birdc configure)"
+            echo "commit: bird already running — config at-reload (birdc configure)"
         else
-            if command -v service >/dev/null 2>&1; then service bird start || err "service bird start gagal"; else echo "(service tidak ada — lewati: service bird start)"; fi
+            if command -v service >/dev/null 2>&1; then service bird start || err "service bird start failed"; else echo "(service does not exist — skip: service bird start)"; fi
             echo "commit: bird enabled + started"
         fi
     elif [ "$_bird" = "no" ]; then
@@ -69,12 +69,12 @@ apply_routing() {
             # Berhenti DULU — pakai `onestop` (FreeBSD) agar tetap berhenti
             # walau bird_enable sudah NO. `onestop` gagal di Linux -> fallback `stop`.
             if command -v service >/dev/null 2>&1; then service bird onestop 2>/dev/null || service bird stop 2>/dev/null || true; fi
-            if command -v sysrc >/dev/null 2>&1; then sysrc bird_enable="NO" >/dev/null || err "sysrc bird_enable gagal"; fi
+            if command -v sysrc >/dev/null 2>&1; then sysrc bird_enable="NO" >/dev/null || err "sysrc bird_enable failed"; fi
             echo "commit: bird disabled + stopped"
         else
             # Sudah berhenti di commit sebelumnya — pastikan rc NO saja,
             # tanpa pesan yang menyesatkan.
-            if command -v sysrc >/dev/null 2>&1; then sysrc bird_enable="NO" >/dev/null || err "sysrc bird_enable gagal"; fi
+            if command -v sysrc >/dev/null 2>&1; then sysrc bird_enable="NO" >/dev/null || err "sysrc bird_enable failed"; fi
         fi
     fi
     if [ "$_frr" = "yes" ] || [ "$_frr" = "no" ]; then
@@ -91,11 +91,11 @@ apply_firewall() {
             sysrc pf_enable="YES" >/dev/null
             sysrc firewall_enable="YES" >/dev/null
         fi
-        if command -v service >/dev/null 2>&1; then service firewall restart || err "service firewall restart gagal"; else sh "$FW_SH" apply-all || err "firewall apply gagal"; fi
+        if command -v service >/dev/null 2>&1; then service firewall restart || err "service firewall restart failed"; else sh "$FW_SH" apply-all || err "firewall apply failed"; fi
         echo "commit: firewall enabled + applied"
     else
         if command -v service >/dev/null 2>&1; then service firewall stop 2>/dev/null || true; else sh "$FW_SH" apply-all || true; fi
-        echo "commit: firewall disabled (anchors at-flush, pf tetap loaded)"
+        echo "commit: firewall disabled (anchors at-flush, pf still loaded)"
     fi
     rm -f /var/run/firewall.dirty
 }
@@ -105,7 +105,7 @@ apply_traffic_shape() {
     _en=$(sed -n 's/^enable //p' /usr/local/etc/traffic-shape.conf 2>/dev/null | head -1)
     if [ "$_en" = "yes" ]; then
         if command -v sysrc >/dev/null 2>&1; then sysrc traffic_shape_enable="YES" >/dev/null; fi
-        if command -v service >/dev/null 2>&1; then service traffic-shape restart || err "service traffic-shape restart gagal"; else sh "$TS_SH" apply-all || err "traffic-shape apply gagal"; fi
+        if command -v service >/dev/null 2>&1; then service traffic-shape restart || err "service traffic-shape restart failed"; else sh "$TS_SH" apply-all || err "traffic-shape apply failed"; fi
         echo "commit: traffic-shape enabled + applied"
     else
         if command -v service >/dev/null 2>&1; then service traffic-shape stop 2>/dev/null || true; else sh "$TS_SH" apply --flush || true; fi
@@ -321,7 +321,7 @@ do_check() {
     if [ -f /usr/local/etc/bird.conf ]; then
         sh "$BIRD_SH" validate-config /usr/local/etc/bird.conf || exit 33
     fi
-    echo "commit check: OK (no  konflik bird/FRR, bird.conf pass validasi varian)"
+    echo "commit check: OK (no conflicts bird/FRR, bird.conf pass validation variant)"
 }
 
 do_commit() {

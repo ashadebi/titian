@@ -188,7 +188,7 @@ client_stop() {
 
 # --- RADIUS intent (klish) ---
 cmd_set_radius_server() {
-    valid_v4 "$1" || err "radius-server harus IPv4: $1"
+    valid_v4 "$1" || err "radius-server must be IPv4: $1"
     upsert '^radius-server ' "radius-server $1"
     echo "ipoe radius-server $1 (pending commit)"
     exit 0
@@ -196,56 +196,56 @@ cmd_set_radius_server() {
 
 cmd_del_radius_server() {
     dellines '^radius-server ' "radius-server"
-    echo "radius-server dihapus (auth lokal)"
+    echo "radius-server deleted (auth local)"
     exit 0
 }
 
 cmd_set_radius_secret() {
     _sec="$1"
-    case "$_sec" in ''|*' '*) die "radius-secret tidak boleh kosong/berspasi" ;; esac
+    case "$_sec" in ''|*' '*) die "radius-secret must not be empty/berspasi" ;; esac
     upsert '^radius-secret ' "radius-secret $_sec"
     # JANGAN echo secret (pernah terekspos di PPPoE via klish).
-    echo "ipoe radius-secret diubah (pending commit)"
+    echo "ipoe radius-secret changed (pending commit)"
     exit 0
 }
 
 cmd_del_radius_secret() {
     dellines '^radius-secret ' "radius-secret"
-    echo "radius-secret dihapus"
+    echo "radius-secret deleted"
     exit 0
 }
 
 cmd_add_radius_mac() {
-    valid_mac "$1" || err "radius-mac harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "radius-mac must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     touch_conf
     if grep -q "^radius-mac $_mac\$" "$CONF" 2>/dev/null; then
-        echo "ipoe radius-mac $_mac sudah ada"
+        echo "ipoe radius-mac $_mac already exists"
         exit 0
     fi
     printf '%s\n' "radius-mac $_mac" >> "$CONF"
     chmod 600 "$CONF" 2>/dev/null || true
-    echo "ipoe radius-mac $_mac ditambahkan (pending commit)"
+    echo "ipoe radius-mac $_mac added (pending commit)"
     exit 0
 }
 
 cmd_del_radius_mac() {
-    valid_mac "$1" || err "radius-mac harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "radius-mac must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     dellines "^radius-mac $_mac\$" "radius-mac $_mac"
-    echo "radius-mac $_mac dihapus"
+    echo "radius-mac $_mac deleted"
     exit 0
 }
 
 cmd_set_radius_mac_auth() {
     upsert '^radius-mac-auth$' "radius-mac-auth"
-    echo "ipoe radius-mac-auth diaktifkan (pending commit)"
+    echo "ipoe radius-mac-auth enabled (pending commit)"
     exit 0
 }
 
 cmd_del_radius_mac_auth() {
     dellines '^radius-mac-auth$' "radius-mac-auth"
-    echo "radius-mac-auth dimatikan (DHCP terbuka, tanpa RADIUS)"
+    echo "radius-mac-auth turned off (DHCP open, without RADIUS)"
     exit 0
 }
 
@@ -254,7 +254,7 @@ cmd_del_radius_mac_auth() {
 # Harus sama dengan nasname NAS di myRadDASH (mis. 103.50.128.18).
 # Bila tidak diset, accounting memakai IP sumber UDP lokal + warning.
 cmd_set_nas_ip() {
-    valid_v4 "$1" || err "nas-ip harus IPv4: $1"
+    valid_v4 "$1" || err "nas-ip must be IPv4: $1"
     upsert '^nas-ip ' "nas-ip $1"
     echo "ipoe nas-ip $1 (pending commit)"
     exit 0
@@ -262,30 +262,30 @@ cmd_set_nas_ip() {
 
 cmd_del_nas_ip() {
     dellines '^nas-ip ' "nas-ip"
-    echo "nas-ip dihapus (accounting pakai IP sumber lokal)"
+    echo "nas-ip deleted (accounting use IP source local)"
     exit 0
 }
 
 # --- Blocked MAC (kick) ---
 cmd_add_blocked_mac() {
-    valid_mac "$1" || err "blocked-mac harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "blocked-mac must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     touch_conf
     if grep -q "^blocked-mac $_mac\$" "$CONF" 2>/dev/null; then
-        echo "ipoe blocked-mac $_mac sudah ada"
+        echo "ipoe blocked-mac $_mac already exists"
         exit 0
     fi
     printf '%s\n' "blocked-mac $_mac" >> "$CONF"
     chmod 600 "$CONF" 2>/dev/null || true
-    echo "ipoe blocked-mac $_mac ditambahkan (pending commit)"
+    echo "ipoe blocked-mac $_mac added (pending commit)"
     exit 0
 }
 
 cmd_del_blocked_mac() {
-    valid_mac "$1" || err "blocked-mac harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "blocked-mac must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     dellines "^blocked-mac $_mac\$" "blocked-mac $_mac"
-    echo "blocked-mac $_mac dihapus"
+    echo "blocked-mac $_mac deleted"
     exit 0
 }
 
@@ -297,7 +297,7 @@ get_omapi_key() {
     if [ -z "$_k" ]; then
         _k=$(openssl rand -base64 24 2>/dev/null) \
             || _k=$(dd if=/dev/urandom bs=24 count=1 2>/dev/null | base64 2>/dev/null) \
-            || die "tidak bisa generate omapi-key (openssl/base64 tidak ada)"
+            || die "cannot generate omapi-key (openssl/base64 does not exist)"
         upsert '^omapi-key ' "omapi-key $_k"
     fi
     printf '%s' "$_k"
@@ -332,7 +332,7 @@ find_lease_ip_for_mac() {
 omapi_free_lease() {
     _ip="$1"
     _key=$(get_omapi_key) || return 1
-    [ -x "$OMSHELL" ] || { echo "omshell tidak ditemukan: $OMSHELL" >&2; return 1; }
+    [ -x "$OMSHELL" ] || { echo "omshell not found: $OMSHELL" >&2; return 1; }
     _out=$("$OMSHELL" <<EOF 2>&1
 server 127.0.0.1
 port $OMAPI_PORT
@@ -360,7 +360,7 @@ EOF
     if [ "$_st" = "1" ] || [ "$_st" = "00:00:00:01" ]; then
         return 0
     fi
-    echo "OMAPI: gagal membebaskan lease $_ip (state sesudah: ${_st:-?})" >&2
+    echo "OMAPI: failed to free lease $_ip (state after: ${_st:-?})" >&2
     echo "$_out" | grep -i "error\|can't\|fail" | head -3 >&2
     return 1
 }
@@ -369,23 +369,23 @@ EOF
 # Exit 0 bila lease dibebaskan / tidak ada lease aktif (nothing to do).
 # Exit 1 bila ada lease aktif tapi OMAPI gagal membebaskannya.
 cmd_kick_lease() {
-    valid_mac "$1" || err "kick-lease harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "kick-lease must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     _ip=$(find_lease_ip_for_mac "$_mac")
     if [ -z "$_ip" ]; then
-        echo "ipoe: tidak ada lease aktif untuk $_mac (nothing to do)"
+        echo "ipoe: no lease active for $_mac (nothing to do)"
         exit 0
     fi
     if pgrep -x dhcpd >/dev/null 2>&1; then
         if omapi_free_lease "$_ip"; then
-            echo "ipoe: lease $_mac ($_ip) dibebaskan via OMAPI"
+            echo "ipoe: lease $_mac ($_ip) released via OMAPI"
             exit 0
         else
-            echo "Error: OMAPI gagal membebaskan lease $_mac ($_ip)" >&2
+            echo "Error: OMAPI failed to free lease $_mac ($_ip)" >&2
             exit 1
         fi
     else
-        echo "Error: dhcpd tidak jalan — lease $_mac ($_ip) tidak bisa dihapus via OMAPI" >&2
+        echo "Error: dhcpd not running — lease $_mac ($_ip) cannot be deleted via OMAPI" >&2
         exit 1
     fi
 }
@@ -393,7 +393,7 @@ cmd_kick_lease() {
 # Daftar lease AKTIF (IP, MAC, ends) — dari lease file, blok terakhir
 # per IP. Dipakai `show ipoe leases`.
 cmd_list_leases() {
-    [ -f "$DHCPD_LEASES" ] || { echo "tidak ada lease file: $DHCPD_LEASES"; exit 0; }
+    [ -f "$DHCPD_LEASES" ] || { echo "no lease file: $DHCPD_LEASES"; exit 0; }
     awk '
         /^lease / { ip=$2; state=""; hw=""; ends=""; }
         # Pola DIJANGKAR ke awal baris -- lihat find_lease_ip_for_mac
@@ -413,7 +413,7 @@ cmd_list_leases() {
                     n++;
                 }
             }
-            if (n == 0) print "(tidak ada lease aktif)";
+            if (n == 0) print "(no lease active)";
         }
     ' "$DHCPD_LEASES" 2>/dev/null | sort
     exit 0
@@ -424,7 +424,7 @@ cmd_list_leases() {
 # DAN exit 1 saat tidak ada yang cocok, sehingga hasilnya "0\n0".
 cmd_list_blocked() {
     if ! grep -q '^blocked-mac ' "$CONF" 2>/dev/null; then
-        echo "(tidak ada MAC diblokir)"
+        echo "(no MAC blocked)"
         exit 0
     fi
     grep '^blocked-mac ' "$CONF" 2>/dev/null | sed 's/^blocked-mac //' | sort -u
@@ -436,7 +436,7 @@ cmd_list_blocked() {
 # berhenti / OMAPI gagal) TIDAK menggagalkan kick — blokir tetap jalan
 # (klien tidak bisa renew / dapat lease baru), warning dicetak.
 cmd_kick() {
-    valid_mac "$1" || err "kick harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "kick must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     _was_running=0
     pgrep -x dhcpd >/dev/null 2>&1 && _was_running=1
@@ -445,15 +445,15 @@ cmd_kick() {
     if [ -n "$_ip" ]; then
         if [ "$_was_running" -eq 1 ]; then
             if omapi_free_lease "$_ip"; then
-                echo "ipoe kick: lease $_mac ($_ip) dibebaskan via OMAPI"
+                echo "ipoe kick: lease $_mac ($_ip) released via OMAPI"
             else
-                warn "kick: OMAPI gagal membebaskan lease $_mac ($_ip) — blokir tetap jalan (lease bebas saat kedaluwarsa)"
+                warn "kick: OMAPI failed to free lease $_mac ($_ip) — block still running (lease freed at expiry)"
             fi
         else
-            warn "kick: dhcpd tidak jalan — lease $_mac ($_ip) tidak dihapus via OMAPI (bebas saat kedaluwarsa); blokir tetap jalan"
+            warn "kick: dhcpd not running — lease $_mac ($_ip) not deleted via OMAPI (freed at expiry); blocking still runs"
         fi
     else
-        echo "ipoe kick: tidak ada lease aktif untuk $_mac"
+        echo "ipoe kick: no lease active for $_mac"
     fi
     # 2) Blokir MAC (idempotent) + regenerate + restart bila dhcpd jalan.
     touch_conf
@@ -465,20 +465,20 @@ cmd_kick() {
     if [ "$_was_running" -eq 1 ]; then
         server_stop >/dev/null 2>&1
         sleep 1
-        server_start || err "kick: dhcpd gagal restart sesudah blokir (config sudah regenerate)"
+        server_start || err "kick: dhcpd failed restart after block (config already regenerate)"
     fi
-    echo "ipoe kick: $_mac DIBLOKIR (deny booting) — tidak bisa dapat lease lagi (unblock: ipoe unblock $_mac)"
+    echo "ipoe kick: $_mac blocked (deny booting) — cannot can lease again (unblock: ipoe unblock $_mac)"
     exit 0
 }
 
 # UNBLOCK: hapus MAC dari blocked-mac + regenerate + restart bila jalan.
 cmd_unblock() {
-    valid_mac "$1" || err "unblock harus MAC (aa:bb:cc:dd:ee:ff): $1"
+    valid_mac "$1" || err "unblock must be MAC (aa:bb:cc:dd:ee:ff): $1"
     _mac=$(norm_mac "$1")
     _was_running=0
     pgrep -x dhcpd >/dev/null 2>&1 && _was_running=1
     if ! grep -q "^blocked-mac $_mac\$" "$CONF" 2>/dev/null; then
-        echo "ipoe unblock: $_mac tidak ada di daftar blokir"
+        echo "ipoe unblock: $_mac does not exist in list block"
         exit 0
     fi
     dellines "^blocked-mac $_mac\$" "blocked-mac $_mac" || exit 1
@@ -486,9 +486,9 @@ cmd_unblock() {
     if [ "$_was_running" -eq 1 ]; then
         server_stop >/dev/null 2>&1
         sleep 1
-        server_start || err "unblock: dhcpd gagal restart (config sudah regenerate)"
+        server_start || err "unblock: dhcpd failed restart (config already regenerate)"
     fi
-    echo "ipoe unblock: $_mac dibuka lagi (bisa dapat lease)"
+    echo "ipoe unblock: $_mac opened again (can can lease)"
     exit 0
 }
 
@@ -506,10 +506,10 @@ server_generate() {
     _allowed=""
     _n_ok=0; _n_bad=0
     if [ "$_rma" -eq 1 ]; then
-        [ -n "$_rs" ] || err "radius-mac-auth aktif tapi radius-server belum diset"
-        [ -n "$_rsec" ] || err "radius-mac-auth aktif tapi radius-secret belum diset"
-        valid_v4 "$_rs" || err "radius-server harus IPv4: $_rs"
-        [ -x "$RADIUS_CHECK" ] || [ -f "$RADIUS_CHECK" ] || err "helper RADIUS tidak ditemukan: $RADIUS_CHECK"
+        [ -n "$_rs" ] || err "radius-mac-auth active but radius-server not set yet"
+        [ -n "$_rsec" ] || err "radius-mac-auth active but radius-secret not set yet"
+        valid_v4 "$_rs" || err "radius-server must be IPv4: $_rs"
+        [ -x "$RADIUS_CHECK" ] || [ -f "$RADIUS_CHECK" ] || err "helper RADIUS not found: $RADIUS_CHECK"
         # Verifikasi tiap MAC ke RADIUS (PAP, User-Name = MAC).
         # Hanya yang Accept yang masuk allowlist (fail-closed).
         for _m in $(sed -n 's/^radius-mac //p' "$_intent" 2>/dev/null); do
@@ -517,27 +517,27 @@ server_generate() {
                 _allowed="$_allowed $_m"
                 _n_ok=$((_n_ok + 1))
             else
-                warn "radius-mac $_m DITOLAK / tidak terverifikasi RADIUS ($_rs) — dikeluarkan dari allowlist"
+                warn "radius-mac $_m rejected / not verified RADIUS ($_rs) — removed from allowlist"
                 _n_bad=$((_n_bad + 1))
             fi
         done
         if [ "$_n_ok" -eq 0 ]; then
-            err "radius-mac-auth aktif tapi NOL MAC lolos verifikasi RADIUS (declared: $((_n_ok + _n_bad)), ditolak/tak-terjangkau: $_n_bad) — generate dibatalkan, config lama dipertahankan"
+            err "radius-mac-auth active but ZERO MACs passed RADIUS verification (declared: $((_n_ok + _n_bad)), rejected/unreachable: $_n_bad) — generate aborted, old config kept"
         fi
-        echo "ipoe: RADIUS MAC-auth aktif ($_rs): $_n_ok MAC lolos, $_n_bad ditolak/tak-terjangkau"
+        echo "ipoe: RADIUS MAC-auth active ($_rs): $_n_ok MAC passes, $_n_bad rejected/tak-terjangkau"
     fi
     _tmp="$DHCPD_CONF.titian-tmp"
     # OMAPI key (digenerate sekali bila belum ada; dipakai omshell
     # untuk hapus lease saat kick). Key TIDAK PERNAH di-echo.
-    _omapi_key=$(get_omapi_key) || err "gagal siapkan omapi-key"
+    _omapi_key=$(get_omapi_key) || err "failed to prepare omapi-key"
     {
         echo "# dhcpd.conf generated by Titian (IPoE server) — do not edit by hand"
         echo "authoritative;"
         echo "default-lease-time 86400;"
         echo "max-lease-time 86400;"
         echo "log-facility local7;"
-        echo "# OMAPI (kick: hapus lease tanpa restart dhcpd). Port 7911"
-        echo "# mendengarkan *:7911 — dilindungi key hmac-md5 (omapi-key)."
+        echo "# OMAPI (kick: delete lease without restart dhcpd). Port 7911"
+        echo "# listen *:7911 — dilindungi key hmac-md5 (omapi-key)."
         echo "key omapi-key {"
         echo "  algorithm hmac-md5;"
         echo "  secret \"$_omapi_key\";"
@@ -545,8 +545,8 @@ server_generate() {
         echo "omapi-port 7911;"
         echo "omapi-key omapi-key;"
         if [ "$_rma" -eq 1 ]; then
-            echo "# RADIUS MAC-auth aktif (server $_rs): hanya MAC di bawah ini yang dapat lease."
-            echo "# Allowlist diverifikasi ke RADIUS saat generate (bukan per-request)."
+            echo "# RADIUS MAC-auth active (server $_rs): only MAC in this below that can lease."
+            echo "# Allowlist diverifikasi to RADIUS when generate (not per-request)."
             echo "class \"radius-allowed\" {"
             echo "  match hardware;"
             echo "}"
@@ -594,7 +594,7 @@ server_generate() {
         # atas allowlist (server tidak merespons klien itu sama sekali).
         _nblk=$(grep -c '^blocked-mac ' "$_intent" 2>/dev/null || echo 0)
         if [ "$_nblk" != "0" ] && [ -n "$_nblk" ]; then
-            echo "# MAC yang diblokir (kick) — tidak mendapat lease (deny booting)."
+            echo "# MAC that blocked (kick) — not mendapat lease (deny booting)."
             for _bm in $(sed -n 's/^blocked-mac //p' "$_intent" 2>/dev/null); do
                 _bname=$(printf '%s' "$_bm" | tr -d ':')
                 echo "host blocked-$_bname {"
@@ -606,7 +606,7 @@ server_generate() {
     } > "$_tmp" || die "cannot write $DHCPD_CONF"
     # Validasi sintaks sebelum pakai (gagal lantang, config lama aman).
     if [ -x "$DHCPD_BIN" ]; then
-        "$DHCPD_BIN" -t -cf "$_tmp" >/dev/null 2>&1 || { rm -f "$_tmp"; err "dhcpd.conf hasil generate TIDAK VALID (dhcpd -t gagal) — config lama dipertahankan"; }
+        "$DHCPD_BIN" -t -cf "$_tmp" >/dev/null 2>&1 || { rm -f "$_tmp"; err "dhcpd.conf invalid result generated (dhcpd -t failed) — old config kept"; }
     fi
     mv "$_tmp" "$DHCPD_CONF" || die "cannot write $DHCPD_CONF"
     touch "$DHCPD_LEASES" 2>/dev/null || true
@@ -654,11 +654,11 @@ server_status() {
     _nmac=$(grep '^radius-mac ' "$CONF" 2>/dev/null | wc -l | tr -d ' ')
     _nblk=$(grep '^blocked-mac ' "$CONF" 2>/dev/null | wc -l | tr -d ' ')
     if grep -q '^radius-mac-auth$' "$CONF" 2>/dev/null; then
-        echo "radius-mac-auth: aktif (server ${_rs:-unset}, $_nmac MAC dideklarasikan)"
+        echo "radius-mac-auth: active (server ${_rs:-unset}, $_nmac MAC declared)"
     else
-        echo "radius-mac-auth: nonaktif (DHCP terbuka)"
+        echo "radius-mac-auth: inactive (DHCP open)"
     fi
-    echo "blocked-mac: ${_nblk:-0} MAC diblokir (kick)"
+    echo "blocked-mac: ${_nblk:-0} MAC blocked (kick)"
 }
 
 case "$1" in

@@ -111,20 +111,20 @@ prev_del() {
 
 mirror_linux() {
     local f=/etc/sysctl.d/99-titian.conf
-    mkdir -p /etc/sysctl.d 2>/dev/null || { warn "tidak bisa mkdir /etc/sysctl.d"; return 0; }
+    mkdir -p /etc/sysctl.d 2>/dev/null || { warn "cannot mkdir /etc/sysctl.d"; return 0; }
     {
-        echo "# TITIAN — dikelola perintah 'system sysctl'; do not edit manual"
-        echo "# (diterapkan saat boot by systemd-sysctl; delete lewat 'no system sysctl <key>')"
+        echo "# TITIAN — managed by the command 'system sysctl'; do not edit manually"
+        echo "# (applied when boot by systemd-sysctl; delete via 'no system sysctl <key>')"
         if [ -f "$STATE" ]; then
             # grep exit 1 bila state kosong (semua key dihapus) — itu
             # BUKAN gagal tulis; jangan biarkan statusnya menggagalkan mv
             grep -v '^$' "$STATE" 2>/dev/null || true
         fi
-    } > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" || { warn "gagal tulis $f"; return 0; }
+    } > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" || { warn "failed to write $f"; return 0; }
 }
 mirror_freebsd() {
     local rc=/etc/sysctl.conf tmp
-    tmp=$(mktemp /tmp/titian-sysctl.XXXXXX) || { warn "gagal mktemp"; return 0; }
+    tmp=$(mktemp /tmp/titian-sysctl.XXXXXX) || { warn "mktemp failed"; return 0; }
     {
         if [ -f "$rc" ]; then
             awk '/^#-TITIAN-#/{skip=1; next} /^#-ENDTITIAN-#/{skip=0; next} !skip {print}' "$rc"
@@ -139,7 +139,7 @@ mirror_freebsd() {
     if [ -f "$rc" ]; then
         cp -f "$rc" /etc/sysctl.conf.titian-bak 2>/dev/null || true
     fi
-    cat "$tmp" > "$rc" 2>/dev/null || { warn "gagal tulis $rc"; rm -f "$tmp"; return 0; }
+    cat "$tmp" > "$rc" 2>/dev/null || { warn "failed to write $rc"; rm -f "$tmp"; return 0; }
     rm -f "$tmp"
 }
 mirror() { if [ "$OS" = "FreeBSD" ]; then mirror_freebsd; else mirror_linux; fi; }
@@ -147,64 +147,64 @@ mirror() { if [ "$OS" = "FreeBSD" ]; then mirror_freebsd; else mirror_linux; fi;
 sysctl_set() {
     # $1=key $2=value
     local key=$1 val=$2 cur
-    valid_key "$key" || err "key sysctl tidak valid (harus MIB bertitik, ex: net.ipv4.ip_forward): $key"
-    valid_value "$val" || err "nilai sysctl ditolak (kosong / mengandung karakter kontrol atau metakarakter shell): $val"
-    cur=$(sysctl -n "$key" 2>/dev/null) || err "key tidak dikenali kernel $OS ini: $key (kunci Linux net.ipv4.* tidak ada di FreeBSD dan sebaliknya)"
+    valid_key "$key" || err "invalid sysctl key (must be MIB dotted, e.g. net.ipv4.ip_forward): $key"
+    valid_value "$val" || err "value sysctl rejected (empty / contain character kontrol or metakarakter shell): $val"
+    cur=$(sysctl -n "$key" 2>/dev/null) || err "key not recognized by this $OS kernel: $key (Linux net.ipv4.* keys do not exist on FreeBSD and vice versa)"
     prev_set "$key"
     if [ "$OS" = "FreeBSD" ]; then
-        sysctl "$key=$val" >/dev/null 2>&1 || err "gagal set $key=$val (nilai di luar rentang yang diizinkan kernel?)"
+        sysctl "$key=$val" >/dev/null 2>&1 || err "failed to set $key=$val (value in outside range allowed kernel?)"
     else
-        sysctl -w "$key=$val" >/dev/null 2>&1 || err "gagal set $key=$val (nilai di luar rentang yang diizinkan kernel?)"
+        sysctl -w "$key=$val" >/dev/null 2>&1 || err "failed to set $key=$val (value in outside range allowed kernel?)"
     fi
     state_set "$key" "$val"
     mirror
-    echo "sysctl $key: $cur -> $val (live + persisten)"
+    echo "sysctl $key: $cur -> $val (live + persistent)"
 }
 sysctl_del() {
     # $1=key: hapus dari state+cermin; kembalikan nilai live semula bila tercatat
     local key=$1 prev
-    valid_key "$key" || err "key sysctl tidak valid: $key"
+    valid_key "$key" || err "invalid sysctl key: $key"
     prev=$(prev_get "$key")
     state_del "$key"
     prev_del "$key"
     mirror
     if [ -n "$prev" ]; then
         if [ "$OS" = "FreeBSD" ]; then
-            sysctl "$key=$prev" >/dev/null 2>&1 || warn "gagal kembalikan $key live ke $prev"
+            sysctl "$key=$prev" >/dev/null 2>&1 || warn "failed restore $key live to $prev"
         else
-            sysctl -w "$key=$prev" >/dev/null 2>&1 || warn "gagal kembalikan $key live ke $prev"
+            sysctl -w "$key=$prev" >/dev/null 2>&1 || warn "failed restore $key live to $prev"
         fi
-        echo "sysctl $key: deleted from mirror, value live dikembalikan to $prev"
+        echo "sysctl $key: deleted from mirror, value live restored to $prev"
     else
-        echo "sysctl $key: deleted from mirror; value live bertahan sampai reboot (boot berikutnya memakai default OS)"
+        echo "sysctl $key: deleted from mirror; live value persists until reboot (next boot uses the OS default)"
     fi
 }
 
 meaning() {
     # $1=key -> satu baris arti (kunci yang dikenal; sisanya "-")
     case "$1" in
-        net.ipv4.ip_forward|net.inet.ip.forwarding) echo "router wajib 1: kernel meneruskan paket antar interface; 0 = host biasa (endpoint)." ;;
-        net.ipv6.conf.all.forwarding|net.inet6.ip6.forwarding) echo "seperti ip_forward, untuk IPv6." ;;
-        net.ipv4.conf.all.rp_filter|net.ipv4.conf.default.rp_filter) echo "reverse-path filter: 1=strict (tolak paket dari jalur tak terduga — merusak routing asimetris), 2=loose (disarankan untuk router), 0=mati." ;;
-        net.core.netdev_max_backlog) echo "panjang antrean paket masuk sebelum diproses; naikkan bila drop RX saat burst." ;;
-        net.core.rmem_max|net.core.wmem_max) echo "buffer socket maksimum yang boleh diminta aplikasi (menaikkan ini saja tanpa tcp_rmem/tcp_wmem tidak berefek)." ;;
-        net.ipv4.tcp_rmem|net.ipv4.tcp_wmem) echo "buffer TCP min/default/maks (tiga angka); naikkan maks untuk sesi throughput tinggi/latensi tinggi (BGP jarak jauh, transfer besar)." ;;
-        net.inet.tcp.sendbuf_max|net.inet.tcp.recvbuf_max) echo "buffer TCP maksimum FreeBSD; naikkan untuk sesi throughput tinggi/latensi tinggi." ;;
-        net.ipv4.tcp_congestion_control) echo "algoritma congestion control TCP (cubic/bbr bila tersedia)." ;;
+        net.ipv4.ip_forward|net.inet.ip.forwarding) echo "router needs 1: kernel forwards packets between interfaces; 0 = plain host (endpoint)." ;;
+        net.ipv6.conf.all.forwarding|net.inet6.ip6.forwarding) echo "like ip_forward, for IPv6." ;;
+        net.ipv4.conf.all.rp_filter|net.ipv4.conf.default.rp_filter) echo "reverse-path filter: 1=strict (reject packets from unexpected paths — breaks asymmetric routing), 2=loose (recommended for routers), 0=off." ;;
+        net.core.netdev_max_backlog) echo "incoming packet queue length before processing; increase on RX drops during bursts." ;;
+        net.core.rmem_max|net.core.wmem_max) echo "maximum socket buffer an application may request (raising only this without tcp_rmem/tcp_wmem has no effect)." ;;
+        net.ipv4.tcp_rmem|net.ipv4.tcp_wmem) echo "TCP buffer min/default/max (three numbers); raise max for high-throughput/high-latency sessions (long-distance BGP, large transfers)." ;;
+        net.inet.tcp.sendbuf_max|net.inet.tcp.recvbuf_max) echo "maximum FreeBSD TCP buffer; raise for high-throughput/high-latency sessions." ;;
+        net.ipv4.tcp_congestion_control) echo "TCP congestion control algorithm (cubic/bbr if available)." ;;
         *) echo "-" ;;
     esac
 }
 sysctl_show() {
-    echo "Sysctl that dikelola Titian ($OS) — value live current:"
+    echo "Sysctl managed by Titian ($OS) — current live values:"
     if [ ! -s "$STATE" ]; then
-        echo "  (none yet — pakai 'system sysctl <key> <value>' for menambah)"
+        echo "  (none yet — use 'system sysctl <key> <value>' for menambah)"
         return 0
     fi
     while IFS='=' read -r k v; do
         [ -n "$k" ] || continue
         live=$(sysctl -n "$k" 2>/dev/null || echo "?")
-        echo "  $k = $live  (tersimpan: $v)"
-        echo "    arti: $(meaning "$k")"
+        echo "  $k = $live (saved: $v)"
+        echo "    meaning: $(meaning "$k")"
     done < "$STATE"
 }
 sysctl_apply() {

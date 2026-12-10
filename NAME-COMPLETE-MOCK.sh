@@ -37,42 +37,42 @@ bad() { echo "FAIL: $*"; fail=1; FAILN=$((FAILN + 1)); }
 expect0() { # expect0 <label> <cmd...>
     _l="$1"; shift
     if "$@" >/tmp/namecomp-out 2>&1; then ok "$_l (rc=0)"
-    else bad "$_l (rc=$?, harus 0)"; cat /tmp/namecomp-out; fi
+    else bad "$_l (rc=$?, must be 0)"; cat /tmp/namecomp-out; fi
 }
 expect33() { # expect33 <label> <cmd...>
     _l="$1"; shift
-    if "$@" >/tmp/namecomp-out 2>&1; then bad "$_l (rc=0, harus 33)"; cat /tmp/namecomp-out
+    if "$@" >/tmp/namecomp-out 2>&1; then bad "$_l (rc=0, must be 33)"; cat /tmp/namecomp-out
     else _rc=$?; if [ "$_rc" = 33 ]; then ok "$_l (rc=33: $(head -1 /tmp/namecomp-out))"
-        else bad "$_l (rc=$_rc, harus 33)"; cat /tmp/namecomp-out; fi; fi
+        else bad "$_l (rc=$_rc, must be 33)"; cat /tmp/namecomp-out; fi; fi
 }
 expect33msg() { # expect33msg <label> <substring> <cmd...>
     _l="$1"; _m="$2"; shift 2
-    if "$@" >/tmp/namecomp-out 2>&1; then bad "$_l (rc=0, harus 33)"; cat /tmp/namecomp-out
-    else _rc=$?; if [ "$_rc" = 33 ] && grep -qF -- "$_m" /tmp/namecomp-out; then ok "$_l (rc=33 + pesan: $_m)"
-        else bad "$_l (rc=$_rc / pesan tidak memuat: $_m)"; cat /tmp/namecomp-out; fi; fi
+    if "$@" >/tmp/namecomp-out 2>&1; then bad "$_l (rc=0, must be 33)"; cat /tmp/namecomp-out
+    else _rc=$?; if [ "$_rc" = 33 ] && grep -qF -- "$_m" /tmp/namecomp-out; then ok "$_l (rc=33 + message: $_m)"
+        else bad "$_l (rc=$_rc / message not load: $_m)"; cat /tmp/namecomp-out; fi; fi
 }
 expect_file() { # expect_file <label> <file> <pola-tetap>
     _l="$1"; _f="$2"; _p="$3"
-    if grep -qF -- "$_p" "$_f" 2>/dev/null; then ok "$_l (memuat: $_p)"
-    else bad "$_l (TIDAK memuat: $_p)"; fi
+    if grep -qF -- "$_p" "$_f" 2>/dev/null; then ok "$_l (load: $_p)"
+    else bad "$_l (NOT load: $_p)"; fi
 }
 expect_not_file() { # expect_not_file <label> <file> <pola-tetap>
     _l="$1"; _f="$2"; _p="$3"
-    if grep -qF -- "$_p" "$_f" 2>/dev/null; then bad "$_l (masih memuat: $_p)"
-    else ok "$_l (tidak memuat: $_p)"; fi
+    if grep -qF -- "$_p" "$_f" 2>/dev/null; then bad "$_l (still loading: $_p)"
+    else ok "$_l (not load: $_p)"; fi
 }
 expect_count() { # expect_count <label> <file> <pola> <jumlah>
     _l="$1"; _f="$2"; _p="$3"; _n="$4"
     _c=$(grep -cF -- "$_p" "$_f" 2>/dev/null || true)
     [ -z "$_c" ] && _c=0
-    if [ "$_c" = "$_n" ]; then ok "$_l (jumlah=$_c)"
-    else bad "$_l (jumlah=$_c, harus $_n)"; fi
+    if [ "$_c" = "$_n" ]; then ok "$_l (number=$_c)"
+    else bad "$_l (number=$_c, must be $_n)"; fi
 }
 expect_md5() { # expect_md5 <label> <file> <md5>
     _l="$1"; _f="$2"; _m="$3"
     _g=$(md5sum "$_f" 2>/dev/null | awk '{print $1}')
     if [ "$_g" = "$_m" ]; then ok "$_l (md5=$_g)"
-    else bad "$_l (md5=$_g, harus $_m)"; fi
+    else bad "$_l (md5=$_g, must be $_m)"; fi
 }
 setup_state() { # setup_state — state contoh: 2 checkpoint (+ .last-save),
     # 3 community list, export+import community, 2 neighbor + 2 protoname
@@ -127,64 +127,64 @@ setup_state
 _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/titian-checkpoint-names.sh" 2>/dev/null)
 if [ "$_out" = "2026-11-19
 2026-11-20" ]; then ok "B-ckpt-dua-nama (urut, .last-save disembunyikan)"
-else bad "B-ckpt-dua-nama (keluar: [$_out])"; fi
+else bad "B-ckpt-two-name (exit: [$_out])"; fi
 _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/titian-comm-lists.sh" 2>/dev/null)
 if [ "$_out" = "CUST_A
 CUST_B
 NOEXP" ]; then ok "B-comm-lists-tiga-nama (urut)"
-else bad "B-comm-lists-tiga-nama (keluar: [$_out])"; fi
+else bad "B-comm-lists-three-name (exit: [$_out])"; fi
 _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/titian-comm-values.sh" 2>/dev/null)
 if [ "$_out" = "64512:300
 64512:301
 large:64512:1:500
 no-export
 rt:64512:400" ]; then ok "B-comm-values-lima (reverse-map std+wellknown+rt+large, dedup)"
-else bad "B-comm-values-lima (keluar: [$_out])"; fi
+else bad "B-comm-values-five (exit: [$_out])"; fi
 _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/titian-bgp-protocols.sh" 2>/dev/null)
 if [ "$_out" = "bgp_AS1194
 bgp_RB3011" ]; then ok "B-protonames-dua (urut)"
-else bad "B-protonames-dua (keluar: [$_out])"; fi
+else bad "B-protonames-two (exit: [$_out])"; fi
 _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/titian-bgp-neighbors.sh" 2>/dev/null)
 if [ "$_out" = "10.99.40.2
 10.99.40.3" ]; then ok "B-neighbors-dua-ip (urut)"
-else bad "B-neighbors-dua-ip (keluar: [$_out])"; fi
+else bad "B-neighbors-two-ip (exit: [$_out])"; fi
 rm -rf "$ST"; mkdir -p "$ST"
 for _h in titian-checkpoint-names.sh titian-comm-lists.sh titian-comm-values.sh titian-bgp-protocols.sh titian-bgp-neighbors.sh; do
     _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/$_h" 2>/dev/null; echo "rc=$?")
-    if [ "$_out" = "rc=0" ]; then ok "B-helper-kosong-$_h (state kosong, rc=0)"
-    else bad "B-helper-kosong-$_h (keluar: [$_out])"; fi
+    if [ "$_out" = "rc=0" ]; then ok "B-helper-empty-$_h (state empty, rc=0)"
+    else bad "B-helper-empty-$_h (exit: [$_out])"; fi
 done
 rm -rf "$ST"
 for _h in titian-checkpoint-names.sh titian-comm-lists.sh titian-comm-values.sh titian-bgp-protocols.sh titian-bgp-neighbors.sh; do
     _out=$(TITIAN_STATE_ROOT="$ST" sh "$S/$_h" 2>/dev/null; echo "rc=$?")
-    if [ "$_out" = "rc=0" ]; then ok "B-helper-hilang-$_h (state tidak ada, rc=0)"
-    else bad "B-helper-hilang-$_h (keluar: [$_out])"; fi
+    if [ "$_out" = "rc=0" ]; then ok "B-helper-gone-$_h (state does not exist, rc=0)"
+    else bad "B-helper-gone-$_h (exit: [$_out])"; fi
 done
 
 # ================= C. checkpoint LOUD rejection =================
 echo "===== C. checkpoint-loud ====="
 setup_state
-expect33msg "C-rollback-tidak-ada" "checkpoint tidak ada: CKPT-TIDAK-ADA" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" rollback CKPT-TIDAK-ADA
-expect33msg "C-rollback-sebut-tersedia" "yang tersedia: 2026-11-19 2026-11-20" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" rollback CKPT-TIDAK-ADA
-expect33msg "C-delete-tidak-ada" "checkpoint tidak ada: CKPT-TIDAK-ADA" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" delete CKPT-TIDAK-ADA
-expect33msg "C-delete-sebut-tersedia" "yang tersedia: 2026-11-19 2026-11-20" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" delete CKPT-TIDAK-ADA
+expect33msg "C-rollback-tidak-ada" "checkpoint does not exist: CKPT-not-exists" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" rollback CKPT-TIDAK-ADA
+expect33msg "C-rollback-sebut-tersedia" "available: 2026-11-19 2026-11-20" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" rollback CKPT-TIDAK-ADA
+expect33msg "C-delete-tidak-ada" "checkpoint does not exist: CKPT-not-exists" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" delete CKPT-TIDAK-ADA
+expect33msg "C-delete-sebut-tersedia" "available: 2026-11-19 2026-11-20" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" delete CKPT-TIDAK-ADA
 expect0 "C-delete-ada" env TITIAN_STATE_ROOT="$ST" sh "$CKPT" delete 2026-11-19
-if [ ! -d "$ST/checkpoints/2026-11-19" ] && [ -d "$ST/checkpoints/2026-11-20" ]; then ok "C-delete-ada-hapus-dir (2026-11-19 hilang, 2026-11-20 utuh)"
-else bad "C-delete-ada-hapus-dir (dir 2026-11-19 masih ada / 2026-11-20 hilang)"; fi
+if [ ! -d "$ST/checkpoints/2026-11-19" ] && [ -d "$ST/checkpoints/2026-11-20" ]; then ok "C-delete-exists-delete-dir (2026-11-19 gone, 2026-11-20 intact)"
+else bad "C-delete-exists-delete-dir (dir 2026-11-19 still exists / 2026-11-20 gone)"; fi
 # rollback ke nama yang ada DIUJI di seksi G (mesin ter-wipe, tanpa konfd).
-echo "INFO: rollback <nama-ada> diuji di seksi G (bukan di sini)"
+echo "INFO: rollback <name-exists> tested in section G (not here)"
 
 # ================= D. community LOUD rejection =================
 echo "===== D. comm-loud ====="
 setup_state
-expect33msg "D-listdel-tidak-ada" "community list tidak ada: LIST_TIDAK_ADA" env TITIAN_STATE_ROOT="$ST" sh "$COMM" list-del LIST_TIDAK_ADA
-expect33msg "D-listdel-sebut-tersedia" "yang tersedia: CUST_A CUST_B NOEXP" env TITIAN_STATE_ROOT="$ST" sh "$COMM" list-del LIST_TIDAK_ADA
-expect33msg "D-exportdel-tidak-ada" "community tidak ada di export: 64512:999" env TITIAN_STATE_ROOT="$ST" sh "$COMM" export-del 64512:999
-expect33msg "D-exportdel-sebut-tersedia" "yang tersedia:" env TITIAN_STATE_ROOT="$ST" sh "$COMM" export-del 64512:999
-expect33msg "D-importdel-tidak-ada" "tidak ada match import untuk 64512:999" env TITIAN_STATE_ROOT="$ST" sh "$COMM" import-del 64512:999
-expect33msg "D-importdel-sebut-tersedia" "yang tersedia:" env TITIAN_STATE_ROOT="$ST" sh "$COMM" import-del 64512:999
+expect33msg "D-listdel-tidak-ada" "community list does not exist: LIST_TIDAK_ADA" env TITIAN_STATE_ROOT="$ST" sh "$COMM" list-del LIST_TIDAK_ADA
+expect33msg "D-listdel-sebut-tersedia" "available: CUST_A CUST_B NOEXP" env TITIAN_STATE_ROOT="$ST" sh "$COMM" list-del LIST_TIDAK_ADA
+expect33msg "D-exportdel-tidak-ada" "community does not exist in export: 64512:999" env TITIAN_STATE_ROOT="$ST" sh "$COMM" export-del 64512:999
+expect33msg "D-exportdel-sebut-tersedia" "available:" env TITIAN_STATE_ROOT="$ST" sh "$COMM" export-del 64512:999
+expect33msg "D-importdel-tidak-ada" "no match import for 64512:999" env TITIAN_STATE_ROOT="$ST" sh "$COMM" import-del 64512:999
+expect33msg "D-importdel-sebut-tersedia" "available:" env TITIAN_STATE_ROOT="$ST" sh "$COMM" import-del 64512:999
 # delete yang ADA tidak diuji di mock (memanggil apply -> bird check/generate, butuh bird live)
-echo "INFO: list-del/export-del/import-del <nama-ada> tidak diuji di mock (apply butuh bird live)"
+echo "INFO: list-del/export-del/import-del <name-exists> not tested in mock (apply requires bird live)"
 
 # ================= E. XML completion + verify.py =================
 echo "===== E. xml-verify ====="
@@ -205,13 +205,13 @@ expect_file "E-var-act-commvalues" "$XML/startup.xml" 'titian-comm-values.sh'
 expect_file "E-var-act-protonames" "$XML/startup.xml" 'titian-bgp-protocols.sh'
 expect_file "E-var-act-neighbors" "$XML/startup.xml" 'titian-bgp-neighbors.sh'
 # negatif: nama BARU yang diciptakan user TIDAK diberi completion
-if grep -A3 'COMMAND name="checkpoint save"' "$XML/en-checkpoint.xml" | grep -q 'completion='; then bad "E-negatif-ckpt-save (checkpoint save TIDAK boleh completion)"
-else ok "E-negatif-ckpt-save (checkpoint save tanpa completion — nama baru)"; fi
-if grep -A3 'COMMAND name="community list add"' "$XML/bird.xml" | grep -q 'completion='; then bad "E-negatif-list-add (community list add TIDAK boleh completion)"
-else ok "E-negatif-list-add (community list add tanpa completion — nama baru)"; fi
+if grep -A3 'COMMAND name="checkpoint save"' "$XML/en-checkpoint.xml" | grep -q 'completion='; then bad "E-negatif-ckpt-save (checkpoint save must not completion)"
+else ok "E-negatif-ckpt-save (checkpoint save without completion — new name)"; fi
+if grep -A3 'COMMAND name="community list add"' "$XML/bird.xml" | grep -q 'completion='; then bad "E-negatif-list-add (community list add must not completion)"
+else ok "E-negatif-list-add (community list add without completion — new name)"; fi
 _vout=$(cd "$HOME/workspace/titian-bsdRP-xml" && python3 verify.py 2>&1)
 echo "$_vout" | grep -q "VERIFIKASI OK: NOL error" && ok "E-verify-nol-error" || bad "E-verify-nol-error: $_vout"
-echo "$_vout" | grep -q "COMMAND unik (view+nama): 2156" && ok "E-command-2156-tetap" || bad "E-command-2156-tetap: $(echo "$_vout" | grep COMMAND)"
+echo "$_vout" | grep -q "COMMAND unique (view+name): 2156" && ok "E-command-2156-still" || bad "E-command-2156-still: $(echo "$_vout" | grep COMMAND)"
 
 # ================= F. regresi mock batch lama =================
 echo "===== F. regresi ====="
@@ -258,15 +258,15 @@ printf '#-GLOBAL-#\nrouter id 10.99.40.1;\n' > "$ST/checkpoints/2026-11-20/bird.
 _BIRDLIVE=/tmp/namecomp-rb-bird.conf; rm -f "$_BIRDLIVE"
 rm -f /tmp/konfd.socket
 PATH="$_GBIN:$PATH" TITIAN_ROOT="$_GROOT" TITIAN_OS="FreeBSD" TITIAN_STATE_ROOT="$ST" TITIAN_BIRD_LIVE_CONF="$_BIRDLIVE" sh "$CKPT" rollback 2026-11-20 > /tmp/namecomp-rb.out 2>&1; _rc=$?
-[ "$_rc" = "0" ] && ok "G-rollback-wiped-rc0 (rc=0, bukan 33 konfd)" || { bad "G-rollback-wiped-rc0 (rc=$_rc, harus 0)"; cat /tmp/namecomp-rb.out; }
-grep -q "prune objek live DILEWATI" /tmp/namecomp-rb.out && ok "G-rollback-warning-prune (warning lantang tampil)" || bad "G-rollback-warning-prune (warning TIDAK tampil)"
-[ -f "$ST/startup-config" ] && cmp -s "$ST/startup-config" "$ST/checkpoints/2026-11-20/running-config" && ok "G-rollback-startup-dipulihkan (startup-config == running-config titik)" || bad "G-rollback-startup-dipulihkan (startup-config TIDAK sama dengan titik)"
-[ -f "$_BIRDLIVE" ] && grep -q "#-GLOBAL-#" "$_BIRDLIVE" && ok "G-rollback-bird-dipulihkan (bird.conf live == titik)" || bad "G-rollback-bird-dipulihkan (bird.conf live TIDAK dipulihkan)"
-grep -q "^last_rollback_wib=" "$ST/checkpoints/2026-11-20/meta" && ok "G-rollback-meta-dicatat (last_rollback_wib di meta titik)" || bad "G-rollback-meta-dicatat (last_rollback_wib TIDAK ada di meta)"
+[ "$_rc" = "0" ] && ok "G-rollback-wiped-rc0 (rc=0, not 33 konfd)" || { bad "G-rollback-wiped-rc0 (rc=$_rc, must be 0)"; cat /tmp/namecomp-rb.out; }
+grep -q "prune objek live DILEWATI" /tmp/namecomp-rb.out && ok "G-rollback-warning-prune (warning clearly shown)" || bad "G-rollback-warning-prune (warning not shown)"
+[ -f "$ST/startup-config" ] && cmp -s "$ST/startup-config" "$ST/checkpoints/2026-11-20/running-config" && ok "G-rollback-startup-restored (startup-config == running-config checkpoint)" || bad "G-rollback-startup-restored (startup-config not same with checkpoint)"
+[ -f "$_BIRDLIVE" ] && grep -q "#-GLOBAL-#" "$_BIRDLIVE" && ok "G-rollback-bird-restored (bird.conf live == checkpoint)" || bad "G-rollback-bird-restored (bird.conf live not restored)"
+grep -q "^last_rollback_wib=" "$ST/checkpoints/2026-11-20/meta" && ok "G-rollback-meta-recorded (last_rollback_wib in meta checkpoint)" || bad "G-rollback-meta-recorded (last_rollback_wib does not exist in meta)"
 # kontrol negatif: checkpoint tanpa running-config TETAP ditolak rc 33
 mkdir -p "$ST/checkpoints/rusak-1"
 PATH="$_GBIN:$PATH" TITIAN_ROOT="$_GROOT" TITIAN_OS="FreeBSD" TITIAN_STATE_ROOT="$ST" TITIAN_BIRD_LIVE_CONF="$_BIRDLIVE" sh "$CKPT" rollback rusak-1 > /tmp/namecomp-rb2.out 2>&1; _rc=$?
-[ "$_rc" = "33" ] && grep -q "checkpoint rusak" /tmp/namecomp-rb2.out && ok "G-rollback-rusak-tetap-33 (guard checkpoint rusak utuh)" || bad "G-rollback-rusak-tetap-33 (rc=$_rc, harus 33 + pesan checkpoint rusak)"
+[ "$_rc" = "33" ] && grep -q "checkpoint rusak" /tmp/namecomp-rb2.out && ok "G-rollback-broken-still-33 (guard checkpoint broken intact)" || bad "G-rollback-broken-still-33 (rc=$_rc, must be 33 + checkpoint message broken)"
 rm -f /tmp/konfd.socket "$_BIRDLIVE"; rm -rf "$_GROOT" "$_GBIN"
 
 # ================= H. rollback memulihkan intent + bird.conf lengkap (lapis 2, 20 Nov 2026) =================
@@ -373,7 +373,7 @@ _HBIRDLIVE="$ST/bird.conf"; rm -f "$_HBIRDLIVE"
 printf '#-GLOBAL-#\nrouter id 10.99.40.1;\n#-BGP-#\n#-ENDBGP-#\n' > "$_HBIRDLIVE"
 rm -f /tmp/konfd.socket
 H_STATE_ROOT="$ST" H_SBIN="$S" H_BIRDLIVE="$_HBIRDLIVE" PATH="$_HBIN:$PATH" TITIAN_ROOT="$_HROOT" TITIAN_OS="FreeBSD" TITIAN_STATE_ROOT="$ST" TITIAN_CFG_DIR="$_HCFG" TITIAN_BIRD_LIVE_CONF="$_HBIRDLIVE" sh "$CKPT" rollback 2026-11-20 > /tmp/namecomp-h.out 2>&1; _rc=$?
-[ "$_rc" = "0" ] && ok "H-rollback-intent-rc0 (rc=0)" || { bad "H-rollback-intent-rc0 (rc=$_rc, harus 0)"; cat /tmp/namecomp-h.out; }
+[ "$_rc" = "0" ] && ok "H-rollback-intent-rc0 (rc=0)" || { bad "H-rollback-intent-rc0 (rc=$_rc, must be 0)"; cat /tmp/namecomp-h.out; }
 # intent dipulihkan lengkap (bukan import all)
 expect_file "H-intent-import-filter" "$ST/bgp.conf" "neighbor 10.99.40.2 import filter F-RB3011-IN"
 expect_not_file "H-intent-tanpa-import-all" "$ST/bgp.conf" "neighbor 10.99.40.2 import all"
@@ -397,12 +397,12 @@ printf '#-GLOBAL-#\nrouter id 10.99.40.1;\n#-BGP-#\n#-ENDBGP-#\n' > "$ST/checkpo
 rm -f "$ST/bgp.conf" "$ST/startup-config"
 rm -f /tmp/konfd.socket
 H_STATE_ROOT="$ST" H_SBIN="$S" H_BIRDLIVE="$_HBIRDLIVE" PATH="$_HBIN:$PATH" TITIAN_ROOT="$_HROOT" TITIAN_OS="FreeBSD" TITIAN_STATE_ROOT="$ST" TITIAN_CFG_DIR="$_HCFG2" TITIAN_BIRD_LIVE_CONF="$_HBIRDLIVE" sh "$CKPT" rollback lama-1 > /tmp/namecomp-h2.out 2>&1; _rc=$?
-[ "$_rc" = "0" ] && ok "H-rollback-lama-rc0 (checkpoint lama tetap rollback, rc=0)" || { bad "H-rollback-lama-rc0 (rc=$_rc, harus 0)"; cat /tmp/namecomp-h2.out; }
-grep -q "tidak menyimpan intent" /tmp/namecomp-h2.out && ok "H-rollback-lama-warning (warning fallback intent tampil)" || bad "H-rollback-lama-warning (warning fallback TIDAK tampil)"
+[ "$_rc" = "0" ] && ok "H-rollback-old-rc0 (old checkpoint still rolls back, rc=0)" || { bad "H-rollback-old-rc0 (rc=$_rc, must be 0)"; cat /tmp/namecomp-h2.out; }
+grep -q "tidak menyimpan intent" /tmp/namecomp-h2.out && ok "H-rollback-old-warning (warning fallback intent shown)" || bad "H-rollback-old-warning (warning fallback not shown)"
 rm -f /tmp/konfd.socket "$_HBIRDLIVE"; rm -rf "$_HROOT" "$_HBIN" "$_HCFG" "$_HCFG2"
 
 # ================= RINGKASAN =================
 echo "----------------------------------------"
 echo "NAME-COMPLETE-MOCK: PASS=$PASSN FAIL=$FAILN"
-[ "$fail" -eq 0 ] && echo "HASIL: SEMUA LOLOS" || echo "HASIL: ADA YANG GAGAL"
+[ "$fail" -eq 0 ] && echo "RESULT: ALL passes" || echo "RESULT: EXISTS that failed"
 exit $fail

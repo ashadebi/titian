@@ -227,7 +227,7 @@ bird_label() {
     [ -n "$_v" ] && [ "$_v" != "unknown" ] && { echo "BIRD $_v"; return 0; }
     _var=$(bird_variant)
     [ -n "$_var" ] && [ "$_var" != "none" ] && { echo "BIRD $_var"; return 0; }
-    echo "BIRD (belum jalan)"
+    echo "BIRD (not yet running)"
 }
 
 is_bird_running() {
@@ -265,7 +265,7 @@ set_intent() {
     _tmp="$INTENT.tmp.$$"
     grep -v "^$1 " "$INTENT" > "$_tmp" 2>/dev/null || true
     printf '%s %s\n' "$1" "$2" >> "$_tmp"
-    mv "$_tmp" "$INTENT" || err "gagal tulis $INTENT"
+    mv "$_tmp" "$INTENT" || err "failed to write $INTENT"
     touch "$DIRTY" 2>/dev/null || true
 }
 
@@ -321,7 +321,7 @@ check_exclusion() {
                 exit 33
             fi
             ;;
-        *) err "check-exclusion butuh: bird|frr|commit" ;;
+        *) err "check-exclusion requires: bird|frr|commit" ;;
     esac
     return 0
 }
@@ -388,7 +388,7 @@ marker_of() {
         bmp)      echo "BMP" ;;
         babel)    echo "BABEL" ;;
         l3vpn)    echo "L3VPN" ;;
-        *)        err "section tidak dikenal: $1 (function|filter|protocol|static|bgp|ospf|direct|bfd|rip|pipe|global|aggregator|mrt|radv|rpki|bmp|babel|l3vpn)" ;;
+        *)        err "unknown section: $1 (function|filter|protocol|static|bgp|ospf|direct|bfd|rip|pipe|global|aggregator|mrt|radv|rpki|bmp|babel|l3vpn)" ;;
     esac
 }
 
@@ -400,10 +400,10 @@ render() {
     em="#-END${mark}-#"
     conf=$(conf_path)
     src="$STATE_ROOT/bird.d/$section.conf"
-    [ -f "$src" ] || err "sumber section tidak ada: $src"
-    [ -f "$conf" ] || err "bird.conf tidak ada: $conf"
-    grep -qF -- "$sm" "$conf" || err "marker $sm tidak ditemukan di $conf"
-    grep -qF -- "$em" "$conf" || err "marker $em tidak ditemukan di $conf"
+    [ -f "$src" ] || err "source section does not exist: $src"
+    [ -f "$conf" ] || err "bird.conf does not exist: $conf"
+    grep -qF -- "$sm" "$conf" || err "marker $sm not found in $conf"
+    grep -qF -- "$em" "$conf" || err "marker $em not found in $conf"
     awk -v sm="$sm" -v em="$em" -v src="$src" '
         $0 == sm { print; while ((getline line < src) > 0) print line; skip = 1; next }
         $0 == em { skip = 0; print; next }
@@ -415,7 +415,7 @@ render() {
 do_check() {
     # $1=section: render + validasi varian + parse saja, tanpa tulis
     local section=$1 tmp bird
-    tmp=$(mktemp /tmp/titian-bird-check.XXXXXX) || err "gagal mktemp"
+    tmp=$(mktemp /tmp/titian-bird-check.XXXXXX) || err "mktemp failed"
     render "$section" > "$tmp" || { rm -f "$tmp"; exit 33; }
     validate_config "$tmp" || { rm -f "$tmp"; exit 33; }
     bird=$(bird_bin)
@@ -424,7 +424,7 @@ do_check() {
         rm -f "$tmp"
         return 0
     else
-        echo "parse Failed: section $section (no  perubahan diterapkan)" >&2
+        echo "parse Failed: section $section (no changes applied)" >&2
         rm -f "$tmp"
         exit 33
     fi
@@ -433,23 +433,23 @@ do_check() {
 do_generate() {
     # $1=section: render -> validasi varian -> backup -> parse -> terap -> birdc configure
     local section=$1 tmp bird birdc conf bakdir ts
-    tmp=$(mktemp /tmp/titian-bird-gen.XXXXXX) || err "gagal mktemp"
+    tmp=$(mktemp /tmp/titian-bird-gen.XXXXXX) || err "mktemp failed"
     render "$section" > "$tmp" || { rm -f "$tmp"; exit 33; }
     validate_config "$tmp" || { rm -f "$tmp"; exit 33; }
     bird=$(bird_bin)
     if ! out=$("$bird" -p -c "$tmp" 2>&1); then
         echo "$out" >&2
-        echo "parse Failed: section $section (no  perubahan diterapkan)" >&2
+        echo "parse Failed: section $section (no changes applied)" >&2
         rm -f "$tmp"
         exit 33
     fi
     conf=$(conf_path)
     bakdir="$STATE_ROOT/bird-backup"
-    mkdir -p "$bakdir" || err "gagal mkdir $bakdir"
+    mkdir -p "$bakdir" || err "failed to mkdir $bakdir"
     ts=$(date +%Y%m%d-%H%M%S)
-    cp -f "$conf" "$bakdir/bird.conf.$ts" || { rm -f "$tmp"; err "gagal backup $conf"; }
+    cp -f "$conf" "$bakdir/bird.conf.$ts" || { rm -f "$tmp"; err "failed to back up $conf"; }
     cp -f "$conf" "$bakdir/bird.conf.bak"
-    cat "$tmp" > "$conf" || { rm -f "$tmp"; err "gagal tulis $conf (backup: $bakdir/bird.conf.$ts)"; }
+    cat "$tmp" > "$conf" || { rm -f "$tmp"; err "failed to write $conf (backup: $bakdir/bird.conf.$ts)"; }
     rm -f "$tmp"
     # Cerminkan ke /cfg/local (Temuan 4) — best-effort, tidak pernah
     # menggagalkan generate.
@@ -462,7 +462,7 @@ do_generate() {
     # tertulis di scratch, daemon live TIDAK BOLEH dikonfigurasi ulang
     # dari file itu — itu persis yang merusak bird.conf live di B16.
     if [ "$conf" != "$(live_conf_path)" ]; then
-        echo "scratch mode — lewati birdc configure (config tertulis di $conf, bukan bird.conf live)"
+        echo "scratch mode — skip birdc configure (config written in $conf, not bird.conf live)"
     # `birdc configure` hanya bila bird JALAN — sesudah bird berhenti
     # (mis. commit `no router bird enable` saat switch ke FRR) birdc
     # hanya mencetak peringatan "Unable to connect to server control
@@ -473,11 +473,11 @@ do_generate() {
         out=$("$birdc" $(birdc_sock) configure 2>&1); rc=$?
         echo "$out" | grep -v '^BIRD'
         if [ "$rc" -ne 0 ]; then
-            echo "Warning: birdc configure failed (config already tertulis; backup: $bakdir/bird.conf.$ts)" >&2
+            echo "Warning: birdc configure failed (config already written; backup: $bakdir/bird.conf.$ts)" >&2
             exit 33
         fi
     else
-        echo "bird tidak jalan — lewati birdc configure (config tertulis + ter-parse; bird membacanya saat start berikutnya)"
+        echo "bird not running — skipping birdc configure (config written + parsed; bird reads it at next start)"
     fi
 }
 
@@ -502,14 +502,14 @@ do_set_threads() {
     # §2c: `threads` hanya bird3. Generator tidak pernah menulisnya
     # kecuali user mengaturnya eksplisit di sini.
     local n=$1 variant bver conf
-    case "$n" in ''|*[!0-9]*) err "threads harus bilangan 1-32: $n" ;; esac
-    [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le 32 ] 2>/dev/null || err "threads harus bilangan 1-32: $n"
+    case "$n" in ''|*[!0-9]*) err "threads must be a number 1-32: $n" ;; esac
+    [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le 32 ] 2>/dev/null || err "threads must be a number 1-32: $n"
     variant=$(bird_variant); bver=$(bird_version)
     [ "$variant" = "none" ] && err "no BIRD installed in this image (build with BIRD_VERSION=2 or 3)"
     [ "$variant" = "3" ] || err "'threads' is a BIRD 3 option; this image runs BIRD $bver"
     conf=$(conf_path)
-    [ -f "$conf" ] || err "bird.conf tidak ada: $conf"
-    _tmp=$(mktemp /tmp/titian-bird-threads.XXXXXX) || err "gagal mktemp"
+    [ -f "$conf" ] || err "bird.conf does not exist: $conf"
+    _tmp=$(mktemp /tmp/titian-bird-threads.XXXXXX) || err "mktemp failed"
     if grep -q '^threads [0-9][0-9]*;' "$conf"; then
         sed "s/^threads [0-9][0-9]*;/threads $n;/" "$conf" > "$_tmp"
     else
@@ -519,23 +519,23 @@ do_set_threads() {
     validate_config "$_tmp" || { rm -f "$_tmp"; exit 33; }
     if ! out=$("$(bird_bin)" -p -c "$_tmp" 2>&1); then
         echo "$out" >&2; rm -f "$_tmp"
-        err "parse GAGAL: threads $n (bird.conf tidak diubah)"
+        err "parse failed: threads $n (bird.conf not changed)"
     fi
     cp -f "$conf" "$STATE_ROOT/bird-backup/bird.conf.threads-bak" 2>/dev/null || true
-    cat "$_tmp" > "$conf" || { rm -f "$_tmp"; err "gagal tulis $conf"; }
+    cat "$_tmp" > "$conf" || { rm -f "$_tmp"; err "failed to write $conf"; }
     rm -f "$_tmp"
     # Cerminkan ke /cfg/local (Temuan 4) — best-effort.
     mirror_bird_conf "$conf" 2>/dev/null || true
-    echo "threads $n ditulis to $conf"
+    echo "threads $n written to $conf"
     # B22: sama seperti generate — birdc configure HANYA bila target
     # adalah bird.conf live; mode scratch lewati.
     if [ "$conf" != "$(live_conf_path)" ]; then
-        echo "scratch mode — lewati birdc configure (threads $n tertulis di $conf, bukan bird.conf live)"
+        echo "scratch mode — skip birdc configure (threads $n written in $conf, not bird.conf live)"
         return 0
     fi
     out=$("$(birdc_bin)" $(birdc_sock) configure 2>&1); rc=$?
     echo "$out" | grep -v '^BIRD'
-    [ "$rc" -ne 0 ] && err "birdc configure gagal sesudah threads $n"
+    [ "$rc" -ne 0 ] && err "birdc configure failed after threads $n"
 }
 
 do_bird_enable() {
@@ -544,12 +544,12 @@ do_bird_enable() {
     [ "$variant" = "none" ] && err "no BIRD installed in this image (build with BIRD_VERSION=2 or 3)"
     check_exclusion bird
     set_intent bird yes
-    echo "router bird enable (pending commit — service bird naik saat commit)"
+    echo "router bird enable (pending commit — service bird up when commit)"
 }
 
 do_bird_disable() {
     set_intent bird no
-    echo "router bird disable (pending commit — service bird berhenti saat commit)"
+    echo "router bird disable (pending commit — service bird stop when commit)"
 }
 
 # ---------------- show routing / show version (§2e) ----------------

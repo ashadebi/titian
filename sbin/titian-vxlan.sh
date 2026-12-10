@@ -127,14 +127,14 @@ do_create() {
         kldload if_vxlan 2>/dev/null || true
         if ! grep -qx 'if_vxlan_load="YES"' /boot/loader.conf 2>/dev/null; then
             echo 'if_vxlan_load="YES"' >> /boot/loader.conf 2>/dev/null || \
-                warn "gagal tulis /boot/loader.conf (modul tidak persisten reboot)"
+                warn "failed to write /boot/loader.conf (module not persistent reboot)"
         fi
         if ! iface_exists "$iface"; then
-            ifconfig "$iface" create || err "gagal create $iface"
+            ifconfig "$iface" create || err "failed create $iface"
         fi
     else
         if ! iface_exists "$iface"; then
-            ip link add "$iface" type vxlan id 1 dstport 4789 || err "gagal create $iface"
+            ip link add "$iface" type vxlan id 1 dstport 4789 || err "failed create $iface"
             ip link set "$iface" down 2>/dev/null || true
         fi
     fi
@@ -177,25 +177,25 @@ do_recreate() {
         if iface_exists "$iface"; then
             ifconfig "$iface" destroy 2>/dev/null || true
         fi
-        ifconfig "$iface" create || err "gagal recreate $iface"
+        ifconfig "$iface" create || err "failed recreate $iface"
         if [ -n "$vni" ]; then
-            ifconfig "$iface" vxlanid "$vni" || err "gagal set vni $vni"
+            ifconfig "$iface" vxlanid "$vni" || err "failed to set vni $vni"
         fi
         if [ -n "$loc" ]; then
-            ifconfig "$iface" vxlanlocal "$loc" || err "gagal set local $loc"
+            ifconfig "$iface" vxlanlocal "$loc" || err "failed to set local $loc"
         fi
         if [ -n "$remote" ]; then
-            ifconfig "$iface" vxlanremote "$remote" || err "gagal set remote $remote"
+            ifconfig "$iface" vxlanremote "$remote" || err "failed to set remote $remote"
         elif [ -n "$group" ]; then
-            if [ -z "$dev" ]; then err "group butuh dev (netstate rusak?)"; fi
-            ifconfig "$iface" vxlangroup "$group" vxlandev "$dev" || err "gagal set group $group dev $dev"
+            if [ -z "$dev" ]; then err "group requires dev (netstate broken?)"; fi
+            ifconfig "$iface" vxlangroup "$group" vxlandev "$dev" || err "failed to set group $group dev $dev"
         fi
         # learn: default OFF (aman unicast). ON hanya untuk multicast
         # multi-VTEP; ON + underlay NAT = peer salah ke gateway (16 Nov 2026).
         if [ "$learn" = "on" ]; then
-            ifconfig "$iface" vxlanlearn 2>/dev/null || warn "gagal set vxlanlearn on $iface"
+            ifconfig "$iface" vxlanlearn 2>/dev/null || warn "failed to set vxlanlearn on $iface"
         else
-            ifconfig "$iface" -vxlanlearn 2>/dev/null || warn "gagal set vxlanlearn off $iface"
+            ifconfig "$iface" -vxlanlearn 2>/dev/null || warn "failed to set vxlanlearn off $iface"
         fi
         # dstport FreeBSD tetap 4789 (bukan parameter settable) — tidak ada aksi
     else
@@ -218,7 +218,7 @@ do_recreate() {
         # learn: default off (aman unicast; on hanya multicast multi-VTEP)
         if [ "$learn" = "on" ]; then set -- "$@" learning on; else set -- "$@" learning off; fi
         set -- "$@" dstport "$dstport"
-        "$@" || err "gagal recreate $iface"
+        "$@" || err "failed recreate $iface"
     fi
     # MTU dari .tuning (set langsung; jangan panggil titian-tune.sh
     # agar bookkeeping .tuning.prev tidak berubah saat recreate)
@@ -243,9 +243,9 @@ do_recreate() {
                     case "$rest" in
                         *' peer '*)
                             a=${rest%% peer *}; p=${rest##* peer }
-                            "$SBIN/titian-if.sh" addr-add "$iface" "$a" "$p" 2>/dev/null || warn "gagal pulihkan $line"
+                            "$SBIN/titian-if.sh" addr-add "$iface" "$a" "$p" 2>/dev/null || warn "failed restore $line"
                             ;;
-                        *) "$SBIN/titian-if.sh" addr-add "$iface" "$rest" "" 2>/dev/null || warn "gagal pulihkan $line" ;;
+                        *) "$SBIN/titian-if.sh" addr-add "$iface" "$rest" "" 2>/dev/null || warn "failed restore $line" ;;
                     esac
                     ;;
                 'inet6 '*)
@@ -253,9 +253,9 @@ do_recreate() {
                     case "$rest" in
                         *' peer '*)
                             a=${rest%% peer *}; p=${rest##* peer }
-                            "$SBIN/titian-if.sh" addr6-add "$iface" "$a" "$p" 2>/dev/null || warn "gagal pulihkan $line"
+                            "$SBIN/titian-if.sh" addr6-add "$iface" "$a" "$p" 2>/dev/null || warn "failed restore $line"
                             ;;
-                        *) "$SBIN/titian-if.sh" addr6-add "$iface" "$rest" "" 2>/dev/null || warn "gagal pulihkan $line" ;;
+                        *) "$SBIN/titian-if.sh" addr6-add "$iface" "$rest" "" 2>/dev/null || warn "failed restore $line" ;;
                     esac
                     ;;
             esac
@@ -268,7 +268,7 @@ do_recreate() {
     # (anggota harus UP agar bridge meneruskan trafik).
     if [ -n "$brs" ]; then
         for _b in $brs; do
-            ifconfig "$_b" addm "$iface" 2>/dev/null || warn "gagal re-add $iface ke $_b"
+            ifconfig "$_b" addm "$iface" 2>/dev/null || warn "failed re-add $iface to $_b"
         done
     fi
 }
@@ -278,41 +278,41 @@ do_set() {
     local iface=$1 key=$2 val=$3 val2=${4:-}
     case "$key" in
         vni)
-            case "$val" in ''|*[!0-9]*) err "vni harus angka 1-16777215" ;; esac
+            case "$val" in ''|*[!0-9]*) err "vni must be a number 1-16777215" ;; esac
             if ! [ "$val" -ge 1 ] 2>/dev/null || ! [ "$val" -le 16777215 ] 2>/dev/null; then
-                err "vni di luar 1-16777215: $val"
+                err "vni in outside 1-16777215: $val"
             fi
             ;;
         local|remote)
-            valid_v4 "$val" || err "$key bukan IPv4 valid: $val"
-            if is_mcast "$val"; then err "$key tidak boleh multicast: $val"; fi
+            valid_v4 "$val" || err "$key is not valid IPv4: $val"
+            if is_mcast "$val"; then err "$key must not multicast: $val"; fi
             ;;
         group)
-            valid_v4 "$val" || err "group bukan IPv4 valid: $val"
-            is_mcast "$val" || err "group harus multicast 224.0.0.0-239.255.255.255: $val"
-            if [ -z "$val2" ]; then err "group butuh dev: group <mcast> dev <iface>"; fi
+            valid_v4 "$val" || err "group is not valid IPv4: $val"
+            is_mcast "$val" || err "group must be multicast 224.0.0.0-239.255.255.255: $val"
+            if [ -z "$val2" ]; then err "group requires dev: group <mcast> dev <iface>"; fi
             if [ "$OS" = "FreeBSD" ]; then
-                ifconfig "$val2" >/dev/null 2>&1 || err "dev tidak ada: $val2 (lihat 'show interfaces' untuk daftar)"
+                ifconfig "$val2" >/dev/null 2>&1 || err "dev does not exist: $val2 (see 'show interfaces' for list)"
             else
-                [ -d "/sys/class/net/$val2" ] || err "dev tidak ada: $val2 (lihat 'show interfaces' untuk daftar)"
+                [ -d "/sys/class/net/$val2" ] || err "dev does not exist: $val2 (see 'show interfaces' for list)"
             fi
             ;;
         dstport)
-            case "$val" in ''|*[!0-9]*) err "dstport harus angka 1-65535" ;; esac
+            case "$val" in ''|*[!0-9]*) err "dstport must be a number 1-65535" ;; esac
             if ! [ "$val" -ge 1 ] 2>/dev/null || ! [ "$val" -le 65535 ] 2>/dev/null; then
-                err "dstport di luar 1-65535: $val"
+                err "dstport in outside 1-65535: $val"
             fi
             if [ "$OS" = "FreeBSD" ] && [ "$val" != "4789" ]; then
-                err "FreeBSD: vxlan port tetap 4789 (tidak bisa diubah via ifconfig)"
+                err "FreeBSD: vxlan port still 4789 (cannot be changed via ifconfig)"
             fi
             ;;
         learn)
             case "$val" in
                 on|off) ;;
-                *) err "learn harus on|off: $val" ;;
+                *) err "learn must be on|off: $val" ;;
             esac
             ;;
-        *) err "kunci tidak dikenal: $key" ;;
+        *) err "unknown key: $key" ;;
     esac
     # remote <-> group saling eksklusif
     if [ "$key" = "remote" ]; then
@@ -333,7 +333,7 @@ do_unset() {
     case "$key" in
         vni|local|remote|dstport|learn) vx_unset "$iface" "$key" ;;
         group) vx_unset "$iface" group; vx_unset "$iface" dev ;;
-        *) err "kunci tidak dikenal: $key" ;;
+        *) err "unknown key: $key" ;;
     esac
     if iface_exists "$iface"; then do_recreate "$iface"; fi
 }
@@ -356,7 +356,7 @@ apply_all() {
         [ -e "$m" ] || continue
         iface=$(basename "$m" .vxlan)
         if ! iface_exists "$iface"; then
-            do_recreate "$iface" 2>/dev/null || warn "apply-vxlan gagal untuk $iface"
+            do_recreate "$iface" 2>/dev/null || warn "apply-vxlan failed for $iface"
             iface_up_set "$iface"
         fi
     done
@@ -366,7 +366,7 @@ show_one() {
     # $1=iface — satu blok seragam kedua OS
     local iface=$1 out state mtu vni loc remote group dev port addrs fdb unit vx
     if [ "$OS" = "FreeBSD" ]; then
-        out=$(ifconfig "$iface" 2>/dev/null) || { echo "$iface: tidak ada"; return 0; }
+        out=$(ifconfig "$iface" 2>/dev/null) || { echo "$iface: no"; return 0; }
         state=DOWN
         echo "$out" | head -1 | grep -q "UP," && state=UP
         mtu=$(echo "$out" | sed -n 's/.*mtu \([0-9][0-9]*\).*/\1/p' | head -1)
@@ -388,9 +388,9 @@ show_one() {
             printf '  VNI %s  local %s  peer -  dstport %s\n' "${vni:-?}" "${loc:-?}" "${port:-4789}"
         fi
         [ -n "$addrs" ] && echo "$addrs" | sed 's/^/  /'
-        if [ -n "$fdb" ]; then echo "$fdb" | sed 's/^/  FDB: /'; else echo "  FDB: (kosong)"; fi
+        if [ -n "$fdb" ]; then echo "$fdb" | sed 's/^/  FDB: /'; else echo "  FDB: (empty)"; fi
     else
-        if ! iface_exists "$iface"; then echo "$iface: tidak ada"; return 0; fi
+        if ! iface_exists "$iface"; then echo "$iface: no"; return 0; fi
         out=$(ip -d link show "$iface" 2>/dev/null)
         state=DOWN
         echo "$out" | head -1 | grep -qE "[<,]UP[,>]" && state=UP
@@ -413,7 +413,7 @@ show_one() {
         fi
         [ -n "$addrs" ] && echo "$addrs" | sed 's/^/  /'
         fdb=$(bridge fdb show dev "$iface" 2>/dev/null)
-        if [ -n "$fdb" ]; then echo "$fdb" | sed 's/^/  FDB: /'; else echo "  FDB: (kosong)"; fi
+        if [ -n "$fdb" ]; then echo "$fdb" | sed 's/^/  FDB: /'; else echo "  FDB: (empty)"; fi
     fi
 }
 
@@ -429,7 +429,7 @@ do_show() {
             list=$(ls /sys/class/net 2>/dev/null | grep -E '^vxlan[0-9]+$' | sort)
         fi
     fi
-    if [ -z "$list" ]; then echo "tidak ada interface vxlan"; return 0; fi
+    if [ -z "$list" ]; then echo "no interface vxlan"; return 0; fi
     for iface in $list; do show_one "$iface"; done
 }
 

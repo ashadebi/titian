@@ -25,7 +25,7 @@ ok()   { PASS=$((PASS+1)); echo "PASS: $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL: $1"; }
 
 MOCKROOT=$(mktemp -d /tmp/fw-apply-mock.XXXXXX) || { echo "FAIL: mktemp"; exit 1; }
-trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (dipertahankan untuk inspeksi): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
+trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (kept for inspection): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
 
 FAKEBIN="$MOCKROOT/bin"
 mkdir -p "$FAKEBIN"
@@ -84,13 +84,13 @@ EOF
 
 # --- (a)+(b)+(c) apply-all ---
 if sh "$FW_SH" apply-all >"$MOCKROOT/apply.out" 2>&1; then ok "apply-all rc=0"; else bad "apply-all rc!=0"; cat "$MOCKROOT/apply.out"; fi
-grep -q "pass in quick on em1 inet proto tcp from any to any" "$FW_FILE" 2>/dev/null && ok "anchor fw: pass tcp em1" || { bad "anchor fw: pass tcp em1 hilang"; cat "$FW_FILE" 2>/dev/null; }
-grep -q "block in quick on em1 inet from any to any" "$FW_FILE" 2>/dev/null && ok "anchor fw: block all em1" || bad "anchor fw: block all em1 hilang"
-grep -q "block in quick on em1 all" "$FW_FILE" 2>/dev/null && ok "anchor fw: trailing block forward default DENY" || bad "anchor fw: trailing block hilang"
-if grep -q "em9" "$FW_FILE" 2>/dev/null; then bad "rule iface em9 (tidak ada) ikut masuk anchor"; else ok "rule iface em9 di-SKIP (tidak ada di anchor)"; fi
-grep -qi "SKIP.*em9" "$MOCKROOT/apply.out" && ok "peringatan SKIP em9 tampil" || bad "peringatan SKIP em9 tidak tampil"
-grep -q "nat on em1 from 10.99.44.0/24 to any -> (em1)" "$NAT_FILE" 2>/dev/null && ok "anchor nat: masquerade em1" || { bad "anchor nat: masquerade hilang"; cat "$NAT_FILE" 2>/dev/null; }
-grep -q "rdr on em1 proto tcp from any to any port 8080 -> 10.0.0.5" "$NAT_FILE" 2>/dev/null && ok "anchor nat: rdr 8080 -> 10.0.0.5" || bad "anchor nat: rdr hilang"
+grep -q "pass in quick on em1 inet proto tcp from any to any" "$FW_FILE" 2>/dev/null && ok "anchor fw: pass tcp em1" || { bad "anchor fw: pass tcp em1 gone"; cat "$FW_FILE" 2>/dev/null; }
+grep -q "block in quick on em1 inet from any to any" "$FW_FILE" 2>/dev/null && ok "anchor fw: block all em1" || bad "anchor fw: block all em1 gone"
+grep -q "block in quick on em1 all" "$FW_FILE" 2>/dev/null && ok "anchor fw: trailing block forward default DENY" || bad "anchor fw: trailing block gone"
+if grep -q "em9" "$FW_FILE" 2>/dev/null; then bad "rule iface em9 (no) also enter anchor"; else ok "rule iface em9 in-SKIP (no in anchor)"; fi
+grep -qi "SKIP.*em9" "$MOCKROOT/apply.out" && ok "warning SKIP em9 shown" || bad "warning SKIP em9 not shown"
+grep -q "nat on em1 from 10.99.44.0/24 to any -> (em1)" "$NAT_FILE" 2>/dev/null && ok "anchor nat: masquerade em1" || { bad "anchor nat: masquerade gone"; cat "$NAT_FILE" 2>/dev/null; }
+grep -q "rdr on em1 proto tcp from any to any port 8080 -> 10.0.0.5" "$NAT_FILE" 2>/dev/null && ok "anchor nat: rdr 8080 -> 10.0.0.5" || bad "anchor nat: rdr gone"
 # (b) urutan: parse-check (-n -f) SEBELUM load (-f) untuk kedua anchor
 _NAT_CHECK=$(grep -n "pfctl -a nat -n -f" "$FW_MOCK_LOG" | head -1 | cut -d: -f1)
 _NAT_LOAD=$(grep -n "pfctl -a nat -f" "$FW_MOCK_LOG" | head -1 | cut -d: -f1)
@@ -100,26 +100,26 @@ if [ -n "$_NAT_CHECK" ] && [ -n "$_NAT_LOAD" ] && [ "$_NAT_CHECK" -lt "$_NAT_LOA
    [ -n "$_FW_CHECK" ] && [ -n "$_FW_LOAD" ] && [ "$_FW_CHECK" -lt "$_FW_LOAD" ]; then
     ok "parse-check mendahului load (nat + firewall)"
 else
-    bad "urutan parse-check/load salah"; cat "$FW_MOCK_LOG"
+    bad "parse-check/load order wrong"; cat "$FW_MOCK_LOG"
 fi
 
 # --- (d) enable no -> flush ---
 sed -i 's/^enable yes/enable no/' "$CONF"
 if sh "$FW_SH" apply-all >"$MOCKROOT/apply-off.out" 2>&1; then ok "apply-all (enable no) rc=0"; else bad "apply-all (enable no) rc!=0"; cat "$MOCKROOT/apply-off.out"; fi
-if [ ! -e "$FW_FILE" ] && [ ! -e "$NAT_FILE" ]; then ok "enable no: file anchor dihapus"; else bad "enable no: file anchor masih ada"; fi
+if [ ! -e "$FW_FILE" ] && [ ! -e "$NAT_FILE" ]; then ok "enable no: file anchor deleted"; else bad "enable no: file anchor still exists"; fi
 if grep -q "pfctl -a firewall -F rules" "$FW_MOCK_LOG" && grep -q "pfctl -a nat -F rules" "$FW_MOCK_LOG"; then
     ok "enable no: anchor di-flush (pfctl -F)"
 else
-    bad "enable no: flush tidak tercatat"; cat "$FW_MOCK_LOG"
+    bad "enable no: flush not recorded"; cat "$FW_MOCK_LOG"
 fi
 
 # --- (e) show menampilkan rule ---
 sed -i 's/^enable no/enable yes/' "$CONF"
 if sh "$FW_SH" show >"$MOCKROOT/show.out" 2>&1; then ok "show rc=0"; else bad "show rc!=0"; cat "$MOCKROOT/show.out"; fi
-grep -q "filter forward permit proto tcp" "$MOCKROOT/show.out" && ok "show: rule filter tampil" || bad "show: rule filter hilang"
-if sh "$FW_SH" show-filter >"$MOCKROOT/showf.out" 2>&1 && grep -q "filter forward deny" "$MOCKROOT/showf.out"; then ok "show-filter tampil"; else bad "show-filter gagal/hilang"; fi
-if sh "$FW_SH" show-nat >"$MOCKROOT/shown.out" 2>&1 && grep -q "snat 10.99.44.0/24" "$MOCKROOT/shown.out" && grep -q "dnat tcp" "$MOCKROOT/shown.out"; then ok "show-nat tampil (snat+dnat)"; else bad "show-nat gagal/hilang"; fi
+grep -q "filter forward permit proto tcp" "$MOCKROOT/show.out" && ok "show: rule filter shown" || bad "show: rule filter gone"
+if sh "$FW_SH" show-filter >"$MOCKROOT/showf.out" 2>&1 && grep -q "filter forward deny" "$MOCKROOT/showf.out"; then ok "show-filter shown"; else bad "show-filter failed/gone"; fi
+if sh "$FW_SH" show-nat >"$MOCKROOT/shown.out" 2>&1 && grep -q "snat 10.99.44.0/24" "$MOCKROOT/shown.out" && grep -q "dnat tcp" "$MOCKROOT/shown.out"; then ok "show-nat shown (snat+dnat)"; else bad "show-nat failed/gone"; fi
 
-echo "HASIL: PASS=$PASS FAIL=$FAIL"
+echo "RESULT: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
 exit 0

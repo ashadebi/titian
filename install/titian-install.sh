@@ -19,9 +19,9 @@ while [ $# -gt 0 ]; do
         *) echo "Usage: $0 [--bindir DIR] [--asn N]" >&2; exit 2 ;;
     esac
 done
-case "$ASN" in ''|*[!0-9]*) echo "Error: --asn harus angka" >&2; exit 2 ;; esac
+case "$ASN" in ''|*[!0-9]*) echo "Error: --asn must be a number" >&2; exit 2 ;; esac
 if [ ! -x "$BIN/clish" ]; then
-    echo "Error: clish tidak ditemukan di $BIN (build/install klish dulu)" >&2
+    echo "Error: clish not found in $BIN (build/install klish first)" >&2
     exit 33
 fi
 echo "== TITIAN install: OS=$OS SRC=$SRC BIN=$BIN =="
@@ -37,7 +37,7 @@ fi
 # clish/konfd hilang dan service gagal start (bug 28 Okt 2026).
 if [ -d "$ROOT/etc" ] || [ -d "$ROOT/sbin" ]; then
     ts=$(date +%Y%m%d-%H%M%S)
-    echo "-- backup etc/sbin lama -> ${ROOT}.bak-$ts"
+    echo "-- backup etc/sbin old -> ${ROOT}.bak-$ts"
     mkdir -p "${ROOT}.bak-$ts" || exit 33
     [ -d "$ROOT/etc" ] && mv "$ROOT/etc" "${ROOT}.bak-$ts/etc"
     [ -d "$ROOT/sbin" ] && mv "$ROOT/sbin" "${ROOT}.bak-$ts/sbin"
@@ -135,11 +135,11 @@ else
 fi
 [ -n "$PRIMARY" ] || PRIMARY="192.0.2.1"
 if [ -f "$BIRDCONF" ] && grep -q '#-BGP-#' "$BIRDCONF" 2>/dev/null; then
-    echo "-- bird.conf sudah bermarker titian, dipertahankan: $BIRDCONF"
+    echo "-- bird.conf already bermarker titian, kept: $BIRDCONF"
 else
     if [ -f "$BIRDCONF" ]; then
         cp -f "$BIRDCONF" "$ROOT/etc/bird-backup/bird.conf.pre-titian"
-        echo "-- backup bird.conf lama -> $ROOT/etc/bird-backup/bird.conf.pre-titian"
+        echo "-- backup bird.conf old -> $ROOT/etc/bird-backup/bird.conf.pre-titian"
     fi
     cat > "$BIRDCONF" <<EOF
 # TITIAN seed bird.conf — section antar marker dikelola generator
@@ -196,7 +196,7 @@ protocol kernel {
 #-L3VPN-#
 #-ENDL3VPN-#
 EOF
-    echo "-- seed bird.conf ditulis (router id $PRIMARY)"
+    echo "-- seed bird.conf written (router id $PRIMARY)"
 fi
 
 # --- upgrade markers: tambah pasangan marker yang hilang (mesin existing) ---
@@ -211,7 +211,7 @@ for _m in FUNCTION FILTER PROTOCOL PROTOCOL-STATIC BGP OSPF DIRECT BFD RIP PIPE 
     grep -qF -- "$_em" "$BIRDCONF" 2>/dev/null && _has_em=1
     if [ "$_has_sm" = "1" ] && [ "$_has_em" = "1" ]; then continue; fi
     if [ "$_has_sm" = "1" ] || [ "$_has_em" = "1" ]; then
-        echo "-- PERINGATAN: marker $_m tidak lengkap di $BIRDCONF (hanya satu sisi) — dilewati, perbaiki manual" >&2
+        echo "-- warning: marker $_m not complete in $BIRDCONF (only one side) — skipped, fix manually" >&2
         continue
     fi
     cp -f "$BIRDCONF" "$ROOT/etc/bird-backup/bird.conf.pre-markers" 2>/dev/null || true
@@ -224,7 +224,7 @@ for _m in FUNCTION FILTER PROTOCOL PROTOCOL-STATIC BGP OSPF DIRECT BFD RIP PIPE 
     else
         printf '%s\n%s\n' "$_sm" "$_em" >> "$BIRDCONF"
     fi
-    echo "-- marker $_m ditambahkan ke $BIRDCONF"
+    echo "-- marker $_m added to $BIRDCONF"
 done
 
 # --- upgrade header lama: tambah define TITIAN_ASN + log bila belum ada ---
@@ -250,18 +250,18 @@ if [ "$TREE_OS" = "freebsd" ]; then
     chmod 0755 /var/log/bird
     mkdir -p /usr/local/etc/newsyslog.conf.d
     cp "$SRC/install/newsyslog/titian-bird.conf" /usr/local/etc/newsyslog.conf.d/titian-bird.conf \
-        || echo "-- PERINGATAN: gagal pasang newsyslog titian-bird" >&2
+        || echo "-- warning: failed install newsyslog titian-bird" >&2
     cp "$SRC/install/newsyslog/titian-bird-reopen" /usr/local/sbin/titian-bird-reopen \
-        || echo "-- PERINGATAN: gagal pasang titian-bird-reopen" >&2
+        || echo "-- warning: failed install titian-bird-reopen" >&2
     chmod +x /usr/local/sbin/titian-bird-reopen 2>/dev/null || true
 else
     if id bird >/dev/null 2>&1; then chown bird:bird /var/log/bird; fi
     chmod 0755 /var/log/bird
     if command -v logrotate >/dev/null 2>&1; then
         cp "$SRC/install/logrotate/titian-bird" /etc/logrotate.d/titian-bird \
-            || echo "-- PERINGATAN: gagal pasang logrotate titian-bird" >&2
+            || echo "-- warning: failed install logrotate titian-bird" >&2
     else
-        echo "-- PERINGATAN: logrotate tidak terpasang; pasang dulu (apt-get install logrotate) lalu salin install/logrotate/titian-bird ke /etc/logrotate.d/" >&2
+        echo "-- warning: logrotate not installed; install first (apt-get install logrotate) then copy install/logrotate/titian-bird to /etc/logrotate.d/" >&2
     fi
 fi
 
@@ -270,10 +270,10 @@ BIRDBIN=$(command -v bird || echo "")
 [ -n "$BIRDBIN" ] || { [ -x /usr/sbin/bird ] && BIRDBIN=/usr/sbin/bird; } || \
     { [ -x /usr/local/sbin/bird ] && BIRDBIN=/usr/local/sbin/bird; }
 if [ -n "$BIRDBIN" ] && [ -x "$BIRDBIN" ]; then
-    "$BIRDBIN" -p -c "$BIRDCONF" || { echo "Error: seed bird.conf gagal parse" >&2; exit 33; }
-    echo "-- seed bird.conf lolos parse"
+    "$BIRDBIN" -p -c "$BIRDCONF" || { echo "Error: seed bird.conf failed parse" >&2; exit 33; }
+    echo "-- seed bird.conf passes parse"
 else
-    echo "-- PERINGATAN: biner bird tidak ditemukan, parse-check dilewati"
+    echo "-- warning: biner bird not found, parse-check skipped"
 fi
 
 # --- service boot ---
@@ -314,7 +314,7 @@ EOS
     else
         grep -q '^titian_enable=' /etc/rc.conf 2>/dev/null || echo 'titian_enable="YES"' >> /etc/rc.conf
     fi
-    echo "-- rc script titian terpasang + enabled"
+    echo "-- titian rc script installed + enabled"
 else
     cat > /etc/systemd/system/titian.service <<'EOS'
 [Unit]
@@ -335,7 +335,7 @@ EOS
     if command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload
         systemctl enable titian.service >/dev/null 2>&1 || true
-        echo "-- systemd unit titian terpasang + enabled"
+        echo "-- titian systemd unit installed + enabled"
     fi
 fi
 
@@ -353,10 +353,10 @@ sleep 1
 if [ -S /tmp/konfd.socket ]; then
     echo "-- konfd socket OK: /tmp/konfd.socket"
 else
-    echo "-- PERINGATAN: socket konfd tidak ditemukan (cek /var/log/titian-konfd.log)"
+    echo "-- warning: socket konfd not found (check /var/log/titian-konfd.log)"
 fi
 printf 'help\n' > /tmp/titian-parse-test.cmd
 if "$BIN/clish" -x "$ROOT/etc/clish-en" -w enable-view /tmp/titian-parse-test.cmd 2>&1 | head -20; then
-    echo "-- tree parse check selesai (lihat output help di atas)"
+    echo "-- tree parse check done (see output help above)"
 fi
-echo "== TITIAN install selesai =="
+echo "== TITIAN install done =="

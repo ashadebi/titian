@@ -39,7 +39,7 @@ die() { echo "$PROG: $*" >&2; exit 1; }
 state_file() { printf '%s/%s.conf' "$STATE_DIR" "$1"; }
 
 valid_wg() {
-    case "$1" in wg[0-9]) ;; wg[0-9][0-9]) ;; *) die "nama interface WireGuard harus wg<N>: $1" ;; esac
+    case "$1" in wg[0-9]) ;; wg[0-9][0-9]) ;; *) die "interface name WireGuard must be wg<N>: $1" ;; esac
 }
 
 touch_state() {
@@ -104,7 +104,7 @@ cmd_show() {
         _addr=$(sed -n 's/^address //p' "$_f" | head -1)
         _port=$(sed -n 's/^listen-port //p' "$_f" | head -1)
         _peers=$(grep -c '^peer ' "$_f" 2>/dev/null || echo 0)
-        if ifconfig "$_n" >/dev/null 2>&1; then _live="up (interface ada)"; else _live="down (interface belum dibuat)"; fi
+        if ifconfig "$_n" >/dev/null 2>&1; then _live="up (interface exists)"; else _live="down (interface not yet created)"; fi
         echo "$_n: ${_en:-no}, addr ${_addr:-unset}, port ${_port:-51820}, peers $_peers, $_live"
     done
     [ "$_any" = "1" ] || echo "(no WireGuard interfaces configured)"
@@ -122,7 +122,7 @@ cmd_show_one() {
     echo "-- live:"
     if command -v wg >/dev/null 2>&1; then wg show "$1" 2>&1 | sed 's/^/  /'
     elif ifconfig "$1" >/dev/null 2>&1; then ifconfig "$1" 2>&1 | sed 's/^/  /'
-    else echo "  (interface $1 belum dibuat / wg tidak ada)"; fi
+    else echo "  (interface $1 not yet created / wg does not exist)"; fi
     exit 0
 }
 
@@ -134,35 +134,35 @@ cmd_set_enable() {
 }
 
 cmd_set_address() {
-    valid_v4_cidr "$2" || die "address harus CIDR IPv4: $2"
+    valid_v4_cidr "$2" || die "address must be CIDR IPv4: $2"
     upsert "$1" '^address ' "address $2"
     echo "wireguard $1 address $2 (pending commit)"
     exit 0
 }
 
-cmd_del_address() { dellines "$1" '^address ' "address"; echo "wireguard $1 address dihapus"; exit 0; }
+cmd_del_address() { dellines "$1" '^address ' "address"; echo "wireguard $1 address deleted"; exit 0; }
 
 cmd_set_listen_port() {
-    case "$2" in ''|*[!0-9]*) die "port harus 1-65535: $2" ;; esac
-    [ "$2" -ge 1 ] 2>/dev/null && [ "$2" -le 65535 ] 2>/dev/null || die "port harus 1-65535: $2"
+    case "$2" in ''|*[!0-9]*) die "port must be 1-65535: $2" ;; esac
+    [ "$2" -ge 1 ] 2>/dev/null && [ "$2" -le 65535 ] 2>/dev/null || die "port must be 1-65535: $2"
     upsert "$1" '^listen-port ' "listen-port $2"
     echo "wireguard $1 listen-port $2 (pending commit)"
     exit 0
 }
 
-cmd_del_listen_port() { dellines "$1" '^listen-port ' "listen-port"; echo "wireguard $1 listen-port dihapus (default 51820)"; exit 0; }
+cmd_del_listen_port() { dellines "$1" '^listen-port ' "listen-port"; echo "wireguard $1 listen-port deleted (default 51820)"; exit 0; }
 
 cmd_generate_key() {
     touch_state "$1"
-    command -v wg >/dev/null 2>&1 || die "wg tidak ditemukan (WireGuard belum terpasang?)"
+    command -v wg >/dev/null 2>&1 || die "wg not found (WireGuard not yet installed?)"
     mkdir -p "$KEY_DIR" 2>/dev/null || die "cannot mkdir $KEY_DIR"
-    _priv=$(wg genkey 2>/dev/null) || die "wg genkey gagal"
-    _pub=$(printf '%s' "$_priv" | wg pubkey 2>/dev/null) || die "wg pubkey gagal"
+    _priv=$(wg genkey 2>/dev/null) || die "wg genkey failed"
+    _pub=$(printf '%s' "$_priv" | wg pubkey 2>/dev/null) || die "wg pubkey failed"
     umask 077
     printf '%s\n' "$_priv" > "$KEY_DIR/$1.key" || die "cannot write key"
     chmod 600 "$KEY_DIR/$1.key" 2>/dev/null || true
     upsert "$1" '^public-key ' "public-key $_pub"
-    echo "wireguard $1: keypair baru dibuat (private key tersimpan mode 600, not ditampilkan)"
+    echo "wireguard $1: keypair new created (private key saved mode 600, not displayed)"
     echo "public key: $_pub"
     exit 0
 }
@@ -171,12 +171,12 @@ peer_exists() { grep -q "^peer $2 " "$(state_file "$1")" 2>/dev/null; }
 
 cmd_peer_add() {
     touch_state "$1"
-    case "$2" in ''|*' '*) die "public key tidak valid" ;; esac
-    peer_exists "$1" "$2" && { echo "wireguard $1 peer sudah ada"; exit 0; }
+    case "$2" in ''|*' '*) die "invalid public key" ;; esac
+    peer_exists "$1" "$2" && { echo "wireguard $1 peer already exists"; exit 0; }
     printf 'peer %s allowed-ips - endpoint - keepalive 0\n' "$2" >> "$(state_file "$1")" \
         || die "cannot write state"
     mark_dirty
-    echo "wireguard $1 peer added (pending commit — set allowed-ips dulu)"
+    echo "wireguard $1 peer added (pending commit — set allowed-ips first)"
     exit 0
 }
 
@@ -194,9 +194,9 @@ split_peer_ctx() { # <IFACE:PUBKEY> -> _CX_IF _CX_PUB
     case "$1" in
         wg[0-9]*:*)
             _CX_IF="${1%%:*}"; _CX_PUB="${1#*:}" ;;
-        *) die "ctx peer WG harus <IFACE>:<PUBKEY>: $1" ;;
+        *) die "ctx peer WG must be <IFACE>:<PUBKEY>: $1" ;;
     esac
-    [ -n "$_CX_PUB" ] || die "ctx peer WG butuh PUBKEY: $1"
+    [ -n "$_CX_PUB" ] || die "ctx peer WG requires PUBKEY: $1"
 }
 cmd_peer_set_ctx() { # peer-set <CTX> <FIELD> <VALUE> (wrapper ctx)
     split_peer_ctx "$1"
@@ -210,24 +210,24 @@ cmd_peer_set() {
     # $1=iface $2=pubkey $3=field $4=value — simpan dulu sebelum set --
     _if="$1"; _pub="$2"; _field="$3"; _val="$4"
     touch_state "$_if"
-    peer_exists "$_if" "$_pub" || die "peer $_pub tidak ada di $_if"
+    peer_exists "$_if" "$_pub" || die "peer $_pub does not exist in $_if"
     _line=$(grep "^peer $_pub " "$(state_file "$_if")" | head -1)
     set -- $_line
     # $1=peer $2=pubkey $3=allowed-ips $4=aip $5=endpoint $6=ep $7=keepalive $8=n
     _aip="$4"; _ep="$6"; _ka="$8"
     case "$_field" in
         allowed-ips)
-            valid_v4_cidr "$_val" || die "allowed-ips harus CIDR IPv4: $_val"
+            valid_v4_cidr "$_val" || die "allowed-ips must be CIDR IPv4: $_val"
             _aip="$_val" ;;
         endpoint)
-            case "$_val" in *:* ) ;; *) die "endpoint harus host:port: $_val" ;; esac
+            case "$_val" in *:* ) ;; *) die "endpoint must be host:port: $_val" ;; esac
             _ep="$_val" ;;
         keepalive|persistent-keepalive)
             # XML memakai nama perintah `persistent-keepalive`, state
             # memakai `keepalive` — terima keduanya (tes 13, B5).
-            case "$_val" in ''|*[!0-9]*) die "keepalive harus detik (angka): $_val" ;; esac
+            case "$_val" in ''|*[!0-9]*) die "keepalive must be seconds (number): $_val" ;; esac
             _ka="$_val" ;;
-        *) die "field tidak dikenal: $_field (allowed-ips|endpoint|keepalive|persistent-keepalive)" ;;
+        *) die "unknown field: $_field (allowed-ips|endpoint|keepalive|persistent-keepalive)" ;;
     esac
     upsert "$_if" "^peer $_pub " "peer $_pub allowed-ips $_aip endpoint $_ep keepalive $_ka"
     echo "wireguard $_if peer $_pub: $_field = $_val"
@@ -238,7 +238,7 @@ cmd_peer_del_field() {
     # $1=iface $2=pubkey $3=field — simpan dulu sebelum set --
     _if="$1"; _pub="$2"; _field="$3"
     touch_state "$_if"
-    peer_exists "$_if" "$_pub" || die "peer $_pub tidak ada di $_if"
+    peer_exists "$_if" "$_pub" || die "peer $_pub does not exist in $_if"
     _line=$(grep "^peer $_pub " "$(state_file "$_if")" | head -1)
     set -- $_line
     _aip="$4"; _ep="$6"; _ka="$8"
@@ -246,7 +246,7 @@ cmd_peer_del_field() {
         allowed-ips) _aip="-" ;;
         endpoint) _ep="-" ;;
         keepalive|persistent-keepalive) _ka="0" ;;
-        *) die "field tidak dikenal: $_field" ;;
+        *) die "unknown field: $_field" ;;
     esac
     upsert "$_if" "^peer $_pub " "peer $_pub allowed-ips $_aip endpoint $_ep keepalive $_ka"
     echo "wireguard $_if peer $_pub: $_field deleted"
@@ -256,7 +256,7 @@ cmd_peer_del_field() {
 cmd_del_iface() {
     valid_wg "$1"
     _f=$(state_file "$1")
-    [ -f "$_f" ] || { echo "wireguard $1 tidak ada"; exit 0; }
+    [ -f "$_f" ] || { echo "wireguard $1 does not exist"; exit 0; }
     rm -f "$_f" "$KEY_DIR/$1.key"
     if ifconfig "$1" >/dev/null 2>&1; then ifconfig "$1" destroy 2>/dev/null || true; fi
     mark_dirty
@@ -272,34 +272,34 @@ apply_one() {
     # lama tidak pernah `up` (B3). `wg set` terbukti jalan live.
     _n="$1"; _f=$(state_file "$_n")
     [ -f "$_f" ] || return 0
-    command -v wg >/dev/null 2>&1 || die "wg tidak ditemukan (WireGuard belum terpasang?)"
+    command -v wg >/dev/null 2>&1 || die "wg not found (WireGuard not yet installed?)"
     _en=$(sed -n 's/^enable //p' "$_f" | head -1)
     if [ "$_en" != "yes" ]; then
         ifconfig "$_n" >/dev/null 2>&1 && ifconfig "$_n" destroy 2>/dev/null || true
-        echo "wireguard $_n: disabled (interface dihancurkan if ada)"
+        echo "wireguard $_n: disabled (interface destroyed if present)"
         return 0
     fi
     _addr=$(sed -n 's/^address //p' "$_f" | head -1)
     _port=$(sed -n 's/^listen-port //p' "$_f" | head -1)
     _keyf="$KEY_DIR/$_n.key"
-    [ -f "$_keyf" ] || die "wireguard $_n enable tapi belum punya key (generate-key dulu)"
+    [ -f "$_keyf" ] || die "wireguard $_n enable but does not have key (generate-key first)"
     if ! ifconfig "$_n" >/dev/null 2>&1; then
-        ifconfig "$_n" create || die "ifconfig $_n create gagal"
+        ifconfig "$_n" create || die "ifconfig $_n create failed"
     fi
-    wg set "$_n" private-key "$_keyf" || die "wg set $_n private-key gagal"
-    if [ -n "$_port" ]; then wg set "$_n" listen-port "$_port" || die "wg set $_n listen-port gagal"; fi
+    wg set "$_n" private-key "$_keyf" || die "wg set $_n private-key failed"
+    if [ -n "$_port" ]; then wg set "$_n" listen-port "$_port" || die "wg set $_n listen-port failed"; fi
     grep '^peer ' "$_f" 2>/dev/null | while read -r _p _pub _a _aip _e _ep _k _ka; do
         _args="peer $_pub"
         [ "$_aip" != "-" ] && [ -n "$_aip" ] && _args="$_args allowed-ips $_aip"
         [ "$_ep" != "-" ] && [ -n "$_ep" ] && _args="$_args endpoint $_ep"
         [ "$_ka" != "0" ] && [ -n "$_ka" ] && _args="$_args persistent-keepalive $_ka"
         # shellcheck disable=SC2086 (word-splitting disengaja)
-        wg set "$_n" $_args || echo "wireguard $_n: peer $_pub gagal dipasang" >&2
+        wg set "$_n" $_args || echo "wireguard $_n: peer $_pub failed installed" >&2
     done
-    if [ -n "$_addr" ]; then ifconfig "$_n" inet "$_addr" alias || die "ifconfig $_n inet gagal"; fi
+    if [ -n "$_addr" ]; then ifconfig "$_n" inet "$_addr" alias || die "ifconfig $_n inet failed"; fi
     # B3: interface HARUS up — apply lama tidak pernah `up` (flags
     # 8080 DOWN, tanpa socket UDP). Naikkan sesudah semua set.
-    ifconfig "$_n" up || die "ifconfig $_n up gagal"
+    ifconfig "$_n" up || die "ifconfig $_n up failed"
     echo "wireguard $_n: applied (addr ${_addr:-unset}, port ${_port:-51820})"
     return 0
 }
@@ -311,7 +311,7 @@ cmd_apply_all() {
         _any=1
         apply_one "$(basename "$_f" .conf)" || exit 33
     done
-    [ "$_any" = "1" ] || echo "wireguard: tidak ada interface terkonfigurasi"
+    [ "$_any" = "1" ] || echo "wireguard: no interface configured"
     rm -f "$DIRTY"
     exit 0
 }

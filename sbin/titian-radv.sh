@@ -153,30 +153,30 @@ has_facts() {
 # --- validasi ---
 valid_num() {
     # $1=nilai $2=lo $3=hi $4=nama field. Bilangan bulat dalam range.
-    case "$1" in ''|*[!0-9]*) err "$4 harus bilangan $2..$3: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$4 must be a number $2..$3: $1" ;; esac
     [ "$1" -ge "$2" ] 2>/dev/null && [ "$1" -le "$3" ] 2>/dev/null || \
-        err "$4 harus bilangan $2..$3: $1"
+        err "$4 must be a number $2..$3: $1"
 }
 
 valid_u32() {
     # $1=nilai $2=nama field. Bilangan 0..4294967295.
-    case "$1" in ''|*[!0-9]*) err "$2 harus bilangan 0..4294967295: $1" ;; esac
-    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 harus bilangan 0..4294967295: $1"
+    case "$1" in ''|*[!0-9]*) err "$2 must be a number 0..4294967295: $1" ;; esac
+    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 must be a number 0..4294967295: $1"
 }
 
 valid_onoff() {
     case "$1" in
         on|off) ;;
-        *) err "$2 harus on|off: $1" ;;
+        *) err "$2 must be on|off: $1" ;;
     esac
 }
 
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_prefix6() {
@@ -184,40 +184,40 @@ valid_prefix6() {
     _p="$1"
     case "$_p" in
         */*) ;;
-        *) err "$2 harus prefix CIDR IPv6 (mis. 2001:db8::/32): $_p" ;;
+        *) err "$2 must be a prefix CIDR IPv6 (e.g. 2001:db8::/32): $_p" ;;
     esac
     _ip="${_p%/*}"; _plen="${_p#*/}"
     case "$_ip" in
         *:*)
-            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 bukan prefix IPv6 valid: $_p" ;; esac ;;
-        *) err "$2 bukan prefix IPv6 (harus mengandung ':'): $_p" ;;
+            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 is not a valid IPv6 prefix: $_p" ;; esac ;;
+        *) err "$2 not prefix IPv6 (must contain ':'): $_p" ;;
     esac
-    case "$_plen" in ''|*[!0-9]*) err "$2 prefix length harus angka 0..128: $_p" ;; esac
-    [ "$_plen" -le 128 ] 2>/dev/null || err "$2 prefix length harus 0..128: $_p"
+    case "$_plen" in ''|*[!0-9]*) err "$2 prefix length must be a number 0..128: $_p" ;; esac
+    [ "$_plen" -le 128 ] 2>/dev/null || err "$2 prefix length must be 0..128: $_p"
 }
 
 valid_ip6() {
     # $1=alamat $2=konteks.
     case "$1" in
         *:*)
-            case "$1" in *[!0-9a-fA-F:]*) err "$2 bukan alamat IPv6 valid: $1" ;; esac ;;
-        *) err "$2 bukan alamat IPv6 (harus mengandung ':'): $1" ;;
+            case "$1" in *[!0-9a-fA-F:]*) err "$2 is not a valid IPv6 address: $1" ;; esac ;;
+        *) err "$2 not address IPv6 (must contain ':'): $1" ;;
     esac
 }
 
 valid_pattern() {
     # $1=pola interface $2=konteks: satu token, tanpa spasi.
     case "$1" in
-        ''|*[[:space:]]*) err "$2 butuh satu pola interface tanpa spasi: $1" ;;
+        ''|*[[:space:]]*) err "$2 requires one pattern interface without spaces: $1" ;;
     esac
 }
 
 valid_domain() {
     # $1=domain $2=konteks: nama DNS (label dipisah titik).
     case "$1" in
-        ''|*[!A-Za-z0-9.-]*|.*|*.|*..*) err "$2 bukan nama domain valid: $1" ;;
+        ''|*[!A-Za-z0-9.-]*|.*|*.|*..*) err "$2 is not a valid domain name: $1" ;;
     esac
-    [ "${#1}" -le 253 ] || err "$2 nama domain terlalu panjang (maks 253): $1"
+    [ "${#1}" -le 253 ] || err "$2 domain name too long (max 253): $1"
 }
 
 valid_bytestring() {
@@ -230,20 +230,20 @@ valid_bytestring() {
             _h=${_v#hex:}
             case "$_h" in
                 '') return 0 ;;
-                *[!0-9a-fA-F:]*) err "$2 bytestring hex: harus byte hex dipisah ':' (mis. hex:0e:10:20): $_v" ;;
+                *[!0-9a-fA-F:]*) err "$2 bytehex string: must be byte hex separated ':' (e.g. hex:0e:10:20): $_v" ;;
             esac
             # Tiap komponen 1-2 digit hex.
             _rest="$_h"
             while [ -n "$_rest" ]; do
                 case "$_rest" in *:* ) _one=${_rest%%:*}; _rest=${_rest#*:} ;; *) _one="$_rest"; _rest="" ;; esac
-                case "$_one" in ?|??) ;; *) err "$2 tiap byte hex: 1-2 digit hex: $_v" ;; esac
+                case "$_one" in ?|??) ;; *) err "$2 per hex byte: 1-2 digits hex: $_v" ;; esac
             done
             ;;
         *)
-            case "$_v" in *[!0-9a-fA-F]*) err "$2 bytestring harus hex:.. atau string hex polos >= 32 digit: $_v" ;; esac
-            [ "${#_v}" -ge 32 ] || err "$2 string hex polos minimal 32 digit (16 byte, docs Bab 5.2): $_v"
+            case "$_v" in *[!0-9a-fA-F]*) err "$2 bytestring must be hex:.. or plain hex string >= 32 digits: $_v" ;; esac
+            [ "${#_v}" -ge 32 ] || err "$2 plain hex string at least 32 digits (16 bytes, docs Chapter 5.2): $_v"
             _odd=$(( ${#_v} % 2 ))
-            [ "$_odd" = "0" ] || err "$2 string hex harus panjang genap: $_v"
+            [ "$_odd" = "0" ] || err "$2 hex string must be of even length: $_v"
             ;;
     esac
 }
@@ -262,11 +262,11 @@ cmd_propagate_set() {
 
 cmd_propagate_del() {
     dellines '^propagate-routes '
-    echo "RAdv propagate-routes dihapus (default BIRD disabled)"
+    echo "RAdv propagate-routes deleted (default BIRD disabled)"
 }
 
 cmd_trigger_set() {
-    [ -n "$1" ] || err "trigger butuh prefix IPv6"
+    [ -n "$1" ] || err "trigger requires prefix IPv6"
     valid_prefix6 "$1" "trigger"
     upsert '^trigger ' "trigger $1"
     echo "RAdv trigger = $1"
@@ -274,18 +274,18 @@ cmd_trigger_set() {
 
 cmd_trigger_del() {
     dellines '^trigger '
-    echo "RAdv trigger dihapus (protokol selalu aktif)"
+    echo "RAdv trigger deleted (protocol always active)"
 }
 
 cmd_table_set() {
-    [ -n "$1" ] || err "table butuh nama tabel IPv6"
+    [ -n "$1" ] || err "table requires table name IPv6"
     case "$1" in
         master6) ;;
         *)
             valid_name "$1" "table"
-            [ -f "$GLOBAL_CONF" ] || err "table $1 belum didefinisikan (bird-global.conf belum ada — definisikan dulu: global -> table-add ipv6 $1)"
+            [ -f "$GLOBAL_CONF" ] || err "table $1 not defined yet (bird-global.conf does not exist yet — define it first: global -> table-add ipv6 $1)"
             grep -q "^table ipv6 $1\$" "$GLOBAL_CONF" 2>/dev/null || \
-                err "table $1 belum didefinisikan sebagai tabel ipv6 (definisikan dulu: global -> table-add ipv6 $1)"
+                err "table $1 not defined yet as ipv6 table (define first: global -> table-add ipv6 $1)"
             ;;
     esac
     upsert '^table ' "table $1"
@@ -294,20 +294,20 @@ cmd_table_set() {
 
 cmd_table_del() {
     dellines '^table '
-    echo "RAdv table dihapus (default BIRD)"
+    echo "RAdv table deleted (default BIRD)"
 }
 
 cmd_chan_set() {
     # chan-set <import|export> <all|none|filter NAME>
     _d="$1"; _v="$2"; _n="$3"
-    case "$_d" in import|export) ;; *) err "channel harus import|export: $_d" ;; esac
+    case "$_d" in import|export) ;; *) err "channel must be import|export: $_d" ;; esac
     case "$_v" in
         all|none) upsert "^$_d " "$_d $_v" ;;
         filter)
-            [ -n "$_n" ] || err "$_d filter butuh NAMA filter"
-            valid_name "$_n" "nama filter"
+            [ -n "$_n" ] || err "$_d filter requires filter name"
+            valid_name "$_n" "filter name"
             upsert "^$_d " "$_d filter $_n" ;;
-        *) err "$_d harus all|none|filter NAMA: $_v" ;;
+        *) err "$_d must be all|none|filter name: $_v" ;;
     esac
     echo "RAdv $_d = $_v${_n:+ $_n}"
 }
@@ -321,7 +321,7 @@ iface_has() {
 
 cmd_interface_add() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-add butuh pola interface (mis. ge*)"
+    [ -n "$_pat" ] || err "interface-add requires pattern interface (e.g. ge*)"
     valid_pattern "$_pat" "interface"
     touch_conf
     echo "RAdv interface $_pat"
@@ -329,17 +329,17 @@ cmd_interface_add() {
 
 cmd_interface_del() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-del butuh pola interface"
+    [ -n "$_pat" ] || err "interface-del requires pattern interface"
     _re=$(re_esc "$_pat")
     dellines "^interface $_re "
-    echo "RAdv interface $_pat dihapus"
+    echo "RAdv interface $_pat deleted"
 }
 
 cmd_interface_set() {
     # interface-set <PATTERN> <field> <value>
     _pat="$1"; _f="$2"; _v="$3"
     [ -n "$_pat" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "interface-set butuh PATTERN FIELD VALUE"
+        err "interface-set requires PATTERN FIELD VALUE"
     valid_pattern "$_pat" "interface"
     _re=$(re_esc "$_pat")
     case "$_f" in
@@ -376,9 +376,9 @@ cmd_interface_set() {
         default-preference|route-preference)
             case "$_v" in
                 low|medium|high) upsert "^interface $_re $_f " "interface $_pat $_f $_v" ;;
-                *) err "$_f harus low|medium|high: $_v" ;;
+                *) err "$_f must be low|medium|high: $_v" ;;
             esac ;;
-        *) err "field interface RAdv tidak dikenal: $_f" ;;
+        *) err "field interface unknown RAdv: $_f" ;;
     esac
     echo "RAdv interface $_pat $_f = $_v"
 }
@@ -386,14 +386,14 @@ cmd_interface_set() {
 cmd_interface_unset() {
     # interface-unset <PATTERN> <field>
     _pat="$1"; _f="$2"
-    [ -n "$_pat" ] && [ -n "$_f" ] || err "interface-unset butuh PATTERN FIELD"
+    [ -n "$_pat" ] && [ -n "$_f" ] || err "interface-unset requires PATTERN FIELD"
     _re=$(re_esc "$_pat")
     case "$_f" in
         max-ra-interval|min-ra-interval|min-delay|solicited-ra-unicast|managed|other-config|link-mtu|reachable-time|retrans-timer|current-hop-limit|default-lifetime|default-lifetime-sensitive|default-preference|route-lifetime|route-lifetime-sensitive|route-preference|prefix-linger-time|route-linger-time|rdnss-local|dnssl-local|custom-option-local)
             dellines "^interface $_re $_f " ;;
-        *) err "field interface RAdv tidak dikenal: $_f" ;;
+        *) err "field interface unknown RAdv: $_f" ;;
     esac
-    echo "RAdv interface $_pat $_f dihapus (kembali ke default BIRD)"
+    echo "RAdv interface $_pat $_f deleted (back to default BIRD)"
 }
 
 # --- prefix (global atau interface-specific) ---
@@ -411,11 +411,11 @@ split_pfx_ctx() { # <CTX> -> _PFX_SCOPE _PFX_IFACE _PFX_PREFIX
         iface:*)
             _rest="${_ctx#iface:}"; _PFX_SCOPE=iface
             _PFX_IFACE="${_rest%%:*}"; _PFX_PREFIX="${_rest#*:}" ;;
-        *) err "prefix ctx harus global:<PREFIX> atau iface:<IFACE>:<PREFIX>: $_ctx" ;;
+        *) err "prefix ctx must be global:<PREFIX> or iface:<IFACE>:<PREFIX>: $_ctx" ;;
     esac
-    [ -n "$_PFX_PREFIX" ] || err "prefix ctx butuh PREFIX: $_ctx"
+    [ -n "$_PFX_PREFIX" ] || err "prefix ctx requires PREFIX: $_ctx"
     case "$_PFX_SCOPE" in
-        iface) [ -n "$_PFX_IFACE" ] || err "prefix ctx iface butuh IFACE: $_ctx" ;;
+        iface) [ -n "$_PFX_IFACE" ] || err "prefix ctx iface requires IFACE: $_ctx" ;;
     esac
 }
 _pfx_pre() { # -> awalan baris intent untuk ctx yang sudah di-split
@@ -452,7 +452,7 @@ cmd_prefix_set() {
         iface) valid_pattern "$_PFX_IFACE" "interface" ;;
     esac
     [ -n "$_PFX_PREFIX" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "prefix-set butuh CTX FIELD VALUE"
+        err "prefix-set requires CTX FIELD VALUE"
     valid_prefix6 "$_PFX_PREFIX" "prefix"
     _pre_re=$(re_esc "$_pre")
     case "$_f" in
@@ -465,7 +465,7 @@ cmd_prefix_set() {
         valid-lifetime-sensitive|preferred-lifetime-sensitive)
             valid_onoff "$_v" "$_f"
             upsert "^$_pre_re $_f " "$_pre $_f $_v" ;;
-        *) err "field prefix RAdv tidak dikenal: $_f (skip|onlink|autonomous|valid-lifetime|valid-lifetime-sensitive|preferred-lifetime|preferred-lifetime-sensitive)" ;;
+        *) err "unknown RAdv prefix field: $_f (skip|onlink|autonomous|valid-lifetime|valid-lifetime-sensitive|preferred-lifetime|preferred-lifetime-sensitive)" ;;
     esac
     echo "RAdv prefix $_PFX_PREFIX $_f = $_v"
 }
@@ -477,14 +477,14 @@ cmd_prefix_unset() {
     case "$_PFX_SCOPE" in
         iface) valid_pattern "$_PFX_IFACE" "interface" ;;
     esac
-    [ -n "$_PFX_PREFIX" ] && [ -n "$_f" ] || err "prefix-unset butuh CTX FIELD"
+    [ -n "$_PFX_PREFIX" ] && [ -n "$_f" ] || err "prefix-unset requires CTX FIELD"
     _pre_re=$(re_esc "$_pre")
     case "$_f" in
         skip|onlink|autonomous|valid-lifetime|valid-lifetime-sensitive|preferred-lifetime|preferred-lifetime-sensitive)
             dellines "^$_pre_re $_f " ;;
-        *) err "field prefix RAdv tidak dikenal: $_f" ;;
+        *) err "field prefix unknown RAdv: $_f" ;;
     esac
-    echo "RAdv prefix $_PFX_PREFIX $_f dihapus (kembali ke default BIRD)"
+    echo "RAdv prefix $_PFX_PREFIX $_f deleted (back to default BIRD)"
 }
 
 cmd_prefix_del() {
@@ -494,11 +494,11 @@ cmd_prefix_del() {
     case "$_PFX_SCOPE" in
         iface) valid_pattern "$_PFX_IFACE" "interface" ;;
     esac
-    [ -n "$_PFX_PREFIX" ] || err "prefix-del butuh CTX"
+    [ -n "$_PFX_PREFIX" ] || err "prefix-del requires CTX"
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re "
     dellines "^$_pre_re\$"
-    echo "RAdv prefix $_PFX_PREFIX dihapus"
+    echo "RAdv prefix $_PFX_PREFIX deleted"
 }
 
 # --- rdnss / dnssl (global atau interface-specific) ---
@@ -513,7 +513,7 @@ split_dns_ctx() { # <CTX> -> _CX_SCOPE _CX_IF
         global) _CX_SCOPE=global; _CX_IF="" ;;
         iface:*)
             _CX_SCOPE=iface; _CX_IF="${1#iface:}" ;;
-        *) err "dns ctx harus global atau iface:<IFACE>: $1" ;;
+        *) err "dns ctx must be global or iface:<IFACE>: $1" ;;
     esac
     case "$_CX_SCOPE" in
         iface) valid_pattern "$_CX_IF" "interface" ;;
@@ -525,13 +525,13 @@ cmd_rdnss_ns_add() {
     case "$_scope" in
         global) _pre="rdnss" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if rdnss" ;;
-        *) err "rdnss scope harus global|iface: $_scope" ;;
+        *) err "rdnss scope must be global|iface: $_scope" ;;
     esac
-    [ -n "$_addr" ] || err "rdnss ns butuh alamat IPv6"
+    [ -n "$_addr" ] || err "rdnss ns requires address IPv6"
     valid_ip6 "$_addr" "rdnss ns"
     _pre_re=$(re_esc "$_pre")
     if grep -q "^$_pre_re ns $_addr\$" "$CONF" 2>/dev/null; then
-        echo "RAdv $_pre ns $_addr sudah ada"
+        echo "RAdv $_pre ns $_addr already exists"
         return 0
     fi
     touch_conf
@@ -546,12 +546,12 @@ cmd_rdnss_ns_del() {
     case "$_scope" in
         global) _pre="rdnss" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if rdnss" ;;
-        *) err "rdnss scope harus global|iface: $_scope" ;;
+        *) err "rdnss scope must be global|iface: $_scope" ;;
     esac
-    [ -n "$_addr" ] || err "rdnss ns-del butuh alamat IPv6"
+    [ -n "$_addr" ] || err "rdnss ns-del requires address IPv6"
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re ns $_addr\$"
-    echo "RAdv $_pre ns $_addr dihapus"
+    echo "RAdv $_pre ns $_addr deleted"
 }
 
 cmd_rdnss_lifetime_set() {
@@ -560,15 +560,15 @@ cmd_rdnss_lifetime_set() {
     case "$_scope" in
         global) _pre="rdnss" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if rdnss" ;;
-        *) err "rdnss scope harus global|iface: $_scope" ;;
+        *) err "rdnss scope must be global|iface: $_scope" ;;
     esac
     case "$_a" in
         mult)
-            [ -n "$_b" ] || err "rdnss lifetime mult butuh N"
+            [ -n "$_b" ] || err "rdnss lifetime mult requires N"
             valid_u32 "$_b" "rdnss lifetime mult"
             _val="mult $_b" ;;
         *)
-            [ -n "$_a" ] || err "rdnss lifetime butuh N (detik) atau mult N"
+            [ -n "$_a" ] || err "rdnss lifetime requires N (seconds) or mult N"
             valid_u32 "$_a" "rdnss lifetime"
             _val="$_a" ;;
     esac
@@ -583,11 +583,11 @@ cmd_rdnss_lifetime_del() {
     case "$_scope" in
         global) _pre="rdnss" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if rdnss" ;;
-        *) err "rdnss scope harus global|iface: $_scope" ;;
+        *) err "rdnss scope must be global|iface: $_scope" ;;
     esac
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re lifetime "
-    echo "RAdv $_pre lifetime dihapus (default BIRD 3x max ra interval)"
+    echo "RAdv $_pre lifetime deleted (default BIRD 3x max ra interval)"
 }
 
 cmd_dnssl_domain_add() {
@@ -596,13 +596,13 @@ cmd_dnssl_domain_add() {
     case "$_scope" in
         global) _pre="dnssl" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if dnssl" ;;
-        *) err "dnssl scope harus global|iface: $_scope" ;;
+        *) err "dnssl scope must be global|iface: $_scope" ;;
     esac
-    [ -n "$_dom" ] || err "dnssl domain butuh nama domain"
+    [ -n "$_dom" ] || err "dnssl domain requires domain name"
     valid_domain "$_dom" "dnssl domain"
     _pre_re=$(re_esc "$_pre")
     if grep -q "^$_pre_re domain $_dom\$" "$CONF" 2>/dev/null; then
-        echo "RAdv $_pre domain $_dom sudah ada"
+        echo "RAdv $_pre domain $_dom already exists"
         return 0
     fi
     touch_conf
@@ -617,12 +617,12 @@ cmd_dnssl_domain_del() {
     case "$_scope" in
         global) _pre="dnssl" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if dnssl" ;;
-        *) err "dnssl scope harus global|iface: $_scope" ;;
+        *) err "dnssl scope must be global|iface: $_scope" ;;
     esac
-    [ -n "$_dom" ] || err "dnssl domain-del butuh nama domain"
+    [ -n "$_dom" ] || err "dnssl domain-del requires domain name"
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re domain $_dom\$"
-    echo "RAdv $_pre domain $_dom dihapus"
+    echo "RAdv $_pre domain $_dom deleted"
 }
 
 cmd_dnssl_lifetime_set() {
@@ -631,15 +631,15 @@ cmd_dnssl_lifetime_set() {
     case "$_scope" in
         global) _pre="dnssl" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if dnssl" ;;
-        *) err "dnssl scope harus global|iface: $_scope" ;;
+        *) err "dnssl scope must be global|iface: $_scope" ;;
     esac
     case "$_a" in
         mult)
-            [ -n "$_b" ] || err "dnssl lifetime mult butuh N"
+            [ -n "$_b" ] || err "dnssl lifetime mult requires N"
             valid_u32 "$_b" "dnssl lifetime mult"
             _val="mult $_b" ;;
         *)
-            [ -n "$_a" ] || err "dnssl lifetime butuh N (detik) atau mult N"
+            [ -n "$_a" ] || err "dnssl lifetime requires N (seconds) or mult N"
             valid_u32 "$_a" "dnssl lifetime"
             _val="$_a" ;;
     esac
@@ -654,11 +654,11 @@ cmd_dnssl_lifetime_del() {
     case "$_scope" in
         global) _pre="dnssl" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if dnssl" ;;
-        *) err "dnssl scope harus global|iface: $_scope" ;;
+        *) err "dnssl scope must be global|iface: $_scope" ;;
     esac
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re lifetime "
-    echo "RAdv $_pre lifetime dihapus (default BIRD 3x max ra interval)"
+    echo "RAdv $_pre lifetime deleted (default BIRD 3x max ra interval)"
 }
 
 cmd_rdnss_del() {
@@ -667,11 +667,11 @@ cmd_rdnss_del() {
     case "$_scope" in
         global) _pre="rdnss" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if rdnss" ;;
-        *) err "rdnss scope harus global|iface: $_scope" ;;
+        *) err "rdnss scope must be global|iface: $_scope" ;;
     esac
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re "
-    echo "RAdv $_pre dihapus"
+    echo "RAdv $_pre deleted"
 }
 
 cmd_dnssl_del() {
@@ -680,11 +680,11 @@ cmd_dnssl_del() {
     case "$_scope" in
         global) _pre="dnssl" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if dnssl" ;;
-        *) err "dnssl scope harus global|iface: $_scope" ;;
+        *) err "dnssl scope must be global|iface: $_scope" ;;
     esac
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re "
-    echo "RAdv $_pre dihapus"
+    echo "RAdv $_pre deleted"
 }
 
 # --- custom option (global atau interface-specific) ---
@@ -694,9 +694,9 @@ cmd_custom_add() {
     case "$_scope" in
         global) _pre="custom-option" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if custom-option" ;;
-        *) err "custom-option scope harus global|iface: $_scope" ;;
+        *) err "custom-option scope must be global|iface: $_scope" ;;
     esac
-    [ -n "$_type" ] && [ -n "$_val" ] || err "custom-option butuh TYPE VALUE (mis. 38 hex:0e:10:...)"
+    [ -n "$_type" ] && [ -n "$_val" ] || err "custom-option requires TYPE VALUE (e.g. 38 hex:0e:10:...)"
     valid_num "$_type" 0 255 "custom-option type"
     valid_bytestring "$_val" "custom-option value"
     _pre_re=$(re_esc "$_pre")
@@ -710,12 +710,12 @@ cmd_custom_del() {
     case "$_scope" in
         global) _pre="custom-option" ;;
         iface) valid_pattern "$_if" "interface"; _pre="interface $_if custom-option" ;;
-        *) err "custom-option scope harus global|iface: $_scope" ;;
+        *) err "custom-option scope must be global|iface: $_scope" ;;
     esac
-    [ -n "$_type" ] || err "custom-option-del butuh TYPE"
+    [ -n "$_type" ] || err "custom-option-del requires TYPE"
     _pre_re=$(re_esc "$_pre")
     dellines "^$_pre_re $_type "
-    echo "RAdv $_pre type $_type dihapus"
+    echo "RAdv $_pre type $_type deleted"
 }
 
 # --- getters (untuk generate) ---
@@ -791,7 +791,7 @@ emit_prefix_block() {
     case "$_auto" in on) printf '%s    autonomous yes;\n' "$_ind" ;; off) printf '%s    autonomous no;\n' "$_ind" ;; esac
     if [ -n "$_vl" ]; then
         _s=""; case "$_vls" in on) _s=" sensitive yes" ;; off) _s=" sensitive no" ;; esac
-        printf '%s    valid lifetime %s%s;\n' "$_ind" "$_vl" "$_s"
+        printf '%s valid lifetime %s%s;\n' "$_ind" "$_vl" "$_s"
     fi
     if [ -n "$_pl" ]; then
         _s=""; case "$_pls" in on) _s=" sensitive yes" ;; off) _s=" sensitive no" ;; esac
@@ -886,7 +886,7 @@ cmd_generate() {
             _mx=$(get_iface_field "$_pat" max-ra-interval)
             if [ -n "$_mn" ] && [ -n "$_mx" ]; then
                 [ $(( _mn * 4 )) -le $(( _mx * 3 )) ] 2>/dev/null || \
-                    err "interface $_pat min ra interval $_mn melebihi 3/4 x max ra interval $_mx (maks $(( _mx * 3 / 4 )) — docs §6.14)"
+                    err "interface $_pat min ra interval $_mn exceeds 3/4 x max ra interval $_mx (max $(( _mx * 3 / 4 )) — docs §6.14)"
             fi
         done
         _prop=$(get_top_field propagate-routes)
@@ -924,18 +924,18 @@ cmd_generate() {
     else
         {
             echo "# radv.conf - generated by titian-radv.sh, do not edit by hand"
-            echo "# (tidak ada config RAdv — protocol radv tidak dibuat)"
+            echo "# (no RAdv config — protocol radv not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "RAdv section ditulis: $SECTION"
+    echo "RAdv section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate radv || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -956,18 +956,18 @@ cmd_show() {
     touch_conf
     echo "--- radv.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/radv.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/radv.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol radv ---"
     _birdc=$(birdc_bin)
     if grep -q "protocol radv" "$SECTION" 2>/dev/null; then
         if _out=$("$_birdc" $(birdc_sock) show protocol radv 2>&1); then
             echo "$_out" | grep -v '^BIRD'
         else
-            echo "(BIRD tidak jalan — birdc show protocol gagal)"
+            echo "(BIRD not running — birdc show protocol failed)"
         fi
     else
-        echo "(belum ada protocol radv — birdc show protocol gagal)"
+        echo "(not yet any protocol radv — birdc show protocol failed)"
     fi
     return 0
 }
@@ -1004,5 +1004,5 @@ case "$1" in
     custom-option-del) shift; cmd_custom_del "$@" ;;
     generate) cmd_generate ;;
     show) cmd_show ;;
-    *) echo "Usage: $0 {radv-touch|has-facts|propagate-routes-set on|off|propagate-routes-del|trigger-set PREFIX6|trigger-del|table-set NAMA|table-del|chan-set import|export all|none|filter NAMA|interface-add PATTERN|interface-del PATTERN|interface-set PATTERN FIELD VALUE|interface-unset PATTERN FIELD|prefix-touch CTX|prefix-set CTX FIELD VALUE|prefix-unset CTX FIELD|prefix-del CTX|rdnss-ns-add CTX ADDR|rdnss-ns-del CTX ADDR|rdnss-lifetime-set CTX N|mult N|rdnss-lifetime-del CTX|dnssl-domain-add CTX DOMAIN|dnssl-domain-del CTX DOMAIN|dnssl-lifetime-set CTX N|mult N|dnssl-lifetime-del CTX|custom-option-add SCOPE IFACE TYPE VALUE|custom-option-del SCOPE IFACE TYPE (CTX=global|iface:IFACE; SCOPE=global|iface; IFACE="" bila global)|generate|show}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {radv-touch|has-facts|propagate-routes-set on|off|propagate-routes-del|trigger-set PREFIX6|trigger-del|table-set name|table-del|chan-set import|export all|none|filter name|interface-add PATTERN|interface-del PATTERN|interface-set PATTERN FIELD VALUE|interface-unset PATTERN FIELD|prefix-touch CTX|prefix-set CTX FIELD VALUE|prefix-unset CTX FIELD|prefix-del CTX|rdnss-ns-add CTX ADDR|rdnss-ns-del CTX ADDR|rdnss-lifetime-set CTX N|mult N|rdnss-lifetime-del CTX|dnssl-domain-add CTX DOMAIN|dnssl-domain-del CTX DOMAIN|dnssl-lifetime-set CTX N|mult N|dnssl-lifetime-del CTX|custom-option-add SCOPE IFACE TYPE VALUE|custom-option-del SCOPE IFACE TYPE (CTX=global|iface:IFACE; SCOPE=global|iface; IFACE="" if global)|generate|show}" >&2; exit 2 ;;
 esac

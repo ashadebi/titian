@@ -159,38 +159,38 @@ has_facts_file() {
 valid_scan_time() {
     # $1=nilai $2=konteks: bilangan 1..86400 (batas kewarasan klish,
     # BUKAN default BIRD — docs tidak menyatakan angka default).
-    case "$1" in ''|*[!0-9]*) err "$2 harus bilangan detik 1..86400: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$2 must be a number seconds 1..86400: $1" ;; esac
     [ "$1" -ge 1 ] 2>/dev/null && [ "$1" -le 86400 ] 2>/dev/null || \
-        err "$2 harus bilangan detik 1..86400: $1"
+        err "$2 must be a number seconds 1..86400: $1"
 }
 
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_num() {
     # valid_num <nilai> <lo> <hi> <label> — bilangan bulat dalam range.
-    case "$1" in ''|*[!0-9]*) err "$4 harus bilangan $2..$3: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$4 must be a number $2..$3: $1" ;; esac
     [ "$1" -ge "$2" ] 2>/dev/null && [ "$1" -le "$3" ] 2>/dev/null || \
-        err "$4 harus bilangan $2..$3: $1"
+        err "$4 must be a number $2..$3: $1"
 }
 
 # valid_spec <SPEC> <debug|mrtdump> — validasi daftar kelas koma (Bab 3.4-2/3).
 valid_spec() {
     _vs_spec="$1"; _vs_kind="$2"
-    [ -n "$_vs_spec" ] || err "$_vs_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_vs_spec" ] || err "$_vs_kind requires all|off|kelas,kelas,..."
     case "$_vs_spec" in all|off) return 0 ;; esac
     _vs_rest="$_vs_spec"
     while [ -n "$_vs_rest" ]; do
         case "$_vs_rest" in *,*) _vs_done=${_vs_rest%%,*}; _vs_rest=${_vs_rest#*,} ;; *) _vs_done="$_vs_rest"; _vs_rest="" ;; esac
         if [ "$_vs_kind" = "debug" ]; then
-            case "$_vs_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_vs_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_vs_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_vs_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_vs_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_vs_done (boleh: states|messages)" ;; esac
+            case "$_vs_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_vs_done (allowed: states|messages)" ;; esac
         fi
     done
 }
@@ -208,7 +208,7 @@ cond_validate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" >/dev/null
     else
-        case "$1" in *[\;\{\}]* ) err "where: ekspresi mengandung karakter terlarang (; { })" ;; esac
+        case "$1" in *[\;\{\}]* ) err "where: expression contain character terlarang (; { })" ;; esac
     fi
 }
 
@@ -219,7 +219,7 @@ cond_translate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" || exit 33
     else
-        err "penerjemah kondisi tidak tersedia (titian-bgp.sh tidak ditemukan di $(dirname "$0"))"
+        err "penerjemah condition not available (titian-bgp.sh not found in $(dirname "$0"))"
     fi
 }
 
@@ -228,10 +228,10 @@ valid_ip() {
     _ip="${1%%\%*}"
     case "$_ip" in
         *:*)
-            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 bukan alamat IPv6 valid: $1" ;; esac ;;
+            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 is not a valid IPv6 address: $1" ;; esac ;;
         *.*.*.*)
-            case "$_ip" in *[!0-9.]*) err "$2 bukan alamat IPv4 valid: $1" ;; esac ;;
-        *) err "$2 bukan alamat IP valid: $1" ;;
+            case "$_ip" in *[!0-9.]*) err "$2 is not a valid IPv4 address: $1" ;; esac ;;
+        *) err "$2 is not a valid IP address: $1" ;;
     esac
 }
 
@@ -246,18 +246,18 @@ cmd_kernel_set() {
     # field: learn|persist|scan-time|graceful-restart|merge-paths|merge-paths-limit|debug|mrtdump|disabled
     # (debug/mrtdump/disabled = Bab 3.4-2/3/1.)
     _f="$1"; _v="$2"; _ff="$_f" # _ff: upsert_file menimpa $_f (path file)
-    [ -n "$_f" ] && [ -n "$_v" ] || err "kernel-set butuh FIELD VALUE"
+    [ -n "$_f" ] && [ -n "$_v" ] || err "kernel-set requires FIELD VALUE"
     touch_kconf
     case "$_f" in
         learn)
             case "$_v" in
                 on|off|all) upsert_file "$KCONF" '^learn ' "learn $_v" ;;
-                *) err "learn harus on|off|all: $_v" ;;
+                *) err "learn must be on|off|all: $_v" ;;
             esac ;;
         persist)
             case "$_v" in
                 on|off) upsert_file "$KCONF" '^persist ' "persist $_v" ;;
-                *) err "persist harus on|off: $_v" ;;
+                *) err "persist must be on|off: $_v" ;;
             esac ;;
         scan-time)
             valid_scan_time "$_v" "scan-time"
@@ -265,17 +265,17 @@ cmd_kernel_set() {
         graceful-restart)
             case "$_v" in
                 on|off) upsert_file "$KCONF" '^graceful-restart ' "graceful-restart $_v" ;;
-                *) err "graceful-restart harus on|off: $_v" ;;
+                *) err "graceful-restart must be on|off: $_v" ;;
             esac ;;
         merge-paths)
             case "$_v" in
                 on|off) upsert_file "$KCONF" '^merge-paths ' "merge-paths $_v" ;;
-                *) err "merge-paths harus on|off: $_v" ;;
+                *) err "merge-paths must be on|off: $_v" ;;
             esac ;;
         merge-paths-limit)
-            case "$_v" in ''|*[!0-9]*) err "merge-paths-limit harus bilangan 1..16: $_v" ;; esac
+            case "$_v" in ''|*[!0-9]*) err "merge-paths-limit must be a number 1..16: $_v" ;; esac
             [ "$_v" -ge 1 ] 2>/dev/null && [ "$_v" -le 16 ] 2>/dev/null || \
-                err "merge-paths-limit harus bilangan 1..16: $_v"
+                err "merge-paths-limit must be a number 1..16: $_v"
             upsert_file "$KCONF" '^merge-paths-limit ' "merge-paths-limit $_v" ;;
         debug)
             valid_spec "$_v" "debug"
@@ -286,22 +286,22 @@ cmd_kernel_set() {
         disabled)
             case "$_v" in
                 on|off) upsert_file "$KCONF" '^disabled ' "disabled $_v" ;;
-                *) err "disabled harus on|off: $_v" ;;
+                *) err "disabled must be on|off: $_v" ;;
             esac ;;
-        *) err "field kernel tidak dikenal: $_f (learn|persist|scan-time|graceful-restart|merge-paths|merge-paths-limit|debug|mrtdump|disabled)" ;;
+        *) err "unknown kernel field: $_f (learn|persist|scan-time|graceful-restart|merge-paths|merge-paths-limit|debug|mrtdump|disabled)" ;;
     esac
     echo "Kernel $_ff = $_v"
 }
 
 cmd_kernel_del() { # kernel-del <debug|mrtdump|disabled> (kembali ke default BIRD)
     _f="$1"
-    [ -n "$_f" ] || err "kernel-del butuh FIELD"
+    [ -n "$_f" ] || err "kernel-del requires FIELD"
     touch_kconf
     case "$_f" in
         debug|mrtdump|disabled) del_file "$KCONF" "^$_f " ;;
-        *) err "field kernel tidak dikenal: $_f (debug|mrtdump|disabled)" ;;
+        *) err "field unknown kernel: $_f (debug|mrtdump|disabled)" ;;
     esac
-    echo "Kernel $_f dihapus (default BIRD)"
+    echo "Kernel $_f deleted (default BIRD)"
 }
 
 # kernel_table_exists <ipv4|ipv6> <NAME> — tabel BIRD ada: built-in
@@ -323,13 +323,13 @@ cmd_kernel_channel_set() {
     # net~10.0.0.0/8 — diterjemahkan saat generate.)
     _ch="$1"; _dir="$2"; shift 2
     [ -n "$_ch" ] && [ -n "$_dir" ] && [ -n "$1" ] || \
-        err "kernel-channel-set butuh CHANNEL FIELD NILAI"
-    case "$_ch" in ipv4|ipv6) ;; *) err "channel harus ipv4|ipv6: $_ch" ;; esac
+        err "kernel-channel-set requires CHANNEL FIELD value"
+    case "$_ch" in ipv4|ipv6) ;; *) err "channel must be ipv4|ipv6: $_ch" ;; esac
     case "$_dir" in
         table)
-            valid_name "$1" "nama tabel"
+            valid_name "$1" "table name"
             kernel_table_exists "$_ch" "$1" || \
-                err "tabel $_ch $1 tidak ada — pakai master4/master6, atau definisikan dulu: table-add $_ch $1 (bird global view)"
+                err "$_ch table $1 does not exist — use master4/master6, or define first: table-add $_ch $1 (bird global view)"
             touch_kconf
             upsert_file "$KCONF" "^channel $_ch table " "channel $_ch table $1"
             echo "Kernel channel $_ch table = $1" ;;
@@ -342,35 +342,35 @@ cmd_kernel_channel_set() {
             _val="$*"
             case "$1" in
                 all|none) touch_kconf; upsert_file "$KCONF" "^channel $_ch $_dir " "channel $_ch $_dir $1" ;;
-                filter) [ -n "$2" ] || err "$_dir filter butuh nama filter"
-                    valid_name "$2" "nama filter"
+                filter) [ -n "$2" ] || err "$_dir filter requires filter name"
+                    valid_name "$2" "filter name"
                     touch_kconf; upsert_file "$KCONF" "^channel $_ch $_dir " "channel $_ch $_dir filter $2" ;;
                 where)
                     shift
-                    [ -n "$*" ] || err "$_dir where butuh ekspresi filter bentuk ringkas (mis. where net~10.0.0.0/8)"
+                    [ -n "$*" ] || err "$_dir where requires concise filter expression (e.g. where net~10.0.0.0/8)"
                     cond_validate "$*" || exit 33
                     touch_kconf; upsert_file "$KCONF" "^channel $_ch $_dir " "channel $_ch $_dir where $*" ;;
-                *) err "$_dir harus all|none|filter <nama>|where <ekspresi>: $1" ;;
+                *) err "$_dir must be all|none|filter <name>|where <expression>: $1" ;;
             esac
             echo "Kernel channel $_ch $_dir = $_val" ;;
-        *) err "channel field harus table|preference|import|export: $_dir" ;;
+        *) err "channel field must be table|preference|import|export: $_dir" ;;
     esac
 }
 
 cmd_kernel_channel_del() { # kernel-channel-del <ipv4|ipv6> <table|preference|import|export>
     _ch="$1"; _dir="$2"
-    case "$_ch" in ipv4|ipv6) ;; *) err "channel harus ipv4|ipv6: $_ch" ;; esac
+    case "$_ch" in ipv4|ipv6) ;; *) err "channel must be ipv4|ipv6: $_ch" ;; esac
     case "$_dir" in
         table|preference|import|export) touch_kconf; del_file "$KCONF" "^channel $_ch $_dir " ;;
-        *) err "channel field harus table|preference|import|export: $_dir" ;;
+        *) err "channel field must be table|preference|import|export: $_dir" ;;
     esac
-    echo "Kernel channel $_ch $_dir dihapus (default BIRD)"
+    echo "Kernel channel $_ch $_dir deleted (default BIRD)"
 }
 
 cmd_kernel_scan_time_del() {
     touch_kconf
     del_file "$KCONF" '^scan-time '
-    echo "Kernel scan-time dihapus (kembali tanpa nilai eksplisit — default tidak dinyatakan docs)"
+    echo "Kernel scan-time deleted (back without value explicit — default not stated docs)"
 }
 
 # --- device ---
@@ -380,7 +380,7 @@ cmd_device_touch() {
 }
 
 cmd_device_scan_time_set() {
-    [ -n "$1" ] || err "device scan-time butuh detik"
+    [ -n "$1" ] || err "device scan-time requires seconds"
     valid_scan_time "$1" "scan-time"
     touch_dconf
     upsert_file "$DCONF" '^scan-time ' "scan-time $1"
@@ -390,12 +390,12 @@ cmd_device_scan_time_set() {
 cmd_device_scan_time_del() {
     touch_dconf
     del_file "$DCONF" '^scan-time '
-    echo "Device scan-time dihapus (kembali ke 10, nilai contoh yang sudah ada)"
+    echo "Device scan-time deleted (back to 10, value example that already exists)"
 }
 
 cmd_device_set() { # device-set <debug|mrtdump|disabled> <nilai> (Bab 3.4-2/3/1)
     _f="$1"; _v="$2"; _ff="$_f" # _ff: upsert_file menimpa $_f (path file)
-    [ -n "$_f" ] && [ -n "$_v" ] || err "device-set butuh FIELD VALUE"
+    [ -n "$_f" ] && [ -n "$_v" ] || err "device-set requires FIELD VALUE"
     touch_dconf
     case "$_f" in
         debug)
@@ -407,31 +407,31 @@ cmd_device_set() { # device-set <debug|mrtdump|disabled> <nilai> (Bab 3.4-2/3/1)
         disabled)
             case "$_v" in
                 on|off) upsert_file "$DCONF" '^disabled ' "disabled $_v" ;;
-                *) err "disabled harus on|off: $_v" ;;
+                *) err "disabled must be on|off: $_v" ;;
             esac ;;
-        *) err "field device tidak dikenal: $_f (debug|mrtdump|disabled)" ;;
+        *) err "field unknown device: $_f (debug|mrtdump|disabled)" ;;
     esac
     echo "Device $_ff = $_v"
 }
 
 cmd_device_del() { # device-del <debug|mrtdump|disabled> (kembali ke default BIRD)
     _f="$1"
-    [ -n "$_f" ] || err "device-del butuh FIELD"
+    [ -n "$_f" ] || err "device-del requires FIELD"
     touch_dconf
     case "$_f" in
         debug|mrtdump|disabled) del_file "$DCONF" "^$_f " ;;
-        *) err "field device tidak dikenal: $_f (debug|mrtdump|disabled)" ;;
+        *) err "field unknown device: $_f (debug|mrtdump|disabled)" ;;
     esac
-    echo "Device $_f dihapus (default BIRD)"
+    echo "Device $_f deleted (default BIRD)"
 }
 
 cmd_device_interface_add() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-add butuh pola interface (mis. ge* atau bridge0)"
-    case "$_pat" in *' '*) err "pola interface tidak boleh mengandung spasi: $_pat" ;; esac
+    [ -n "$_pat" ] || err "interface-add requires pattern interface (e.g. ge* or bridge0)"
+    case "$_pat" in *' '*) err "pattern interface must not contain spaces: $_pat" ;; esac
     touch_dconf
     if grep -q "^interface $(re_esc "$_pat")\( \|$\)" "$DCONF" 2>/dev/null; then
-        echo "Device interface $_pat sudah ada"
+        echo "Device interface $_pat already exists"
         return 0
     fi
     printf 'interface %s\n' "$_pat" >> "$DCONF"
@@ -440,23 +440,23 @@ cmd_device_interface_add() {
 
 cmd_device_interface_del() {
     _pat="$1"
-    [ -n "$_pat" ] || err "interface-del butuh pola interface"
+    [ -n "$_pat" ] || err "interface-del requires pattern interface"
     touch_dconf
     _re=$(re_esc "$_pat")
     del_file "$DCONF" "^interface $_re\( \|$\)"
-    echo "Device interface $_pat dihapus"
+    echo "Device interface $_pat deleted"
 }
 
 cmd_device_preferred_add() {
     _pat="$1"; _ip="$2"
-    [ -n "$_pat" ] && [ -n "$_ip" ] || err "preferred-add butuh PATTERN IP"
+    [ -n "$_pat" ] && [ -n "$_ip" ] || err "preferred-add requires PATTERN IP"
     valid_ip "$_ip" "preferred"
     touch_dconf
     # Interface harus tercatat dulu (pola saja) agar generate tahu urutannya.
     grep -q "^interface $(re_esc "$_pat")\( \|$\)" "$DCONF" 2>/dev/null || \
         printf 'interface %s\n' "$_pat" >> "$DCONF"
     if grep -q "^interface $(re_esc "$_pat") preferred $_ip\$" "$DCONF" 2>/dev/null; then
-        echo "Device interface $_pat preferred $_ip sudah ada"
+        echo "Device interface $_pat preferred $_ip already exists"
         return 0
     fi
     printf 'interface %s preferred %s\n' "$_pat" "$_ip" >> "$DCONF"
@@ -465,11 +465,11 @@ cmd_device_preferred_add() {
 
 cmd_device_preferred_del() {
     _pat="$1"; _ip="$2"
-    [ -n "$_pat" ] && [ -n "$_ip" ] || err "preferred-del butuh PATTERN IP"
+    [ -n "$_pat" ] && [ -n "$_ip" ] || err "preferred-del requires PATTERN IP"
     touch_dconf
     _re=$(re_esc "$_pat")
     del_file "$DCONF" "^interface $_re preferred $_ip\$"
-    echo "Device interface $_pat preferred $_ip dihapus"
+    echo "Device interface $_pat preferred $_ip deleted"
 }
 
 # --- generate ---
@@ -495,7 +495,7 @@ cmd_generate() {
     _kmrt=$(grep '^mrtdump ' "$KCONF" 2>/dev/null | head -1 | awk '{print $2}')
     {
         echo "# protocol.conf - generated by titian-protocol.sh, do not edit by hand"
-        echo "# (device + kernel; contoh lab lama dipertahankan bila tidak ada intent)"
+        echo "# (device + kernel; example lab old kept if no intent)"
         echo "protocol device {"
         case "$_ddis" in on) echo "    disabled;" ;; esac
         [ -n "$_ddbg" ] && emit_dbg "$_ddbg" debug
@@ -560,12 +560,12 @@ cmd_generate() {
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "Protocol section ditulis: $SECTION"
+    echo "Protocol section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate protocol || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -584,11 +584,11 @@ birdc_sock() {
 
 cmd_show() {
     echo "--- kernel.conf (intent) ---"
-    [ -f "$KCONF" ] && cat "$KCONF" || echo "(belum ada)"
+    [ -f "$KCONF" ] && cat "$KCONF" || echo "(not yet any)"
     echo "--- device.conf (intent) ---"
-    [ -f "$DCONF" ] && cat "$DCONF" || echo "(belum ada)"
-    echo "--- bird.d/protocol.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    [ -f "$DCONF" ] && cat "$DCONF" || echo "(not yet any)"
+    echo "--- bird.d/protocol.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol (device/kernel) ---"
     _birdc=$(birdc_bin)
     _done=0
@@ -598,7 +598,7 @@ cmd_show() {
             _done=1
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running — birdc show protocol failed)"
     return 0
 }
 

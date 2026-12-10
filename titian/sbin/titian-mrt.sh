@@ -104,9 +104,9 @@ has_facts() {
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_table() {
@@ -117,9 +117,9 @@ valid_table() {
     case "$1" in *\** | *\?*) return 0 ;; esac
     case "$1" in master4|master6) return 0 ;; esac
     valid_name "$1" "$2"
-    [ -f "$GLOBAL_CONF" ] || err "$2 tabel $1 belum didefinisikan (bird-global.conf belum ada — definisikan dulu: global -> table-add ... $1)"
+    [ -f "$GLOBAL_CONF" ] || err "$2 $1 table not defined yet (bird-global.conf not yet any — define first: global -> table-add ... $1)"
     grep -q "^table [^ ]* $1\$" "$GLOBAL_CONF" 2>/dev/null || \
-        err "$2 tabel $1 belum didefinisikan (definisikan dulu: global -> table-add <nettype> $1)"
+        err "$2 $1 table not defined yet (define first: global -> table-add <nettype> $1)"
 }
 
 # inst_has <NAME>: exit 0 bila ada >=1 fakta instance itu.
@@ -141,18 +141,18 @@ join_words() {
 # blok `filter { ... }` / statement `where`.
 valid_codeline() {
     _t="$1"; _l="$2"
-    [ -n "$_t" ] || err "$_l butuh isi (maks 8 kata; ekspresi panjang boleh dipecah)"
+    [ -n "$_t" ] || err "$_l requires content (max 8 words; long expression may be split)"
     case "$_t" in
-        *\;*) err "$_l tidak boleh mengandung ';' (terminator ditambah generator): $_t" ;;
-        *\{*|*\}*) err "$_l tidak boleh mengandung kurung kurawal: $_t" ;;
-        *'/*'*|*'*/'*) err "$_l tidak boleh mengandung komentar /* */: $_t" ;;
+        *\;*) err "$_l must not contain ';' (terminator ditambah generator): $_t" ;;
+        *\{*|*\}*) err "$_l must not contain kurung kurawal: $_t" ;;
+        *'/*'*|*'*/'*) err "$_l must not contain comment /* */: $_t" ;;
         *\"*|*\\*|*'`'*|*'$'*) err "$_l tidak boleh mengandung \" \\ \` \$: $_t" ;;
     esac
 }
 
 cmd_mrt_touch() {
     _n="$1"
-    [ -n "$_n" ] || err "mrt butuh NAMA instance"
+    [ -n "$_n" ] || err "mrt requires name instance"
     valid_name "$_n" "mrt"
     touch_conf
     echo "MRT $_n"
@@ -161,8 +161,8 @@ cmd_mrt_touch() {
 cmd_table_set() {
     _n="$1"; _t="$2"
     valid_name "$_n" "mrt"
-    [ -n "$_t" ] || err "table butuh nama tabel atau pola (mis. tab*)"
-    case "$_t" in *[!A-Za-z0-9_*?]*) err "table harus nama BIRD atau pola wildcard [A-Za-z0-9_*?]: $_t" ;; esac
+    [ -n "$_t" ] || err "table requires table name or pattern (e.g. tab*)"
+    case "$_t" in *[!A-Za-z0-9_*?]*) err "table must be a BIRD name or pattern wildcard [A-Za-z0-9_*?]: $_t" ;; esac
     valid_table "$_t" "mrt table"
     upsert "^instance $_n table " "instance $_n table $_t"
     echo "MRT $_n table = $_t"
@@ -172,7 +172,7 @@ cmd_table_del() {
     _n="$1"
     valid_name "$_n" "mrt"
     dellines "^instance $_n table "
-    echo "MRT $_n table dihapus (default master table)"
+    echo "MRT $_n table deleted (default master table)"
 }
 
 cmd_where_set() {
@@ -189,7 +189,7 @@ cmd_where_del() {
     _n="$1"
     valid_name "$_n" "mrt"
     dellines "^instance $_n where "
-    echo "MRT $_n where dihapus"
+    echo "MRT $_n where deleted"
 }
 
 cmd_filter_add() {
@@ -207,42 +207,42 @@ cmd_filter_del() {
     # filter-line-del <NAME> <N>: hapus baris filter ke-N (1-based).
     _n="$1"; _no="$2"
     valid_name "$_n" "mrt"
-    case "$_no" in ''|*[!0-9]*) err "filter-line-del butuh nomor baris (1..): $_no" ;; esac
-    [ "$_no" -ge 1 ] 2>/dev/null || err "filter-line-del nomor harus >= 1: $_no"
+    case "$_no" in ''|*[!0-9]*) err "filter-line-del requires number lines (1..): $_no" ;; esac
+    [ "$_no" -ge 1 ] 2>/dev/null || err "filter-line-del number must be >= 1: $_no"
     _tmp="$CONF.tmp.$$"
     awk -v n="$_no" -v inst="$_n" '
         $1=="instance" && $2==inst && $3=="filter-line" { c++; if (c==n) next }
         { print }
     ' "$CONF" > "$_tmp" 2>/dev/null || die "cannot write $CONF"
     mv "$_tmp" "$CONF" || die "cannot write $CONF"
-    echo "MRT $_n filter-line #$_no dihapus"
+    echo "MRT $_n filter-line #$_no deleted"
 }
 
 cmd_filter_clear() {
     _n="$1"
     valid_name "$_n" "mrt"
     dellines "^instance $_n filter-line "
-    echo "MRT $_n filter-line dihapus semua"
+    echo "MRT $_n filter-line deleted all"
 }
 
 cmd_filename_set() {
     _n="$1"; _f="$2"
     valid_name "$_n" "mrt"
-    [ -n "$_f" ] || err "filename butuh path (mis. /var/log/bird/%N_%F_%T.mrt)"
+    [ -n "$_f" ] || err "filename requires path (e.g. /var/log/bird/%N_%F_%T.mrt)"
     case "$_f" in
         /*) ;;
-        *) err "filename harus path absolut: $_f" ;;
+        *) err "filename must be path absolut: $_f" ;;
     esac
-    case "$_f" in *\"*|*\\*|*\;*|*\ *|*\'*) err "filename tidak boleh mengandung spasi/\"/\\/'/;: $_f" ;; esac
+    case "$_f" in *\"*|*\\*|*\;*|*\ *|*\'*) err "filename must not contain spaces/\"/\\/'/;: $_f" ;; esac
     # Sequence %: tiap % harus diikuti huruf (strftime) atau % — %N
     # adalah sequence BIRD (nama tabel).
     _rest="$_f"
     while case "$_rest" in *%*) true ;; *) false ;; esac; do
         _rest=${_rest#*%}
         case "$_rest" in
-            '') err "filename '%' di ujung tanpa kode: $_f" ;;
+            '') err "filename '%' in end without kode: $_f" ;;
             [A-Za-z%]*) _rest=${_rest#?} ;;
-            *) err "filename sequence '%' tidak valid (harus huruf strftime atau %N): $_f" ;;
+            *) err "filename invalid sequence '%' (must be a strftime letter or %N): $_f" ;;
         esac
     done
     upsert "^instance $_n filename " "instance $_n filename $_f"
@@ -253,16 +253,16 @@ cmd_filename_del() {
     _n="$1"
     valid_name "$_n" "mrt"
     dellines "^instance $_n filename "
-    echo "MRT $_n filename dihapus (filename MANDATORY — generate akan menolak)"
+    echo "MRT $_n filename deleted (filename MANDATORY — generate will REJECT)"
 }
 
 cmd_period_set() {
     _n="$1"; _v="$2"
     valid_name "$_n" "mrt"
-    [ -n "$_v" ] || err "period butuh nilai detik"
-    case "$_v" in ''|*[!0-9]*) err "period harus bilangan 1..4294967295 (detik): $_v" ;; esac
-    [ "$_v" -ge 1 ] 2>/dev/null || err "period harus >= 1 detik: $_v"
-    [ "$_v" -le 4294967295 ] 2>/dev/null || err "period harus 1..4294967295 (detik): $_v"
+    [ -n "$_v" ] || err "period requires value seconds"
+    case "$_v" in ''|*[!0-9]*) err "period must be a number 1..4294967295 (seconds): $_v" ;; esac
+    [ "$_v" -ge 1 ] 2>/dev/null || err "period must be >= 1 seconds: $_v"
+    [ "$_v" -le 4294967295 ] 2>/dev/null || err "period must be 1..4294967295 (seconds): $_v"
     upsert "^instance $_n period " "instance $_n period $_v"
     echo "MRT $_n period = $_v"
 }
@@ -271,7 +271,7 @@ cmd_period_del() {
     _n="$1"
     valid_name "$_n" "mrt"
     dellines "^instance $_n period "
-    echo "MRT $_n period dihapus (period MANDATORY — generate akan menolak)"
+    echo "MRT $_n period deleted (period MANDATORY — generate will REJECT)"
 }
 
 cmd_aap_set() {
@@ -279,7 +279,7 @@ cmd_aap_set() {
     valid_name "$_n" "mrt"
     case "$_v" in
         on|off) upsert "^instance $_n always-add-path " "instance $_n always-add-path $_v" ;;
-        *) err "always-add-path harus on|off: $_v" ;;
+        *) err "always-add-path must be on|off: $_v" ;;
     esac
     echo "MRT $_n always-add-path = $_v"
 }
@@ -288,7 +288,7 @@ cmd_aap_del() {
     _n="$1"
     valid_name "$_n" "mrt"
     dellines "^instance $_n always-add-path "
-    echo "MRT $_n always-add-path dihapus (default BIRD disabled)"
+    echo "MRT $_n always-add-path deleted (default BIRD disabled)"
 }
 
 # --- getters (untuk generate) ---
@@ -307,10 +307,10 @@ emit_instance() {
     _file=$(get_inst_field "$_n" filename)
     _period=$(get_inst_field "$_n" period)
     _aap=$(get_inst_field "$_n" always-add-path)
-    [ -n "$_file" ] || err "mrt $_n tanpa filename — filename MANDATORY (docs §6.10)"
-    [ -n "$_period" ] || err "mrt $_n tanpa period — period MANDATORY (docs §6.10)"
+    [ -n "$_file" ] || err "mrt $_n without filename — filename MANDATORY (docs §6.10)"
+    [ -n "$_period" ] || err "mrt $_n without period — period MANDATORY (docs §6.10)"
     if [ -n "$_where" ] && [ -n "$_filters" ]; then
-        err "mrt $_n punya where DAN filter-line — hanya satu yang boleh dipakai (keduanya cara menulis filter yang sama, docs §6.10)"
+        err "mrt $_n has both where AND filter-line — only one may be used (both are ways to write the same filter, docs §6.10)"
     fi
     echo "protocol mrt $_n {"
     if [ -n "$_table" ]; then
@@ -348,18 +348,18 @@ cmd_generate() {
     else
         {
             echo "# mrt.conf - generated by titian-mrt.sh, do not edit by hand"
-            echo "# (tidak ada config MRT — protocol mrt tidak dibuat)"
+            echo "# (no MRT config — protocol mrt not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "MRT section ditulis: $SECTION"
+    echo "MRT section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate mrt || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -380,8 +380,8 @@ cmd_show() {
     touch_conf
     echo "--- mrt.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/mrt.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/mrt.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol (mrt) ---"
     _birdc=$(birdc_bin)
     _done=0
@@ -393,7 +393,7 @@ cmd_show() {
             fi
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada instance MRT — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any instance MRT — birdc show protocol failed)"
     return 0
 }
 
@@ -415,5 +415,5 @@ case "$1" in
     always-add-path-del) shift; cmd_aap_del "$@" ;;
     generate) cmd_generate ;;
     show) cmd_show ;;
-    *) echo "Usage: $0 {mrt-touch NAME|has-facts|table-set NAME TABEL|POLA|table-del NAME|where-set NAME W1..W8|where-del NAME|filter-line-add NAME W1..W8|filter-line-del NAME N|filter-line-clear NAME|filename-set NAME PATH|filename-del NAME|period-set NAME N|period-del NAME|always-add-path-set NAME on|off|always-add-path-del NAME|generate|show}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {mrt-touch NAME|has-facts|table-set NAME table|pattern|table-del NAME|where-set NAME W1..W8|where-del NAME|filter-line-add NAME W1..W8|filter-line-del NAME N|filter-line-clear NAME|filename-set NAME PATH|filename-del NAME|period-set NAME N|period-del NAME|always-add-path-set NAME on|off|always-add-path-del NAME|generate|show}" >&2; exit 2 ;;
 esac

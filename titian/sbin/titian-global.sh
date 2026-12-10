@@ -131,48 +131,48 @@ append_once() { # append_once <baris> — tambah hanya bila belum ada persis
 
 # --- validator (semua gagal -> rc 33 via err) ---
 valid_uint() { # <nilai> <label> — bilangan >= 0
-    case "$1" in ''|*[!0-9]*) err "$2 harus bilangan >= 0: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$2 must be a number >= 0: $1" ;; esac
 }
 valid_u32() { # <nilai> <label> — 0..4294967295
     valid_uint "$1" "$2"
-    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 harus 0..4294967295: $1"
+    [ "$1" -le 4294967295 ] 2>/dev/null || err "$2 must be 0..4294967295: $1"
 }
 valid_port() { # <nilai> <label> — 1..65535
     valid_uint "$1" "$2"
-    [ "$1" -ge 1 ] 2>/dev/null || err "$2 harus 1..65535 (port 0 tidak valid): $1"
-    [ "$1" -le 65535 ] 2>/dev/null || err "$2 harus 1..65535: $1"
+    [ "$1" -ge 1 ] 2>/dev/null || err "$2 must be 1..65535 (port 0 is invalid): $1"
+    [ "$1" -le 65535 ] 2>/dev/null || err "$2 must be 1..65535: $1"
 }
 valid_name() { # <nilai> <label> — simbol BIRD [A-Za-z0-9_]
-    case "$1" in ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;; esac
+    case "$1" in ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;; esac
 }
 valid_symbol() { # <nilai> <label> — simbol BIRD boleh '-' (bird_ident ubah '-' -> '_' saat generate)
-    case "$1" in ''|*[!A-Za-z0-9_-]*) err "$2 harus nama BIRD [A-Za-z0-9_-]: $1" ;; esac
+    case "$1" in ''|*[!A-Za-z0-9_-]*) err "$2 must be a BIRD name [A-Za-z0-9_-]: $1" ;; esac
 }
 valid_nospace() { # <nilai> <label> — satu token tanpa spasi
-    case "$1" in ''|*[[:space:]]*) err "$2 tidak boleh kosong/mengandung spasi: $1" ;; esac
+    case "$1" in ''|*[[:space:]]*) err "$2 must not be empty/contain spaces: $1" ;; esac
 }
 valid_onoff() { # <nilai> <label>
-    case "$1" in on|off) ;; *) err "$2 harus on|off: $1" ;; esac
+    case "$1" in on|off) ;; *) err "$2 must be on|off: $1" ;; esac
 }
 valid_ipv4() { # <nilai> <label> — 4 oktet 0..255
     _v="$1"; _l="$2"
-    case "$_v" in *:*|*[!0-9.]*) err "$_l harus alamat IPv4: $_v" ;; esac
+    case "$_v" in *:*|*[!0-9.]*) err "$_l must be an IPv4 address: $_v" ;; esac
     _o1=$(echo "$_v" | cut -d. -f1); _o2=$(echo "$_v" | cut -d. -f2)
     _o3=$(echo "$_v" | cut -d. -f3); _o4=$(echo "$_v" | cut -d. -f4)
-    [ "$(echo "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l harus alamat IPv4 (4 oktet): $_v"
+    [ "$(echo "$_v" | awk -F. '{print NF}')" = "4" ] || err "$_l must be an IPv4 address (4 octet): $_v"
     for _o in "$_o1" "$_o2" "$_o3" "$_o4"; do
-        case "$_o" in ''|*[!0-9]*) err "$_l harus alamat IPv4: $_v" ;; esac
-        [ "$_o" -le 255 ] 2>/dev/null || err "$_l harus alamat IPv4 (oktet 0..255): $_v"
+        case "$_o" in ''|*[!0-9]*) err "$_l must be an IPv4 address: $_v" ;; esac
+        [ "$_o" -le 255 ] 2>/dev/null || err "$_l must be an IPv4 address (octet 0..255): $_v"
     done
 }
 valid_ipv6() { # <nilai> <label> — IPv6, '::' maks sekali, grup 1-4 hex
     _v="$1"; _l="$2"
-    case "$_v" in *:*) ;; *) err "$_l harus alamat IPv6: $_v" ;; esac
-    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l harus alamat IPv6 (karakter tidak valid): $_v" ;; esac
-    case "$_v" in *[!:]:) err "$_l harus alamat IPv6 (':' tunggal di akhir): $_v" ;; esac
-    case "$_v" in :[!:]*) err "$_l harus alamat IPv6 (':' di awal tanpa '::'): $_v" ;; esac
+    case "$_v" in *:*) ;; *) err "$_l must be an IPv6 address: $_v" ;; esac
+    case "$_v" in *[!0-9A-Fa-f:.]*) err "$_l must be an IPv6 address (invalid character): $_v" ;; esac
+    case "$_v" in *[!:]:) err "$_l must be an IPv6 address (':' tunggal at the end): $_v" ;; esac
+    case "$_v" in :[!:]*) err "$_l must be an IPv6 address (':' at the start without '::'): $_v" ;; esac
     _t=${_v#*::}
-    case "$_t" in *::*) err "$_l harus alamat IPv6 ('::' hanya boleh sekali): $_v" ;; esac
+    case "$_t" in *::*) err "$_l must be an IPv6 address ('::' only allowed sekali): $_v" ;; esac
     _dc=0; case "$_v" in *::*) _dc=1 ;; esac
     _ng=0; _r="$_v"
     case "$_r" in *.*)
@@ -184,36 +184,36 @@ valid_ipv6() { # <nilai> <label> — IPv6, '::' maks sekali, grup 1-4 hex
     while [ -n "$_r" ]; do
         case "$_r" in *:*) _g=${_r%%:*}; _r=${_r#*:} ;; *) _g="$_r"; _r="" ;; esac
         [ -z "$_g" ] && continue
-        case "$_g" in ?|??|???|????) ;; *) err "$_l harus alamat IPv6 (grup 1-4 digit hex): $_v" ;; esac
+        case "$_g" in ?|??|???|????) ;; *) err "$_l must be an IPv6 address (group 1-4 digits hex): $_v" ;; esac
         _ng=$((_ng + 1))
     done
     if [ "$_dc" = "1" ]; then
-        [ "$_ng" -le 7 ] 2>/dev/null || err "$_l harus alamat IPv6 (terlalu banyak grup untuk '::'): $_v"
+        [ "$_ng" -le 7 ] 2>/dev/null || err "$_l must be an IPv6 address (too many group for '::'): $_v"
     else
-        [ "$_ng" -eq 8 ] 2>/dev/null || err "$_l harus alamat IPv6 (tanpa '::' harus 8 grup): $_v"
+        [ "$_ng" -eq 8 ] 2>/dev/null || err "$_l must be an IPv6 address (without '::' must be 8 group): $_v"
     fi
 }
 valid_prefix() { # <nilai> <label> — CIDR IPv4
     _v="$1"; _l="$2"
-    case "$_v" in */*) ;; *) err "$_l harus prefix CIDR: $_v" ;; esac
+    case "$_v" in */*) ;; *) err "$_l must be a prefix CIDR: $_v" ;; esac
     _ip=${_v%/*}; _len=${_v#*/}
     valid_ipv4 "$_ip" "$_l"
-    case "$_len" in ''|*[!0-9]*) err "$_l panjang prefix harus bilangan: $_v" ;; esac
-    [ "$_len" -le 32 ] 2>/dev/null || err "$_l panjang prefix harus 0..32: $_v"
+    case "$_len" in ''|*[!0-9]*) err "$_l prefix length must be a number: $_v" ;; esac
+    [ "$_len" -le 32 ] 2>/dev/null || err "$_l prefix length must be 0..32: $_v"
 }
 valid_time() { # <nilai> <label> — waktu BIRD: angka + satuan opsional ms|us|s|m|h|d
     _v="$1"; _l="$2"
     _n="$_v"
     case "$_n" in *ms|*us) _n=${_n%??} ;; *s|*m|*h|*d) _n=${_n%?} ;; esac
-    case "$_n" in ''|*[!0-9.]*) err "$_l harus waktu BIRD (mis. 5, 5s, 500ms, 1.5s): $_v" ;; esac
-    case "$_n" in *.*.*) err "$_l harus waktu BIRD (satu titik desimal saja): $_v" ;; esac
-    case "$_n" in .|*.) err "$_l harus waktu BIRD: $_v" ;; esac
+    case "$_n" in ''|*[!0-9.]*) err "$_l must be time BIRD (e.g. 5, 5s, 500ms, 1.5s): $_v" ;; esac
+    case "$_n" in *.*.*) err "$_l must be time BIRD (one checkpoint decimal just): $_v" ;; esac
+    case "$_n" in .|*.) err "$_l must be time BIRD: $_v" ;; esac
 }
 valid_class_list() { # <csv> <daftar-diizinkan-csv> <label>
     _rest="$1"
     while [ -n "$_rest" ]; do
         case "$_rest" in *,*) _one=${_rest%%,*}; _rest=${_rest#*,} ;; *) _one="$_rest"; _rest="" ;; esac
-        case ",$2," in *",$_one,"*) ;; *) err "$3 kelas tidak dikenal: $_one (boleh: $2)" ;; esac
+        case ",$2," in *",$_one,"*) ;; *) err "$3 unknown kelas: $_one (allowed: $2)" ;; esac
     done
 }
 valid_debug_spec() { # <SPEC> <daftar-kelas> <label> — all|off|daftar-koma
@@ -233,7 +233,7 @@ class_suffix() { # <all|classes CSV|kosong> -> "" | " all" | " { a, b }"
 }
 valid_nettype() { # <nettype> <label>
     case "$1" in ipv4|ipv6|ipv6-sadr|vpn4|vpn6|roa4|roa6|aspa|flow4|flow6|mpls) ;; *)
-        err "$2 harus ipv4|ipv6|ipv6-sadr|vpn4|vpn6|roa4|roa6|aspa|flow4|flow6|mpls: $1" ;;
+        err "$2 must be ipv4|ipv6|ipv6-sadr|vpn4|vpn6|roa4|roa6|aspa|flow4|flow6|mpls: $1" ;;
     esac
 }
 nettype_to_bird() { # ipv6-sadr -> "ipv6 sadr", lainnya apa adanya
@@ -244,7 +244,7 @@ valid_timeformat() { # <FORMAT> <label> — shorthand atau strftime mengandung '
         'iso long'|'iso long ms'|'iso long us'|'iso short'|'iso short ms'|'iso short us') return 0 ;;
     esac
     case "$1" in *%*) return 0 ;; esac
-    err "$2 harus shorthand (iso long|iso long ms|iso long us|iso short|iso short ms|iso short us) atau format strftime mengandung '%': $1"
+    err "$2 must be shorthand (iso long|iso long ms|iso long us|iso short|iso short ms|iso short us) or a strftime format containing '%': $1"
 }
 table_exists() { grep -q "^table [^ ]* $1\$" "$CONF" 2>/dev/null; }
 table_nettype() { grep "^table [^ ]* $1\$" "$CONF" 2>/dev/null | head -1 | awk '{print $2}'; }
@@ -257,34 +257,34 @@ bird_ident() {
 
 # --- include ---
 cmd_include_add() { # include-add <FILE>
-    [ -n "$1" ] || err "include butuh FILE"
-    case "$1" in *\"*|*\;*) err "include FILE tidak boleh mengandung '\"' atau ';': $1" ;; esac
+    [ -n "$1" ] || err "include requires FILE"
+    case "$1" in *\"*|*\;*) err "include FILE tidak boleh mengandung '\"' or ';': $1" ;; esac
     valid_nospace "$1" "include"
     append_once "include $1"
-    echo "include $1 ditambahkan"
+    echo "include $1 added"
 }
 cmd_include_del() {
-    [ -n "$1" ] || err "include-del butuh FILE"
+    [ -n "$1" ] || err "include-del requires FILE"
     dellines "^include $1\$"
-    echo "include $1 dihapus"
+    echo "include $1 deleted"
 }
 
 # --- cli socket (B7, Bab 4.2: BC6/BC7) ---
 # Intent: `cli <PATH>` atau `cli <PATH> restrict`; generate menulis
 # `cli "<PATH>";` atau `cli "<PATH>" { restrict; };`.
 cmd_cli_add() { # cli-add <PATH> [restrict]
-    [ -n "$1" ] || err "cli-add butuh PATH socket"
-    case "$1" in *\"*|*\;*) err "cli PATH tidak boleh mengandung '\"' atau ';': $1" ;; esac
+    [ -n "$1" ] || err "cli-add requires PATH socket"
+    case "$1" in *\"*|*\;*) err "cli PATH tidak boleh mengandung '\"' or ';': $1" ;; esac
     valid_nospace "$1" "cli socket"
-    case "${2:-}" in ''|restrict) ;; *) err "cli-add argumen ke-2 harus 'restrict': $2" ;; esac
+    case "${2:-}" in ''|restrict) ;; *) err "cli-add argument to-2 must be 'restrict': $2" ;; esac
     dellines "^cli $1\( restrict\)\?\$"
     if [ -n "${2:-}" ]; then append_once "cli $1 restrict"; else append_once "cli $1"; fi
-    echo "cli socket $1 ditambahkan${2:+ (restrict)}"
+    echo "cli socket $1 added${2:+ (restrict)}"
 }
 cmd_cli_del() { # cli-del <PATH>
-    [ -n "$1" ] || err "cli-del butuh PATH socket"
+    [ -n "$1" ] || err "cli-del requires PATH socket"
     dellines "^cli $1\( restrict\)\?\$"
-    echo "cli socket $1 dihapus"
+    echo "cli socket $1 deleted"
 }
 
 # --- log ---
@@ -298,11 +298,11 @@ cmd_log_add() {
     _line="log $_dest"
     case "$_dest" in
         file)
-            [ -n "$1" ] || err "log file butuh PATH"
+            [ -n "$1" ] || err "log file requires PATH"
             valid_nospace "$1" "log file"
             _line="$_line $1"; shift
             if [ "$1" = "limit" ]; then
-                [ -n "$2" ] && [ "$3" = "backup" ] && [ -n "$4" ] || err "log file limit butuh: limit <N> backup <PATH>"
+                [ -n "$2" ] && [ "$3" = "backup" ] && [ -n "$4" ] || err "log file limit requires: limit <N> backup <PATH>"
                 valid_uint "$2" "log file limit"
                 valid_nospace "$4" "log file backup"
                 _line="$_line limit $2 backup $4"; shift 4
@@ -310,138 +310,138 @@ cmd_log_add() {
             ;;
         syslog)
             if [ "$1" = "name" ]; then
-                [ -n "$2" ] || err "log syslog name butuh NAMA"
+                [ -n "$2" ] || err "log syslog name requires name"
                 valid_nospace "$2" "log syslog name"
                 _line="$_line name $2"; shift 2
             fi
             ;;
         stderr) ;;
         udp)
-            [ -n "$1" ] || err "log udp butuh ADDR"
+            [ -n "$1" ] || err "log udp requires ADDR"
             case "$1" in *:*) valid_ipv6 "$1" "log udp" ;; *) valid_ipv4 "$1" "log udp" ;; esac
             _line="$_line $1"; shift
             if [ "$1" = "port" ]; then
-                [ -n "$2" ] || err "log udp port butuh nomor"
+                [ -n "$2" ] || err "log udp port requires number"
                 valid_port "$2" "log udp port"
                 _line="$_line port $2"; shift 2
             fi
             ;;
-        *) err "log dest harus file|syslog|stderr|udp: $_dest" ;;
+        *) err "log dest must be file|syslog|stderr|udp: $_dest" ;;
     esac
     case "$1" in
         all) _line="$_line all"; shift ;;
         classes)
-            [ -n "$2" ] || err "log classes butuh daftar kelas (info,warning,error,fatal,debug,trace,remote,auth,bug)"
+            [ -n "$2" ] || err "log classes requires list kelas (info,warning,error,fatal,debug,trace,remote,auth,bug)"
             valid_class_list "$2" "info,warning,error,fatal,debug,trace,remote,auth,bug" "log"
             _line="$_line classes $2"; shift 2
             ;;
         '') ;;
-        *) err "log akhir baris harus all atau classes <daftar>: $1" ;;
+        *) err "log end lines must be all or classes <list>: $1" ;;
     esac
-    [ -z "$1" ] || err "log: argumen berlebih: $*"
+    [ -z "$1" ] || err "log: extra arguments: $*"
     append_once "$_line"
-    echo "$_line ditambahkan"
+    echo "$_line added"
 }
 cmd_log_del() { # log-del <DEST...> — hapus semua baris log ke destinasi itu
     _dest="$1"; shift
     case "$_dest" in
-        file) [ -n "$1" ] || err "log-del file butuh PATH"; dellines "^log file $1\( \|$\)" ;;
+        file) [ -n "$1" ] || err "log-del file requires PATH"; dellines "^log file $1\( \|$\)" ;;
         syslog) dellines "^log syslog\( \|$\)" ;;
         stderr) dellines "^log stderr\( \|$\)" ;;
-        udp) [ -n "$1" ] || err "log-del udp butuh ADDR"; dellines "^log udp $1\( \|$\)" ;;
-        *) err "log-del dest harus file|syslog|stderr|udp: $_dest" ;;
+        udp) [ -n "$1" ] || err "log-del udp requires ADDR"; dellines "^log udp $1\( \|$\)" ;;
+        *) err "log-del dest must be file|syslog|stderr|udp: $_dest" ;;
     esac
-    echo "log $_dest dihapus"
+    echo "log $_dest deleted"
 }
 
 # --- debug ---
 cmd_debug_set() { # debug-set protocols|channels|tables <SPEC>
     _kind="$1"; _spec="$2"
-    [ -n "$_kind" ] && [ -n "$_spec" ] || err "debug-set butuh KIND + SPEC (all|off|kelas,...)"
+    [ -n "$_kind" ] && [ -n "$_spec" ] || err "debug-set requires KIND + SPEC (all|off|kelas,...)"
     case "$_kind" in
         protocols) valid_debug_spec "$_spec" "states,routes,filters,interfaces,events,packets" "debug protocols" ;;
         channels) valid_debug_spec "$_spec" "states,routes,filters,events" "debug channels" ;;
         tables) valid_debug_spec "$_spec" "states,routes,filters" "debug tables" ;;
-        *) err "debug-set KIND harus protocols|channels|tables: $_kind" ;;
+        *) err "debug-set KIND must be protocols|channels|tables: $_kind" ;;
     esac
     upsert "^debug $_kind " "debug $_kind $_spec"
     echo "debug $_kind $_spec"
 }
 cmd_debug_del() {
-    case "$1" in protocols|channels|tables) ;; *) err "debug-del KIND harus protocols|channels|tables: $1" ;; esac
+    case "$1" in protocols|channels|tables) ;; *) err "debug-del KIND must be protocols|channels|tables: $1" ;; esac
     dellines "^debug $1 "
-    echo "debug $1 dihapus (default BIRD off)"
+    echo "debug $1 deleted (default BIRD off)"
 }
 cmd_debug_commands_set() { # debug-commands-set <N>
-    [ -n "$1" ] || err "debug-commands-set butuh angka"
+    [ -n "$1" ] || err "debug-commands-set requires a number"
     valid_uint "$1" "debug commands"
     upsert '^debug commands ' "debug commands $1"
     echo "debug commands $1"
 }
-cmd_debug_commands_del() { dellines '^debug commands '; echo "debug commands dihapus (default BIRD 0)"; }
+cmd_debug_commands_del() { dellines '^debug commands '; echo "debug commands deleted (default BIRD 0)"; }
 cmd_debug_latency_set() { # debug-latency-set <on|off>
-    [ -n "$1" ] || err "debug-latency-set butuh on|off"
+    [ -n "$1" ] || err "debug-latency-set requires on|off"
     valid_onoff "$1" "debug latency"
     upsert '^debug latency ' "debug latency $1"
     echo "debug latency $1"
 }
-cmd_debug_latency_del() { dellines '^debug latency '; echo "debug latency dihapus (default BIRD off)"; }
+cmd_debug_latency_del() { dellines '^debug latency '; echo "debug latency deleted (default BIRD off)"; }
 cmd_debug_latency_limit_set() { # debug-latency-limit-set <TIME>
-    [ -n "$1" ] || err "debug-latency-limit-set butuh WAKTU"
+    [ -n "$1" ] || err "debug-latency-limit-set requires time"
     valid_time "$1" "debug latency limit"
     upsert '^debug latency limit ' "debug latency limit $1"
     echo "debug latency limit $1"
 }
-cmd_debug_latency_limit_del() { dellines '^debug latency limit '; echo "debug latency limit dihapus (default BIRD 1 s)"; }
+cmd_debug_latency_limit_del() { dellines '^debug latency limit '; echo "debug latency limit deleted (default BIRD 1 s)"; }
 
 # --- watchdog ---
 cmd_watchdog_warning_set() {
-    [ -n "$1" ] || err "watchdog-warning-set butuh WAKTU"
+    [ -n "$1" ] || err "watchdog-warning-set requires time"
     valid_time "$1" "watchdog warning"
     upsert '^watchdog warning ' "watchdog warning $1"
     echo "watchdog warning $1"
 }
-cmd_watchdog_warning_del() { dellines '^watchdog warning '; echo "watchdog warning dihapus (default BIRD 5 s)"; }
+cmd_watchdog_warning_del() { dellines '^watchdog warning '; echo "watchdog warning deleted (default BIRD 5 s)"; }
 cmd_watchdog_timeout_set() {
-    [ -n "$1" ] || err "watchdog-timeout-set butuh WAKTU (0 = disabled)"
+    [ -n "$1" ] || err "watchdog-timeout-set requires time (0 = disabled)"
     valid_time "$1" "watchdog timeout"
     upsert '^watchdog timeout ' "watchdog timeout $1"
     echo "watchdog timeout $1"
 }
-cmd_watchdog_timeout_del() { dellines '^watchdog timeout '; echo "watchdog timeout dihapus (default BIRD disabled)"; }
+cmd_watchdog_timeout_del() { dellines '^watchdog timeout '; echo "watchdog timeout deleted (default BIRD disabled)"; }
 
 # --- mrtdump ---
 cmd_mrtdump_file_set() {
-    [ -n "$1" ] || err "mrtdump-file-set butuh PATH"
+    [ -n "$1" ] || err "mrtdump-file-set requires PATH"
     valid_nospace "$1" "mrtdump file"
     upsert '^mrtdump file ' "mrtdump file $1"
     echo "mrtdump file $1"
 }
-cmd_mrtdump_file_del() { dellines '^mrtdump file '; echo "mrtdump file dihapus"; }
+cmd_mrtdump_file_del() { dellines '^mrtdump file '; echo "mrtdump file deleted"; }
 cmd_mrtdump_protocols_set() {
-    [ -n "$1" ] || err "mrtdump-protocols-set butuh SPEC (all|off|states|messages,...)"
+    [ -n "$1" ] || err "mrtdump-protocols-set requires SPEC (all|off|states|messages,...)"
     valid_debug_spec "$1" "states,messages" "mrtdump protocols"
     upsert '^mrtdump protocols ' "mrtdump protocols $1"
     echo "mrtdump protocols $1"
 }
-cmd_mrtdump_protocols_del() { dellines '^mrtdump protocols '; echo "mrtdump protocols dihapus (default BIRD off)"; }
+cmd_mrtdump_protocols_del() { dellines '^mrtdump protocols '; echo "mrtdump protocols deleted (default BIRD off)"; }
 
 # --- hostname / graceful restart wait / timeformat / router-id-from ---
 cmd_hostname_set() {
-    [ -n "$1" ] || err "hostname-set butuh NAMA"
-    case "$1" in *\"*|*\;*) err "hostname tidak boleh mengandung '\"' atau ';': $1" ;; esac
+    [ -n "$1" ] || err "hostname-set requires name"
+    case "$1" in *\"*|*\;*) err "hostname tidak boleh mengandung '\"' or ';': $1" ;; esac
     valid_nospace "$1" "hostname"
     upsert '^hostname ' "hostname $1"
-    echo "hostname BIRD $1 (beda dari hostname sistem)"
+    echo "hostname BIRD $1 (different from hostname system)"
 }
-cmd_hostname_del() { dellines '^hostname '; echo "hostname BIRD dihapus (default uname -n)"; }
+cmd_hostname_del() { dellines '^hostname '; echo "hostname BIRD deleted (default uname -n)"; }
 cmd_gr_wait_set() {
-    [ -n "$1" ] || err "graceful-restart-wait-set butuh detik"
+    [ -n "$1" ] || err "graceful-restart-wait-set requires seconds"
     valid_uint "$1" "graceful restart wait"
     upsert '^graceful-restart wait ' "graceful-restart wait $1"
     echo "graceful restart wait $1"
 }
-cmd_gr_wait_del() { dellines '^graceful-restart wait '; echo "graceful restart wait dihapus (default BIRD 240)"; }
+cmd_gr_wait_del() { dellines '^graceful-restart wait '; echo "graceful restart wait deleted (default BIRD 240)"; }
 
 # --- graceful restart recovery (flag -R saat bird start; Bab 2.4-2; B14) ---
 # Intent `graceful-restart recovery on|off` di bird-global.conf; setter
@@ -455,40 +455,40 @@ cmd_gr_wait_del() { dellines '^graceful-restart wait '; echo "graceful restart w
 apply_bird_flags() { # <"-R"|""> — set/hapus bird_flags di rc.conf
     if command -v sysrc >/dev/null 2>&1; then
         if [ -n "$1" ]; then
-            sysrc bird_flags="$1" >/dev/null || err "sysrc bird_flags gagal"
+            sysrc bird_flags="$1" >/dev/null || err "sysrc bird_flags failed"
         else
             sysrc -x bird_flags >/dev/null 2>&1 || true
         fi
     else
-        echo "(sysrc tidak ada di host ini — bird_flags tidak diterapkan; intent tetap tersimpan)" >&2
+        echo "(sysrc does not exist in this host — bird_flags not applied; intent still saved)" >&2
     fi
 }
 cmd_gr_recovery_set() { # graceful-restart-recovery-set on|off
-    [ -n "$1" ] || err "graceful-restart-recovery-set butuh on|off"
+    [ -n "$1" ] || err "graceful-restart-recovery-set requires on|off"
     case "$1" in
         on) upsert '^graceful-restart recovery ' "graceful-restart recovery on"
             apply_bird_flags "-R"
-            echo "graceful restart recovery ON (bird start berikutnya pakai flag -R)" ;;
+            echo "graceful restart recovery ON (bird start next use flag -R)" ;;
         off) upsert '^graceful-restart recovery ' "graceful-restart recovery off"
             apply_bird_flags ""
-            echo "graceful restart recovery OFF (bird start tanpa -R)" ;;
-        *) err "graceful-restart recovery harus on|off: $1" ;;
+            echo "graceful restart recovery OFF (bird start without -R)" ;;
+        *) err "graceful-restart recovery must be on|off: $1" ;;
     esac
 }
 cmd_gr_recovery_del() {
     dellines '^graceful-restart recovery '
     apply_bird_flags ""
-    echo "graceful restart recovery dihapus (default OFF — bird start tanpa -R)"
+    echo "graceful restart recovery deleted (default OFF — bird start without -R)"
 }
 cmd_timeformat_set() { # timeformat-set <KIND> <FORMAT...> [limit <N> <FORMAT2...>]
     _kind="$1"; shift
-    case "$_kind" in route|protocol|base|log) ;; *) err "timeformat KIND harus route|protocol|base|log: $_kind" ;; esac
-    [ -n "$1" ] || err "timeformat-set butuh FORMAT"
+    case "$_kind" in route|protocol|base|log) ;; *) err "timeformat KIND must be route|protocol|base|log: $_kind" ;; esac
+    [ -n "$1" ] || err "timeformat-set requires FORMAT"
     _fmt=""; _lim=""; _fmt2=""
     while [ -n "$1" ]; do
         if [ "$1" = "limit" ]; then
             shift
-            [ -n "$1" ] || err "timeformat limit butuh detik"
+            [ -n "$1" ] || err "timeformat limit requires seconds"
             valid_uint "$1" "timeformat limit"
             _lim="$1"; shift
             _fmt2="$*"
@@ -499,7 +499,7 @@ cmd_timeformat_set() { # timeformat-set <KIND> <FORMAT...> [limit <N> <FORMAT2..
     case "$_fmt" in *\"*) err "timeformat FORMAT tidak boleh mengandung '\"': $_fmt" ;; esac
     valid_timeformat "$_fmt" "timeformat $_kind"
     if [ -n "$_lim" ]; then
-        [ -n "$_fmt2" ] || err "timeformat limit butuh FORMAT2 sesudah detik"
+        [ -n "$_fmt2" ] || err "timeformat limit requires FORMAT2 after seconds"
         case "$_fmt2" in *\"*) err "timeformat FORMAT2 tidak boleh mengandung '\"': $_fmt2" ;; esac
         valid_timeformat "$_fmt2" "timeformat $_kind (limit)"
         upsert "^timeformat $_kind " "timeformat $_kind $_fmt limit $_lim $_fmt2"
@@ -509,14 +509,14 @@ cmd_timeformat_set() { # timeformat-set <KIND> <FORMAT...> [limit <N> <FORMAT2..
     echo "timeformat $_kind $_fmt${_lim:+ limit $_lim $_fmt2}"
 }
 cmd_timeformat_del() {
-    case "$1" in route|protocol|base|log) ;; *) err "timeformat-del KIND harus route|protocol|base|log: $1" ;; esac
+    case "$1" in route|protocol|base|log) ;; *) err "timeformat-del KIND must be route|protocol|base|log: $1" ;; esac
     dellines "^timeformat $1 "
-    echo "timeformat $1 dihapus (default BIRD iso short ms / iso long ms)"
+    echo "timeformat $1 deleted (default BIRD iso short ms / iso long ms)"
 }
 cmd_router_id_from_set() { # router-id-from-set <POLA...> — mask/prefix/'-' exclude
-    [ -n "$1" ] || err "router-id-from-set butuh POLA (mis. \"eth*\" 192.168.0.0/16)"
+    [ -n "$1" ] || err "router-id-from-set requires pattern (e.g. \"eth*\" 192.168.0.0/16)"
     _pat="$*"
-    case "$_pat" in *\;*) err "router-id-from POLA tidak boleh mengandung ';': $_pat" ;; esac
+    case "$_pat" in *\;*) err "router-id-from pattern must not contain ';': $_pat" ;; esac
     for _tok in $_pat; do
         _t="$_tok"
         case "$_t" in -*) _t=${_t#-} ;; esac
@@ -528,13 +528,13 @@ cmd_router_id_from_set() { # router-id-from-set <POLA...> — mask/prefix/'-' ex
         case "$_t" in */*)
             valid_prefix "$_t" "router-id-from" ;;
             *)
-            case "$_t" in *[!A-Za-z0-9_*?.-]*) err "router-id-from token tidak valid (mask/prefix): $_tok" ;; esac ;;
+            case "$_t" in *[!A-Za-z0-9_*?.-]*) err "invalid router-id-from token (mask/prefix): $_tok" ;; esac ;;
         esac
     done
     upsert '^router-id-from ' "router-id-from $_pat"
     echo "router id from $_pat"
 }
-cmd_router_id_from_del() { dellines '^router-id-from '; echo "router-id-from dihapus"; }
+cmd_router_id_from_del() { dellines '^router-id-from '; echo "router-id-from deleted"; }
 
 # --- B8: validator define tambahan (Bab 5.2) ---
 _g_valid_bytestring() { # <nilai> <label> — bytestring
@@ -542,84 +542,84 @@ _g_valid_bytestring() { # <nilai> <label> — bytestring
     case "$_gv" in
         from_hex\(\"*\"\))
             _gh=$(printf '%s' "$_gv" | sed 's/^from_hex("//; s/")$//')
-            case "$_gh" in ''|*[!0-9a-fA-F.:-]*) err "$_gl from_hex: isi harus digit hex + pemisah . : - : $_gv" ;; esac
-            case "$_gh" in *[0-9a-fA-F]*) ;; *) err "$_gl from_hex: butuh minimal 1 digit hex: $_gv" ;; esac ;;
+            case "$_gh" in ''|*[!0-9a-fA-F.:-]*) err "$_gl from_hex: fill must be digit hex + separator . : - : $_gv" ;; esac
+            case "$_gh" in *[0-9a-fA-F]*) ;; *) err "$_gl from_hex: requires at least 1 digit hex: $_gv" ;; esac ;;
         'hex:'*)
             _gh=${_gv#hex:}
-            case "$_gh" in ''|*[!0-9a-fA-F:]*) err "$_gl bytestring hex: harus byte hex dipisah ':' (mis. hex:0e:10:20): $_gv" ;; esac ;;
+            case "$_gh" in ''|*[!0-9a-fA-F:]*) err "$_gl bytehex string: must be byte hex separated ':' (e.g. hex:0e:10:20): $_gv" ;; esac ;;
         *)
-            case "$_gv" in *[!0-9a-fA-F]*) err "$_gl bytestring tanpa prefix hex: wajib string hex (tanpa spasi): $_gv" ;; esac
+            case "$_gv" in *[!0-9a-fA-F]*) err "$_gl bytestring without prefix hex: must hex string (without spaces): $_gv" ;; esac
             _gn=${#_gv}
-            [ $(( _gn % 2 )) -eq 0 ] || err "$_gl bytestring tanpa prefix hex: jumlah digit harus genap: $_gv"
-            [ "$_gn" -ge 32 ] || err "$_gl bytestring tanpa prefix hex: wajib >= 16 byte (32 digit hex); yang pendek wajib prefix hex: : $_gv" ;;
+            [ $(( _gn % 2 )) -eq 0 ] || err "$_gl bytestring without prefix hex: number digit must be even: $_gv"
+            [ "$_gn" -ge 32 ] || err "$_gl bytestring without hex prefix: must be >= 16 bytes (32 hex digits); short ones must have a hex: prefix: $_gv" ;;
     esac
 }
 _g_valid_rd() { # <nilai> <label> — RD: ASN:u32 | ASN4:u16 | IP:u32
     _gv="$1"; _gl="$2"
-    case "$_gv" in *:*) ;; *) err "$_gl harus RD (ASN:u32 | ASN4:u16 | IP:u32): $_gv" ;; esac
+    case "$_gv" in *:*) ;; *) err "$_gl must be an RD (ASN:u32 | ASN4:u16 | IP:u32): $_gv" ;; esac
     _gr1=${_gv%%:*}; _gr2=${_gv#*:}
-    case "$_gr2" in *:*|''|*[!0-9]*) err "$_gl RD bagian kedua harus angka: $_gv" ;; esac
+    case "$_gr2" in *:*|''|*[!0-9]*) err "$_gl RD section second must be a number: $_gv" ;; esac
     case "$_gr1" in *.*)
         valid_ipv4 "$_gr1" "$_gl (RD IP)"
-        [ "$_gr2" -le 65535 ] 2>/dev/null || err "$_gl RD bentuk IP:u32 butuh u32 0..65535: $_gv" ;;
+        [ "$_gr2" -le 65535 ] 2>/dev/null || err "$_gl RD IP:u32 form requires u32 0..65535: $_gv" ;;
         *)
-        case "$_gr1" in ''|*[!0-9]*) err "$_gl RD ASN harus angka: $_gv" ;; esac
-        [ "$_gr1" -le 4294967295 ] 2>/dev/null || err "$_gl RD ASN harus 0..4294967295: $_gv"
-        [ "$_gr2" -le 4294967295 ] 2>/dev/null || err "$_gl RD bagian kedua harus 0..4294967295: $_gv"
-        { [ "$_gr1" -le 65535 ] 2>/dev/null || [ "$_gr2" -le 65535 ] 2>/dev/null; } || err "$_gl RD butuh bentuk ASN:u32 (ASN 0..65535) atau ASN4:u16 (u16 0..65535): $_gv" ;;
+        case "$_gr1" in ''|*[!0-9]*) err "$_gl RD ASN must be a number: $_gv" ;; esac
+        [ "$_gr1" -le 4294967295 ] 2>/dev/null || err "$_gl RD ASN must be 0..4294967295: $_gv"
+        [ "$_gr2" -le 4294967295 ] 2>/dev/null || err "$_gl RD section second must be 0..4294967295: $_gv"
+        { [ "$_gr1" -le 65535 ] 2>/dev/null || [ "$_gr2" -le 65535 ] 2>/dev/null; } || err "$_gl RD requires form ASN:u32 (ASN 0..65535) or ASN4:u16 (u16 0..65535): $_gv" ;;
     esac
 }
 _g_valid_ec() { # <nilai> <label> — EC (rt|ro, A, B)
     _gv="$1"; _gl="$2"
-    case "$_gv" in '('*')') ;; *) err "$_gl harus EC (rt|ro, A, B): $_gv" ;; esac
+    case "$_gv" in '('*')') ;; *) err "$_gl must be EC (rt|ro, A, B): $_gv" ;; esac
     _ge=${_gv#(}; _ge=${_ge%)}
-    case "$_ge" in *,*,*) ;; *) err "$_gl EC harus tepat 3 komponen: $_gv" ;; esac
+    case "$_ge" in *,*,*) ;; *) err "$_gl EC must be exactly 3 component: $_gv" ;; esac
     _gk=${_ge%%,*}; _grest=${_ge#*,}
-    case "$_gk" in rt|ro) ;; *) err "$_gl EC tipe harus rt|ro: $_gv" ;; esac
+    case "$_gk" in rt|ro) ;; *) err "$_gl EC type must be rt|ro: $_gv" ;; esac
     _ga=${_grest%%,*}; _gb=${_grest#*,}
-    case "$_gb" in *,*) err "$_gl EC harus tepat 3 komponen: $_gv" ;; esac
-    case "$_ga" in ''|*[!0-9]*) err "$_gl EC A harus angka: $_gv" ;; esac
-    case "$_gb" in ''|*[!0-9]*) err "$_gl EC B harus angka: $_gv" ;; esac
-    [ "$_ga" -le 4294967295 ] 2>/dev/null || err "$_gl EC A harus 0..4294967295: $_gv"
-    [ "$_gb" -le 4294967295 ] 2>/dev/null || err "$_gl EC B harus 0..4294967295: $_gv"
-    { [ "$_ga" -le 65535 ] 2>/dev/null || [ "$_gb" -le 65535 ] 2>/dev/null; } || err "$_gl EC butuh bentuk (rt|ro, ASN16, u32) atau (rt|ro, ASN32, u16): $_gv"
+    case "$_gb" in *,*) err "$_gl EC must be exactly 3 component: $_gv" ;; esac
+    case "$_ga" in ''|*[!0-9]*) err "$_gl EC A must be a number: $_gv" ;; esac
+    case "$_gb" in ''|*[!0-9]*) err "$_gl EC B must be a number: $_gv" ;; esac
+    [ "$_ga" -le 4294967295 ] 2>/dev/null || err "$_gl EC A must be 0..4294967295: $_gv"
+    [ "$_gb" -le 4294967295 ] 2>/dev/null || err "$_gl EC B must be 0..4294967295: $_gv"
+    { [ "$_ga" -le 65535 ] 2>/dev/null || [ "$_gb" -le 65535 ] 2>/dev/null; } || err "$_gl EC requires form (rt|ro, ASN16, u32) or (rt|ro, ASN32, u16): $_gv"
 }
 _g_valid_lc() { # <nilai> <label> — LC (A,B,C): A 0..4294967295, B/C 0..65535
     _gv="$1"; _gl="$2"
-    case "$_gv" in '('*')') ;; *) err "$_gl harus LC (A,B,C): $_gv" ;; esac
+    case "$_gv" in '('*')') ;; *) err "$_gl must be LC (A,B,C): $_gv" ;; esac
     _ge=${_gv#(}; _ge=${_ge%)}
-    case "$_ge" in *,*,*) ;; *) err "$_gl LC harus tepat 3 komponen: $_gv" ;; esac
+    case "$_ge" in *,*,*) ;; *) err "$_gl LC must be exactly 3 component: $_gv" ;; esac
     _ga=${_ge%%,*}; _gr=${_ge#*,}; _gb=${_gr%%,*}; _gc=${_gr#*,}
-    case "$_gc" in *,*) err "$_gl LC harus tepat 3 komponen: $_gv" ;; esac
-    case "$_ga" in ''|*[!0-9]*) err "$_gl LC A harus angka: $_gv" ;; esac
-    case "$_gb" in ''|*[!0-9]*) err "$_gl LC B harus angka: $_gv" ;; esac
-    case "$_gc" in ''|*[!0-9]*) err "$_gl LC C harus angka: $_gv" ;; esac
-    [ "$_ga" -le 4294967295 ] 2>/dev/null || err "$_gl LC A harus 0..4294967295: $_gv"
-    [ "$_gb" -le 65535 ] 2>/dev/null || err "$_gl LC B harus 0..65535: $_gv"
-    [ "$_gc" -le 65535 ] 2>/dev/null || err "$_gl LC C harus 0..65535: $_gv"
+    case "$_gc" in *,*) err "$_gl LC must be exactly 3 component: $_gv" ;; esac
+    case "$_ga" in ''|*[!0-9]*) err "$_gl LC A must be a number: $_gv" ;; esac
+    case "$_gb" in ''|*[!0-9]*) err "$_gl LC B must be a number: $_gv" ;; esac
+    case "$_gc" in ''|*[!0-9]*) err "$_gl LC C must be a number: $_gv" ;; esac
+    [ "$_ga" -le 4294967295 ] 2>/dev/null || err "$_gl LC A must be 0..4294967295: $_gv"
+    [ "$_gb" -le 65535 ] 2>/dev/null || err "$_gl LC B must be 0..65535: $_gv"
+    [ "$_gc" -le 65535 ] 2>/dev/null || err "$_gl LC C must be 0..65535: $_gv"
 }
 _g_valid_int_expr() { # <dalam-kurung> <label> — ekspresi int (2+1), nama harus define terdaftar
     _gi="$1"; _gl="$2"
-    [ -n "$_gi" ] || err "$_gl ekspresi int kosong: ()"
+    [ -n "$_gi" ] || err "$_gl expression int empty: ()"
     _gnp=$(printf '%s' "$_gi" | tr -d '()')
-    case "$_gnp" in *[!0-9A-Za-z_+*/.-]*) err "$_gl ekspresi int mengandung karakter tidak valid: ($_gi)" ;; esac
+    case "$_gnp" in *[!0-9A-Za-z_+*/.-]*) err "$_gl int expression contains an invalid character: ($_gi)" ;; esac
     _go=$(printf '%s' "$_gi" | tr -cd '(' | wc -c); _gc2=$(printf '%s' "$_gi" | tr -cd ')' | wc -c)
-    [ "$_go" = "$_gc2" ] || err "$_gl ekspresi int kurung tidak seimbang: ($_gi)"
+    [ "$_go" = "$_gc2" ] || err "$_gl expression int kurung unbalanced: ($_gi)"
     printf '%s' "$_gi" | tr -cs 'A-Za-z0-9_' '\n' | while IFS= read -r _gw; do
         case "$_gw" in ''|*[!0-9]*) ;; *) continue ;; esac
-        case "$_gw" in *[!A-Za-z0-9_]*) err "$_gl ekspresi int kata tidak valid: $_gw" ;; esac
-        grep -q "^define $_gw " "$CONF" 2>/dev/null || [ "$_gw" = "true" ] || [ "$_gw" = "false" ] || err "$_gl ekspresi int memakai nama '$_gw' yang belum didefinisikan (define $_gw dulu)"
+        case "$_gw" in *[!A-Za-z0-9_]*) err "$_gl invalid word in int expression: $_gw" ;; esac
+        grep -q "^define $_gw " "$CONF" 2>/dev/null || [ "$_gw" = "true" ] || [ "$_gw" = "false" ] || err "$_gl expression int uses name '$_gw' that not defined yet (define $_gw first)"
     done || exit 33
 }
 
 # --- define / attribute ---
 cmd_define_add() { # define-add <NAMA> <EKSPRESI>
-    [ -n "$1" ] && [ -n "$2" ] || err "define-add butuh NAMA + EKSPRESI"
+    [ -n "$1" ] && [ -n "$2" ] || err "define-add requires name + expression"
     valid_name "$1" "define"
     _e="$2"
     _g_is_int=0
     case "$_e" in
-        ''|*\;*) err "define EKSPRESI tidak boleh kosong/mengandung ';': $_e" ;;
+        ''|*\;*) err "define expression must not be empty/contain ';': $_e" ;;
     esac
     case "$_e" in
         *[!0-9]*) ;; # bukan int murni — lanjut ke bentuk lain
@@ -639,10 +639,10 @@ cmd_define_add() { # define-add <NAMA> <EKSPRESI>
                 *,*,*) _g_valid_lc "$_e" "define" ;;
                 *,*)
                     _pa=${_g_inner%%,*}; _a=${_pa}; _n=${_g_inner#*,}
-                    case "$_a" in ''|*[!0-9]*) err "define pair AS harus angka: $_e" ;; esac
-                    case "$_n" in ''|*[!0-9]*) err "define pair NN harus angka: $_e" ;; esac
-                    [ "$_a" -le 65535 ] 2>/dev/null || err "define pair AS harus 0..65535: $_e"
-                    [ "$_n" -le 65535 ] 2>/dev/null || err "define pair NN harus 0..65535: $_e"
+                    case "$_a" in ''|*[!0-9]*) err "define pair AS must be a number: $_e" ;; esac
+                    case "$_n" in ''|*[!0-9]*) err "define pair NN must be a number: $_e" ;; esac
+                    [ "$_a" -le 65535 ] 2>/dev/null || err "define pair AS must be 0..65535: $_e"
+                    [ "$_n" -le 65535 ] 2>/dev/null || err "define pair NN must be 0..65535: $_e"
                     ;;
                 *) _g_valid_int_expr "$_g_inner" "define" ;;
             esac
@@ -651,75 +651,75 @@ cmd_define_add() { # define-add <NAMA> <EKSPRESI>
         */*) valid_prefix "$_e" "define" ;;
         true|false|on|off) ;;
         *:*)
-            case "$_e" in *:*:*) err "define EKSPRESI harus int | (AA,NN) | (A,B,C) | (rt|ro,A,B) | RD | quad | bytestring | (ekspresi-int) | \"teks\" | prefix CIDR | true|false|on|off: $_e" ;; esac
+            case "$_e" in *:*:*) err "define EXPRESSION must be int | (AA,NN) | (A,B,C) | (rt|ro,A,B) | RD | quad | bytestring | (int-expression) | \"text\" | CIDR prefix | true|false|on|off: $_e" ;; esac
             _g_valid_rd "$_e" "define" ;;
         *.*)
-            case "$_e" in *[!0-9.]*) err "define EKSPRESI harus int | (AA,NN) | (A,B,C) | (rt|ro,A,B) | RD | quad | bytestring | (ekspresi-int) | \"teks\" | prefix CIDR | true|false|on|off: $_e" ;; esac
+            case "$_e" in *[!0-9.]*) err "define EXPRESSION must be int | (AA,NN) | (A,B,C) | (rt|ro,A,B) | RD | quad | bytestring | (int-expression) | \"text\" | CIDR prefix | true|false|on|off: $_e" ;; esac
             valid_ipv4 "$_e" "define (quad)" ;;
         *)
             # Sisa: int murni (sudah divalidasi) atau bytestring hex tanpa
             # prefix (huruf a-f, >=32 digit genap).
             [ "$_g_is_int" = "1" ] && : || {
-                case "$_e" in *[!0-9a-fA-F]*) err "define EKSPRESI harus int | (AA,NN) | (A,B,C) | (rt|ro,A,B) | RD | quad | bytestring | (ekspresi-int) | \"teks\" | prefix CIDR | true|false|on|off: $_e" ;; esac
+                case "$_e" in *[!0-9a-fA-F]*) err "define EXPRESSION must be int | (AA,NN) | (A,B,C) | (rt|ro,A,B) | RD | quad | bytestring | (int-expression) | \"text\" | CIDR prefix | true|false|on|off: $_e" ;; esac
                 _g_valid_bytestring "$_e" "define"
             } ;;
     esac
     if [ -f "$BGP_CONF" ] && grep -q "^define-int $1 " "$BGP_CONF" 2>/dev/null; then
-        err "define $1 sudah ada sebagai define-int di bgp.conf (B5) — hapus dulu salah satunya"
+        err "define $1 already exists as define-int in bgp.conf (B5) — delete first one of them"
     fi
     upsert "^define $1 " "define $1 $_e"
     echo "define $1 = $_e"
 }
 cmd_define_del() {
-    [ -n "$1" ] || err "define-del butuh NAMA"
+    [ -n "$1" ] || err "define-del requires name"
     dellines "^define $1 "
-    echo "define $1 dihapus"
+    echo "define $1 deleted"
 }
 cmd_attribute_add() { # attribute-add <TIPE> <NAMA>
-    [ -n "$1" ] && [ -n "$2" ] || err "attribute-add butuh TIPE + NAMA"
+    [ -n "$1" ] && [ -n "$2" ] || err "attribute-add requires type + name"
     case "$1" in int|string|ip|quad|bytestring|bgppath|clist|eclist|lclist) ;;
-        *) err "attribute TIPE harus int|string|ip|quad|bytestring|bgppath|clist|eclist|lclist: $1" ;;
+        *) err "attribute type must be int|string|ip|quad|bytestring|bgppath|clist|eclist|lclist: $1" ;;
     esac
     valid_name "$2" "attribute"
     if [ -f "$BGP_CONF" ] && grep -q "^attribute-int $2\$" "$BGP_CONF" 2>/dev/null; then
-        err "attribute $2 sudah ada sebagai attribute-int di bgp.conf (B5) — hapus dulu salah satunya"
+        err "attribute $2 already exists as attribute-int in bgp.conf (B5) — delete first one of them"
     fi
     upsert "^attribute [^ ]* $2\$" "attribute $1 $2"
     echo "attribute $1 $2"
 }
 cmd_attribute_del() {
-    [ -n "$1" ] || err "attribute-del butuh NAMA"
+    [ -n "$1" ] || err "attribute-del requires name"
     dellines "^attribute [^ ]* $1\$"
-    echo "attribute $1 dihapus"
+    echo "attribute $1 deleted"
 }
 
 # --- table ---
 cmd_table_add() { # table-add <NETTYPE> <NAMA>
-    [ -n "$1" ] && [ -n "$2" ] || err "table-add butuh NETTYPE + NAMA"
+    [ -n "$1" ] && [ -n "$2" ] || err "table-add requires NETTYPE + name"
     valid_nettype "$1" "table"
     valid_symbol "$2" "table"
     case "$2" in ipv4|ipv6|ipv6-sadr|vpn4|vpn6|roa4|roa6|aspa|flow4|flow6|mpls)
-        err "table NAMA tidak boleh sama dengan keyword nettype: $2" ;;
+        err "table name must not same with keyword nettype: $2" ;;
     esac
     if table_exists "$2"; then
         _old=$(table_nettype "$2")
-        [ "$_old" = "$1" ] || err "table $2 sudah ada sebagai $_old (nama tabel unik lintas nettype)"
-        echo "table $1 $2 sudah ada"
+        [ "$_old" = "$1" ] || err "table $2 already exists as $_old (table name unique across nettype)"
+        echo "table $1 $2 already exists"
         return 0
     fi
     touch_conf
     printf 'table %s %s\n' "$1" "$2" >> "$CONF"
     chmod 600 "$CONF" 2>/dev/null || true
-    echo "table $1 $2 ditambahkan"
+    echo "table $1 $2 added"
 }
 cmd_table_del() { # table-del <NAMA> — hapus definisi + semua opsinya
-    [ -n "$1" ] || err "table-del butuh NAMA"
+    [ -n "$1" ] || err "table-del requires name"
     dellines "^table [^ ]* $1\$"
     dellines "^table-opt $1 "
-    echo "table $1 dihapus"
+    echo "table $1 deleted"
 }
 cmd_table_set() { # table-set <NAMA> <FIELD> <NILAI>
-    [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || err "table-set butuh NAMA FIELD NILAI"
+    [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || err "table-set requires name FIELD value"
     case "$1" in
         master4|master6)
             # B.6: tabel master BIRD selalu ada (built-in) — table-set
@@ -736,7 +736,7 @@ cmd_table_set() { # table-set <NAMA> <FIELD> <NILAI>
                 chmod 600 "$CONF" 2>/dev/null || true
             fi ;;
         *)
-            table_exists "$1" || err "table-set: table $1 belum didefinisikan (table-add dulu)" ;;
+            table_exists "$1" || err "table-set: table $1 not defined yet (table-add first)" ;;
     esac
     case "$2" in
         sorted|trie)
@@ -745,7 +745,7 @@ cmd_table_set() { # table-set <NAMA> <FIELD> <NILAI>
                 # BIRD 2.20: trie hanya untuk tabel prefix (ipv4/ipv6/ipv6-sadr);
                 # flow4/flow6/mpls menolak ("Trie option not supported").
                 _nt=$(grep "^table [^ ]* $1\$" "$CONF" 2>/dev/null | awk '{print $2}' | head -1)
-                case "$_nt" in flow4|flow6|mpls) err "table $1: trie tidak didukung untuk tabel $_nt (BIRD 2.20: hanya ipv4/ipv6/ipv6-sadr)" ;; esac
+                case "$_nt" in flow4|flow6|mpls) err "table $1: trie not supported for $_nt table (BIRD 2.20: only ipv4/ipv6/ipv6-sadr)" ;; esac
             fi
             ;;
         debug)
@@ -760,18 +760,18 @@ cmd_table_set() { # table-set <NAMA> <FIELD> <NILAI>
         gc-period)
             valid_time "$3" "table gc-period"
             ;;
-        *) err "table-set FIELD harus sorted|trie|debug|min-settle-time|max-settle-time|gc-threshold|gc-period: $2" ;;
+        *) err "table-set FIELD must be sorted|trie|debug|min-settle-time|max-settle-time|gc-threshold|gc-period: $2" ;;
     esac
     upsert "^table-opt $1 $2 " "table-opt $1 $2 $3"
     echo "table $1 $2 $3"
 }
 cmd_table_unset() { # table-unset <NAMA> <FIELD>
-    [ -n "$1" ] && [ -n "$2" ] || err "table-unset butuh NAMA FIELD"
+    [ -n "$1" ] && [ -n "$2" ] || err "table-unset requires name FIELD"
     case "$2" in sorted|trie|debug|min-settle-time|max-settle-time|gc-threshold|gc-period) ;;
-        *) err "table-unset FIELD harus sorted|trie|debug|min-settle-time|max-settle-time|gc-threshold|gc-period: $2" ;;
+        *) err "table-unset FIELD must be sorted|trie|debug|min-settle-time|max-settle-time|gc-threshold|gc-period: $2" ;;
     esac
     dellines "^table-opt $1 $2 "
-    echo "table $1 $2 dihapus (default BIRD)"
+    echo "table $1 $2 deleted (default BIRD)"
 }
 cmd_show_tables() {
     touch_conf
@@ -783,73 +783,73 @@ cmd_show_tables() {
 
 # --- template ---
 cmd_template_add() { # template-add <PROTO> <NAMA> [from <INDUK>]
-    [ -n "$1" ] && [ -n "$2" ] || err "template-add butuh PROTO + NAMA"
+    [ -n "$1" ] && [ -n "$2" ] || err "template-add requires PROTO + name"
     case "$1" in
-        ospf) err "template OSPF tidak didukung BIRD (template + from belum diimplementasikan untuk OSPF) — pakai instans OSPF langsung" ;;
+        ospf) err "OSPF templates are not supported by BIRD (template + from not yet implemented for OSPF) — use a direct OSPF instance" ;;
         bgp|rip|static|direct|kernel|device|bfd|pipe) ;;
-        *) err "template PROTO harus bgp|rip|static|direct|kernel|device|bfd|pipe: $1" ;;
+        *) err "template PROTO must be bgp|rip|static|direct|kernel|device|bfd|pipe: $1" ;;
     esac
     valid_symbol "$2" "template"
     _from=""
     if [ -n "$3" ]; then
-        [ "$3" = "from" ] && [ -n "$4" ] || err "template-add bentuk: template-add PROTO NAMA [from INDUK]"
-        [ "$4" = "$2" ] && err "template $2 tidak boleh from dirinya sendiri"
+        [ "$3" = "from" ] && [ -n "$4" ] || err "template-add form: template-add PROTO name [from INDUK]"
+        [ "$4" = "$2" ] && err "template $2 must not from itself"
         valid_symbol "$4" "template from"
         _from=" from $4"
     fi
-    [ -z "$5" ] || err "template-add: argumen berlebih: $5"
+    [ -z "$5" ] || err "template-add: extra arguments: $5"
     _other=$(grep "^template [^ ]* $2 " "$CONF" 2>/dev/null | head -1 | awk '{print $2}')
     if [ -n "$_other" ] && [ "$_other" != "$1" ]; then
-        err "template $2 sudah ada sebagai template $_other (nama template unik lintas protokol)"
+        err "template $2 already exists as template $_other (template name unique across protocol)"
     fi
     upsert "^template $1 $2 " "template $1 $2$_from"
     echo "template $1 $2$_from"
 }
 cmd_template_del() {
-    [ -n "$1" ] && [ -n "$2" ] || err "template-del butuh PROTO + NAMA"
+    [ -n "$1" ] && [ -n "$2" ] || err "template-del requires PROTO + name"
     dellines "^template $1 $2 "
-    echo "template $1 $2 dihapus"
+    echo "template $1 $2 deleted"
 }
 
 # --- mpls ---
 cmd_mpls_domain_add() { # mpls-domain-add <NAMA>
-    [ -n "$1" ] || err "mpls-domain-add butuh NAMA"
+    [ -n "$1" ] || err "mpls-domain-add requires name"
     valid_symbol "$1" "mpls domain"
     append_once "mpls domain $1"
-    echo "mpls domain $1 ditambahkan (EKSPERIMENTAL)"
+    echo "mpls domain $1 added (EKSPERIMENTAL)"
 }
 cmd_mpls_domain_del() {
-    [ -n "$1" ] || err "mpls-domain-del butuh NAMA"
+    [ -n "$1" ] || err "mpls-domain-del requires name"
     dellines "^mpls domain $1\$"
     dellines "^mpls label-range $1 "
-    echo "mpls domain $1 dihapus (label-range di dalamnya ikut dihapus)"
+    echo "mpls domain $1 deleted (label-range inside it also deleted)"
 }
 cmd_mpls_label_range_add() { # mpls-label-range-add <DOMAIN> <RANGE> <START> <LENGTH>
-    [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] || err "mpls-label-range-add butuh DOMAIN RANGE START LENGTH"
+    [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] || err "mpls-label-range-add requires DOMAIN RANGE START LENGTH"
     valid_symbol "$1" "mpls domain"
     valid_symbol "$2" "mpls label range"
     valid_uint "$3" "mpls label range start"
     valid_uint "$4" "mpls label range length"
-    [ "$3" -ge 1 ] 2>/dev/null || err "mpls label range start harus >= 1 (0 tidak valid): $3"
-    [ "$4" -ge 1 ] 2>/dev/null || err "mpls label range length harus >= 1 (0 tidak valid): $4"
-    [ "$3" -le 1048575 ] 2>/dev/null || err "mpls label range start harus 0..1048575 (label 20-bit): $3"
-    [ $(( $3 + $4 - 1 )) -le 1048575 ] 2>/dev/null || err "mpls label range start+length-1 harus <= 1048575 (label 20-bit): $3 + $4"
-    grep -q "^mpls domain $1\$" "$CONF" 2>/dev/null || err "mpls label-range: domain $1 belum didefinisikan (mpls-domain-add dulu)"
+    [ "$3" -ge 1 ] 2>/dev/null || err "mpls label range start must be >= 1 (0 is invalid): $3"
+    [ "$4" -ge 1 ] 2>/dev/null || err "mpls label range length must be >= 1 (0 is invalid): $4"
+    [ "$3" -le 1048575 ] 2>/dev/null || err "mpls label range start must be 0..1048575 (label 20-bit): $3"
+    [ $(( $3 + $4 - 1 )) -le 1048575 ] 2>/dev/null || err "mpls label range start+length-1 must be <= 1048575 (label 20-bit): $3 + $4"
+    grep -q "^mpls domain $1\$" "$CONF" 2>/dev/null || err "mpls label-range: domain $1 not defined yet (mpls-domain-add first)"
     upsert "^mpls label-range $1 $2 " "mpls label-range $1 $2 $3 $4"
     echo "mpls domain $1 label range $2 start $3 length $4 (EKSPERIMENTAL)"
 }
 cmd_mpls_label_range_del() {
-    [ -n "$1" ] && [ -n "$2" ] || err "mpls-label-range-del butuh DOMAIN RANGE"
+    [ -n "$1" ] && [ -n "$2" ] || err "mpls-label-range-del requires DOMAIN RANGE"
     dellines "^mpls label-range $1 $2 "
-    echo "mpls label-range $1 $2 dihapus"
+    echo "mpls label-range $1 $2 deleted"
 }
 
 cmd_show() {
     touch_conf
     echo "--- bird-global.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/global.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/global.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
 }
 
 # --- generate: intent -> bird.d/global.conf (sintaks BIRD) ---
@@ -867,31 +867,31 @@ cmd_generate() {
     # Guard lintas-file (intent bisa diedit tangan):
     # router-id (bgp.conf) vs router-id-from (di sini) = alternatif, tidak boleh bersamaan.
     if grep -q '^router-id-from ' "$CONF" 2>/dev/null && [ -f "$BGP_CONF" ] && grep -q '^router-id ' "$BGP_CONF" 2>/dev/null; then
-        err "router-id-from tidak bisa dipakai bersama router-id di bgp.conf (keduanya alternatif penentu router id — hapus salah satunya)"
+        err "router-id-from cannot be used together with router-id in bgp.conf (both are alternative router-id determinants — delete one of them)"
     fi
     # define / attribute tidak boleh duplikat dengan define-int / attribute-int (B5, bgp.conf).
     for _dn in $(grep '^define ' "$CONF" 2>/dev/null | awk '{print $2}'); do
         if [ -f "$BGP_CONF" ] && grep -q "^define-int $_dn " "$BGP_CONF" 2>/dev/null; then
-            err "define $_dn sudah ada sebagai define-int di bgp.conf — hapus dulu salah satunya"
+            err "define $_dn already exists as define-int in bgp.conf — delete first one of them"
         fi
     done
     for _an in $(grep '^attribute ' "$CONF" 2>/dev/null | awk '{print $3}'); do
         if [ -f "$BGP_CONF" ] && grep -q "^attribute-int $_an\$" "$BGP_CONF" 2>/dev/null; then
-            err "attribute $_an sudah ada sebagai attribute-int di bgp.conf — hapus dulu salah satunya"
+            err "attribute $_an already exists as attribute-int in bgp.conf — delete first one of them"
         fi
     done
     # Nama tabel unik lintas nettype (tambah tangan bisa menduplikasi).
     _dup=$(grep '^table ' "$CONF" 2>/dev/null | awk '{print $3}' | sort | uniq -d | head -1)
-    [ -n "$_dup" ] && err "table $_dup didefinisikan lebih dari sekali (nama tabel unik lintas nettype)"
+    [ -n "$_dup" ] && err "table $_dup defined more from sekali (table name unique across nettype)"
     # table-opt wajib merujuk tabel yang ada.
     for _on in $(grep '^table-opt ' "$CONF" 2>/dev/null | awk '{print $2}' | sort -u); do
-        table_exists "$_on" || err "table-opt merujuk table yang tidak ada: $_on"
+        table_exists "$_on" || err "table-opt merujuk table that does not exist: $_on"
     done
     # template from wajib merujuk template yang sama PROTO-nya.
     while read -r _ _tp _tn _f _fp; do
         [ "$_f" = "from" ] || continue
-        [ "$_fp" = "$_tn" ] && err "template $_tn tidak boleh from dirinya sendiri"
-        template_exists "$_tp" "$_fp" || err "template $_tp $_tn from $_fp: template induk $_fp tidak ada (template-add $_tp $_fp dulu)"
+        [ "$_fp" = "$_tn" ] && err "template $_tn must not from itself"
+        template_exists "$_tp" "$_fp" || err "template $_tp $_tn from $_fp: template induk $_fp no (template-add $_tp $_fp first)"
     done <<EOF
 $(grep '^template ' "$CONF" 2>/dev/null)
 EOF
@@ -1120,12 +1120,12 @@ EOF
     } > "$_tmp" || die "cannot write $_tmp"
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
-    echo "global section ditulis: $SECTION"
+    echo "global section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate global || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 

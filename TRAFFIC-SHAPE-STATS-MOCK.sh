@@ -21,7 +21,7 @@ ok()   { PASS=$((PASS+1)); echo "PASS: $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL: $1"; }
 
 MOCKROOT=$(mktemp -d /tmp/ts-stats-mock.XXXXXX) || { echo "FAIL: mktemp"; exit 1; }
-trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (dipertahankan untuk inspeksi): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
+trap 'if [ "$FAIL" -gt 0 ]; then echo "MOCKROOT (kept for inspection): $MOCKROOT"; else rm -rf "$MOCKROOT"; fi' EXIT
 
 FAKEBIN="$MOCKROOT/bin"
 mkdir -p "$FAKEBIN"
@@ -96,22 +96,22 @@ export TS_CONF="$CONF"
 # --- (a)+(b) stats memuat pf + netstat ge0 ---
 OUT="$MOCKROOT/stats.out"
 if sh "$TS_SH" stats >"$OUT" 2>&1; then ok "stats rc=0"; else bad "stats rc!=0"; cat "$OUT"; fi
-grep -q "== pf anchor traffic-shape rules" "$OUT" && ok "seksi pf anchor tampil" || bad "seksi pf anchor hilang"
-grep -q "Packets: 134090" "$OUT" && ok "counter pf bergerak tampil (134090 pkts)" || bad "counter pf tidak tampil"
-grep -q "== interface counters" "$OUT" && ok "seksi netstat tampil" || bad "seksi netstat hilang"
-grep -q "Obytes" "$OUT" && ok "kolom Obytes netstat tampil" || bad "kolom Obytes tidak tampil"
-grep -q "BKT Tot_pkt/bytes" "$OUT" && ok "catatan quirk BKT tampil" || bad "catatan quirk BKT hilang"
-if grep -q "^netstat -I ge0" "$TS_MOCK_LOG"; then ok "netstat dipanggil untuk ge0"; else bad "netstat tidak dipanggil untuk ge0"; cat "$TS_MOCK_LOG"; fi
-if grep -q "^netstat -I ge1\|^netstat -I em0\|^netstat -I xe" "$TS_MOCK_LOG"; then bad "netstat dipanggil untuk interface yang tidak terikat"; else ok "netstat HANYA untuk interface terikat"; fi
+grep -q "== pf anchor traffic-shape rules" "$OUT" && ok "section pf anchor shown" || bad "section pf anchor gone"
+grep -q "Packets: 134090" "$OUT" && ok "counter pf bergerak shown (134090 pkts)" || bad "counter pf not shown"
+grep -q "== interface counters" "$OUT" && ok "section netstat shown" || bad "section netstat gone"
+grep -q "Obytes" "$OUT" && ok "column Obytes netstat shown" || bad "column Obytes not shown"
+grep -q "BKT Tot_pkt/bytes" "$OUT" && ok "note quirk BKT shown" || bad "note quirk BKT gone"
+if grep -q "^netstat -I ge0" "$TS_MOCK_LOG"; then ok "netstat dipanggil for ge0"; else bad "netstat not dipanggil for ge0"; cat "$TS_MOCK_LOG"; fi
+if grep -q "^netstat -I ge1\|^netstat -I em0\|^netstat -I xe" "$TS_MOCK_LOG"; then bad "netstat dipanggil for interface that not terikat"; else ok "netstat only for interface terikat"; fi
 
 # --- (c) pf disabled: seksi pf memberi tahu, bukan gagal ---
 TS_PF_ENABLED=no sh "$TS_SH" stats >"$MOCKROOT/stats-nopf.out" 2>&1
-if grep -q "pf disabled" "$MOCKROOT/stats-nopf.out"; then ok "pf disabled -> pesan jelas (bukan gagal)"; else bad "pf disabled tidak dilaporkan"; cat "$MOCKROOT/stats-nopf.out"; fi
+if grep -q "pf disabled" "$MOCKROOT/stats-nopf.out"; then ok "pf disabled -> jelas message (not failed)"; else bad "pf disabled not reported"; cat "$MOCKROOT/stats-nopf.out"; fi
 
 # --- (d) dummynet tidak ter-load ---
 TS_DUMMYNET=no sh "$TS_SH" stats >"$MOCKROOT/stats-nodn.out" 2>&1
-if grep -q "dummynet not loaded" "$MOCKROOT/stats-nodn.out"; then ok "dummynet tidak ter-load -> pesan jelas"; else bad "dummynet tidak ter-load tidak dilaporkan"; cat "$MOCKROOT/stats-nodn.out"; fi
+if grep -q "dummynet not loaded" "$MOCKROOT/stats-nodn.out"; then ok "dummynet not ter-load -> jelas message"; else bad "dummynet not ter-load not reported"; cat "$MOCKROOT/stats-nodn.out"; fi
 
-echo "HASIL: PASS=$PASS FAIL=$FAIL"
+echo "RESULT: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
 exit 0

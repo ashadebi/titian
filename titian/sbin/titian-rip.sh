@@ -170,30 +170,30 @@ has_facts() {
 valid_inst() {
     case "$1" in
         rip|ripng) ;;
-        *) err "instance harus rip|ripng: $1" ;;
+        *) err "instance must be rip|ripng: $1" ;;
     esac
 }
 
 valid_num() {
     # $1=nilai $2=lo $3=hi $4=nama field. Bilangan bulat dalam range.
-    case "$1" in ''|*[!0-9]*) err "$4 harus bilangan $2..$3: $1" ;; esac
+    case "$1" in ''|*[!0-9]*) err "$4 must be a number $2..$3: $1" ;; esac
     [ "$1" -ge "$2" ] 2>/dev/null && [ "$1" -le "$3" ] 2>/dev/null || \
-        err "$4 harus bilangan $2..$3: $1"
+        err "$4 must be a number $2..$3: $1"
 }
 
 valid_onoff() {
     case "$1" in
         on|off) ;;
-        *) err "$2 harus on|off: $1" ;;
+        *) err "$2 must be on|off: $1" ;;
     esac
 }
 
 valid_name() {
     # $1=nama $2=konteks: simbol BIRD [A-Za-z_][A-Za-z0-9_]*.
     case "$1" in
-        ''|*[!A-Za-z0-9_]*) err "$2 harus nama BIRD [A-Za-z0-9_]: $1" ;;
+        ''|*[!A-Za-z0-9_]*) err "$2 must be a BIRD name [A-Za-z0-9_]: $1" ;;
     esac
-    case "$1" in [A-Za-z_]*) ;; *) err "$2 harus diawali huruf/underscore: $1" ;; esac
+    case "$1" in [A-Za-z_]*) ;; *) err "$2 must start with letter/underscore: $1" ;; esac
 }
 
 valid_ip() {
@@ -201,26 +201,26 @@ valid_ip() {
     _ip="${1%%\%*}"
     case "$_ip" in
         *:*)
-            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 bukan alamat IPv6 valid: $1" ;; esac ;;
+            case "$_ip" in *[!0-9a-fA-F:]*) err "$2 is not a valid IPv6 address: $1" ;; esac ;;
         *.*.*.*)
-            case "$_ip" in *[!0-9.]*) err "$2 bukan alamat IPv4 valid: $1" ;; esac ;;
-        *) err "$2 bukan alamat IP valid: $1" ;;
+            case "$_ip" in *[!0-9.]*) err "$2 is not a valid IPv4 address: $1" ;; esac ;;
+        *) err "$2 is not a valid IP address: $1" ;;
     esac
 }
 
 valid_ip4() {
     # $1=ip $2=konteks: harus IPv4 dotted quad, tiap oktet 0..255.
     case "$1" in
-        *:*|*[!0-9.]*) err "$2 harus alamat IPv4: $1" ;;
+        *:*|*[!0-9.]*) err "$2 must be an IPv4 address: $1" ;;
     esac
     _o1=${1%%.*}; _rest=${1#*.}
     _o2=${_rest%%.*}; _rest=${_rest#*.}
     _o3=${_rest%%.*}; _o4=${_rest#*.}
-    case "$_o4" in *.*) err "$2 harus alamat IPv4 (4 oktet): $1" ;; esac
+    case "$_o4" in *.*) err "$2 must be an IPv4 address (4 octet): $1" ;; esac
     for _o in "$_o1" "$_o2" "$_o3" "$_o4"; do
-        case "$_o" in ''|*[!0-9]*) err "$2 harus alamat IPv4: $1" ;; esac
+        case "$_o" in ''|*[!0-9]*) err "$2 must be an IPv4 address: $1" ;; esac
         [ "$_o" -ge 0 ] 2>/dev/null && [ "$_o" -le 255 ] 2>/dev/null || \
-            err "$2 harus alamat IPv4 (oktet 0..255): $1"
+            err "$2 must be an IPv4 address (octet 0..255): $1"
     done
 }
 
@@ -231,7 +231,7 @@ ip_family() {
 valid_pattern() {
     # $1=pola interface $2=konteks: satu token, tanpa spasi.
     case "$1" in
-        ''|*[[:space:]]*) err "$2 butuh satu pola interface tanpa spasi: $1" ;;
+        ''|*[[:space:]]*) err "$2 requires one pattern interface without spaces: $1" ;;
     esac
 }
 
@@ -239,10 +239,10 @@ valid_password() {
     # $1=password: tanpa spasi, tanpa `"`, tanpa `\` (masuk string
     # BIRD ber-quote ganda).
     case "$1" in
-        '' ) err "password tidak boleh kosong" ;;
-        *[[:space:]]*) err "password tidak boleh mengandung spasi: $1" ;;
-        *\"*) err 'password tidak boleh mengandung `"`: hapus karakter itu' ;;
-        *\\*) err 'password tidak boleh mengandung `\`: hapus karakter itu' ;;
+        '' ) err "password must not be empty" ;;
+        *[[:space:]]*) err "password must not contain spaces: $1" ;;
+        *\"*) err 'password must not contain `"`: delete character that' ;;
+        *\\*) err 'password must not contain `\`: delete character that' ;;
     esac
 }
 
@@ -253,7 +253,7 @@ valid_date() {
     # $1=tanggal $2=konteks: YYYY-MM-DD saja.
     case "$1" in
         [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-        *) err "$2 harus tanggal YYYY-MM-DD saja (BIRD 2.20.0 menolak tanggal+jam di password): $1" ;;
+        *) err "$2 must be date YYYY-MM-DD just (BIRD 2.20.0 rejects date+hour in password): $1" ;;
     esac
 }
 
@@ -287,7 +287,7 @@ cmd_rip_touch() {
 cmd_infinity_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "infinity butuh nilai"
+    [ -n "$_v" ] || err "infinity requires value"
     valid_num "$_v" 1 255 "infinity"
     upsert "^instance $_i infinity " "instance $_i infinity $_v"
     echo "RIP $_i infinity = $_v"
@@ -297,7 +297,7 @@ cmd_infinity_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i infinity "
-    echo "RIP $_i infinity dihapus (default BIRD 16)"
+    echo "RIP $_i infinity deleted (default BIRD 16)"
 }
 
 cmd_ecmp_set() {
@@ -313,7 +313,7 @@ cmd_ecmp_del() {
     valid_inst "$_i"
     dellines "^instance $_i ecmp "
     dellines "^instance $_i ecmp-limit "
-    echo "RIP $_i ecmp dihapus (default BIRD: enabled bila Kernel mendukung)"
+    echo "RIP $_i ecmp deleted (default BIRD: enabled if Kernel supports)"
 }
 
 cmd_disabled_set() { # disabled-set INST on|off (Bab 3.4-1)
@@ -328,13 +328,13 @@ cmd_disabled_del() { # disabled-del INST
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i disabled "
-    echo "RIP $_i disabled dihapus (default BIRD: protokol aktif)"
+    echo "RIP $_i disabled deleted (default BIRD: protocol active)"
 }
 
 cmd_router_id_set() { # router-id-set INST IP (Bab 3.4-4; router id per-protocol)
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "router-id butuh alamat IP"
+    [ -n "$_v" ] || err "router-id requires address IP"
     valid_ip4 "$_v" "router-id"
     upsert "^instance $_i router-id " "instance $_i router-id $_v"
     echo "RIP $_i router-id = $_v"
@@ -344,13 +344,13 @@ cmd_router_id_del() { # router-id-del INST (kembali ke router id global)
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i router-id "
-    echo "RIP $_i router-id dihapus (router id global BIRD)"
+    echo "RIP $_i router-id deleted (router id global BIRD)"
 }
 
 cmd_description_set() { # description-set INST TEKS... (Bab 3.4-5; label protokol)
     _i="$1"; shift
     valid_inst "$_i"
-    [ -n "$*" ] || err "description butuh teks"
+    [ -n "$*" ] || err "description requires text"
     upsert "^instance $_i description " "instance $_i description $*"
     echo "RIP $_i description = $*"
 }
@@ -359,13 +359,13 @@ cmd_description_del() { # description-del INST
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i description "
-    echo "RIP $_i description dihapus"
+    echo "RIP $_i description deleted"
 }
 
 cmd_from_set() { # from-set INST TEMPLATE (Bab 3.2-15/16; template rip)
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "from butuh nama template rip"
+    [ -n "$_v" ] || err "from requires template name rip"
     valid_name "$_v" "from"
     upsert "^instance $_i from " "instance $_i from $_v"
     echo "RIP $_i from = $_v"
@@ -375,13 +375,13 @@ cmd_from_del() { # from-del INST
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i from "
-    echo "RIP $_i from dihapus"
+    echo "RIP $_i from deleted"
 }
 
 cmd_ecmp_limit_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "ecmp-limit butuh nilai"
+    [ -n "$_v" ] || err "ecmp-limit requires value"
     valid_num "$_v" 1 256 "ecmp-limit"
     upsert "^instance $_i ecmp-limit " "instance $_i ecmp-limit $_v"
     echo "RIP $_i ecmp-limit = $_v"
@@ -391,7 +391,7 @@ cmd_ecmp_limit_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i ecmp-limit "
-    echo "RIP $_i ecmp-limit dihapus (default BIRD 16)"
+    echo "RIP $_i ecmp-limit deleted (default BIRD 16)"
 }
 
 cmd_chan_set() {
@@ -400,40 +400,40 @@ cmd_chan_set() {
     # net~10.0.0.0/8 — diterjemahkan ke BIRD saat generate.)
     _i="$1"; _d="$2"; _v="$3"; _n="$4"
     valid_inst "$_i"
-    case "$_d" in import|export) ;; *) err "channel harus import|export: $_d" ;; esac
+    case "$_d" in import|export) ;; *) err "channel must be import|export: $_d" ;; esac
     case "$_v" in
         all|none) upsert "^instance $_i $_d " "instance $_i $_d $_v" ;;
         filter)
-            [ -n "$_n" ] || err "$_d filter butuh NAMA filter"
-            valid_name "$_n" "nama filter"
+            [ -n "$_n" ] || err "$_d filter requires filter name"
+            valid_name "$_n" "filter name"
             upsert "^instance $_i $_d " "instance $_i $_d filter $_n" ;;
         where)
-            [ -n "$_n" ] || err "$_d where butuh ekspresi filter bentuk ringkas (mis. where net~10.0.0.0/8)"
+            [ -n "$_n" ] || err "$_d where requires concise filter expression (e.g. where net~10.0.0.0/8)"
             cond_validate "$_n" || exit 33
             upsert "^instance $_i $_d " "instance $_i $_d where $_n" ;;
-        *) err "$_d harus all|none|filter NAME|where COND: $_v" ;;
+        *) err "$_d must be all|none|filter NAME|where COND: $_v" ;;
     esac
     echo "RIP $_i $_d = $_v${_n:+ $_n}"
 }
 
 _rip_valid_spec() { # <SPEC> <debug|mrtdump> — validasi daftar kelas koma
     _rp_spec="$1"; _rp_kind="$2"
-    [ -n "$_rp_spec" ] || err "$_rp_kind butuh all|off|kelas,kelas,..."
+    [ -n "$_rp_spec" ] || err "$_rp_kind requires all|off|kelas,kelas,..."
     case "$_rp_spec" in all|off) return 0 ;; esac
     _rp_rest="$_rp_spec"
     while [ -n "$_rp_rest" ]; do
         case "$_rp_rest" in *,*) _rp_done=${_rp_rest%%,*}; _rp_rest=${_rp_rest#*,} ;; *) _rp_done="$_rp_rest"; _rp_rest="" ;; esac
         if [ "$_rp_kind" = "debug" ]; then
-            case "$_rp_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug kelas tidak dikenal: $_rp_done (boleh: states|routes|filters|interfaces|events|packets)" ;; esac
+            case "$_rp_done" in states|routes|filters|interfaces|events|packets) ;; *) err "debug unknown kelas: $_rp_done (allowed: states|routes|filters|interfaces|events|packets)" ;; esac
         else
-            case "$_rp_done" in states|messages) ;; *) err "mrtdump kelas tidak dikenal: $_rp_done (boleh: states|messages)" ;; esac
+            case "$_rp_done" in states|messages) ;; *) err "mrtdump unknown kelas: $_rp_done (allowed: states|messages)" ;; esac
         fi
     done
 }
 cmd_preference_set() { # B8: preference-set INST N (0..65535, Bab 3.5-3)
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "preference butuh nilai"
+    [ -n "$_v" ] || err "preference requires value"
     valid_num "$_v" 0 65535 "preference"
     upsert "^instance $_i preference " "instance $_i preference $_v"
     echo "RIP $_i preference = $_v"
@@ -442,19 +442,19 @@ cmd_preference_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i preference "
-    echo "RIP $_i preference dihapus (default BIRD tergantung protokol)"
+    echo "RIP $_i preference deleted (default BIRD tergantung protocol)"
 }
 
 cmd_limit_set() { # B9: limit-set INST import|receive|export N|off [ACTION] (Bab 3.5-8/9/10)
     # Bentuk split seperti BGP (B6): limit + limit-action dua baris intent.
     _i="$1"; _k="$2"; _v="$3"; _a="$4"
     valid_inst "$_i"
-    case "$_k" in import|receive|export) ;; *) err "$_k harus import|receive|export" ;; esac
-    [ -n "$_v" ] || err "$_k-limit butuh angka atau off"
+    case "$_k" in import|receive|export) ;; *) err "$_k must be import|receive|export" ;; esac
+    [ -n "$_v" ] || err "$_k-limit requires a number or off"
     case "$_v" in off) ;; *) valid_num "$_v" 0 4294967295 "$_k-limit" ;; esac
     if [ -n "$_a" ]; then
-        case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action harus warn|block|restart|disable: $_a" ;; esac
-        [ "$_v" = "off" ] && err "$_k-limit off tidak boleh pakai action — hapus action dulu"
+        case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action must be warn|block|restart|disable: $_a" ;; esac
+        [ "$_v" = "off" ] && err "$_k-limit off must not use action — delete action first"
     fi
     upsert "^instance $_i $_k-limit " "instance $_i $_k-limit $_v"
     if [ -n "$_a" ]; then
@@ -467,21 +467,21 @@ cmd_limit_set() { # B9: limit-set INST import|receive|export N|off [ACTION] (Bab
 cmd_limit_action_set() { # B9: limit-action-set INST KIND warn|block|restart|disable
     _i="$1"; _k="$2"; _a="$3"
     valid_inst "$_i"
-    case "$_k" in import|receive|export) ;; *) err "$_k harus import|receive|export" ;; esac
-    case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action harus warn|block|restart|disable: $_a" ;; esac
+    case "$_k" in import|receive|export) ;; *) err "$_k must be import|receive|export" ;; esac
+    case "$_a" in warn|block|restart|disable) ;; *) err "$_k-limit-action must be warn|block|restart|disable: $_a" ;; esac
     _lim=$(get_inst_field "$_i" "$_k-limit")
-    [ -n "$_lim" ] || err "$_k-limit-action tanpa $_k-limit — set dulu $_k-limit"
-    [ "$_lim" = "off" ] && err "$_k-limit off tidak boleh pakai action — hapus action dulu"
+    [ -n "$_lim" ] || err "$_k-limit-action without $_k-limit — set first $_k-limit"
+    [ "$_lim" = "off" ] && err "$_k-limit off must not use action — delete action first"
     upsert "^instance $_i $_k-limit-action " "instance $_i $_k-limit-action $_a"
     echo "RIP $_i $_k-limit-action = $_a"
 }
 cmd_limit_del() { # B9: limit-del INST KIND — hapus limit + action-nya
     _i="$1"; _k="$2"
     valid_inst "$_i"
-    case "$_k" in import|receive|export) ;; *) err "$_k harus import|receive|export" ;; esac
+    case "$_k" in import|receive|export) ;; *) err "$_k must be import|receive|export" ;; esac
     dellines "^instance $_i $_k-limit "
     dellines "^instance $_i $_k-limit-action "
-    echo "RIP $_i $_k-limit dihapus (default BIRD tanpa limit)"
+    echo "RIP $_i $_k-limit deleted (default BIRD without limit)"
 }
 cmd_ikf_set() { # B8: import-keep-filtered-set INST on|off (Bab 3.5-6)
     _i="$1"; _v="$2"
@@ -494,7 +494,7 @@ cmd_ikf_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i import-keep-filtered "
-    echo "RIP $_i import-keep-filtered dihapus (default BIRD off)"
+    echo "RIP $_i import-keep-filtered deleted (default BIRD off)"
 }
 cmd_debug_set() { # B8: debug-set INST SPEC (Bab 3.4-2)
     _i="$1"; _v="$2"
@@ -507,7 +507,7 @@ cmd_debug_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i debug "
-    echo "RIP $_i debug dihapus (default BIRD off)"
+    echo "RIP $_i debug deleted (default BIRD off)"
 }
 cmd_mrtdump_set() { # B8: mrtdump-set INST SPEC (Bab 3.4-3)
     _i="$1"; _v="$2"
@@ -520,13 +520,13 @@ cmd_mrtdump_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i mrtdump "
-    echo "RIP $_i mrtdump dihapus (default BIRD off)"
+    echo "RIP $_i mrtdump deleted (default BIRD off)"
 }
 cmd_export_metric_set() {
     # export-rip-metric <inst> <N>: rip_metric route non-RIP yg diekspor.
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "export-rip-metric butuh nilai"
+    [ -n "$_v" ] || err "export-rip-metric requires value"
     valid_num "$_v" 0 255 "export-rip-metric"
     upsert "^instance $_i export-rip-metric " "instance $_i export-rip-metric $_v"
     echo "RIP $_i export-rip-metric = $_v"
@@ -536,13 +536,13 @@ cmd_export_metric_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i export-rip-metric "
-    echo "RIP $_i export-rip-metric dihapus (default BIRD 1)"
+    echo "RIP $_i export-rip-metric deleted (default BIRD 1)"
 }
 
 cmd_export_tag_set() {
     _i="$1"; _v="$2"
     valid_inst "$_i"
-    [ -n "$_v" ] || err "export-rip-tag butuh nilai"
+    [ -n "$_v" ] || err "export-rip-tag requires value"
     valid_num "$_v" 0 65535 "export-rip-tag"
     upsert "^instance $_i export-rip-tag " "instance $_i export-rip-tag $_v"
     echo "RIP $_i export-rip-tag = $_v"
@@ -552,14 +552,14 @@ cmd_export_tag_del() {
     _i="$1"
     valid_inst "$_i"
     dellines "^instance $_i export-rip-tag "
-    echo "RIP $_i export-rip-tag dihapus (default BIRD 0)"
+    echo "RIP $_i export-rip-tag deleted (default BIRD 0)"
 }
 
 # --- interface ---
 cmd_interface_add() {
     _i="$1"; _pat="$2"
     valid_inst "$_i"
-    [ -n "$_pat" ] || err "interface-add butuh pola interface (mis. ge*)"
+    [ -n "$_pat" ] || err "interface-add requires pattern interface (e.g. ge*)"
     valid_pattern "$_pat" "interface"
     touch_conf
     # Perbaikan persistensi (pola F3.2 OSPF / B.4 Babel): interface-add
@@ -577,7 +577,7 @@ cmd_interface_add() {
 cmd_interface_del() {
     _i="$1"; _pat="$2"
     valid_inst "$_i"
-    [ -n "$_pat" ] || err "interface-del butuh pola interface"
+    [ -n "$_pat" ] || err "interface-del requires pattern interface"
     # JANGAN pakai nama `_re`: dellines() menimpa `_re` global — panggilan
     # kedua akan memakai pola pertama (bug yang sama dengan B3 di
     # password-del; di sini baris telanjang `instance ... interface X`
@@ -585,7 +585,7 @@ cmd_interface_del() {
     _patre=$(re_esc "$_pat")
     dellines "^instance $_i interface $_patre "
     dellines "^instance $_i interface $_patre\$"
-    echo "RIP $_i interface $_pat dihapus"
+    echo "RIP $_i interface $_pat deleted"
 }
 
 cmd_interface_set() {
@@ -593,7 +593,7 @@ cmd_interface_set() {
     _i="$1"; _pat="$2"; _f="$3"; _v="$4"
     valid_inst "$_i"
     [ -n "$_pat" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "interface-set butuh INSTANCE PATTERN FIELD VALUE"
+        err "interface-set requires INSTANCE PATTERN FIELD VALUE"
     valid_pattern "$_pat" "interface"
     _re=$(re_esc "$_pat")
     case "$_f" in
@@ -604,9 +604,9 @@ cmd_interface_set() {
             case "$_v" in
                 multicast) upsert "^instance $_i interface $_re mode " "instance $_i interface $_pat mode multicast" ;;
                 broadcast)
-                    [ "$_i" = "ripng" ] && err "mode broadcast tidak berlaku di RIPng (RIPng selalu multicast)"
+                    [ "$_i" = "ripng" ] && err "mode broadcast not applies in RIPng (RIPng always multicast)"
                     upsert "^instance $_i interface $_re mode " "instance $_i interface $_pat mode broadcast" ;;
-                *) err "mode harus multicast|broadcast: $_v" ;;
+                *) err "mode must be multicast|broadcast: $_v" ;;
             esac ;;
         passive)
             valid_onoff "$_v" "passive"
@@ -614,22 +614,22 @@ cmd_interface_set() {
         address)
             valid_ip "$_v" "address"
             if [ "$_i" = "rip" ]; then
-                [ "$(ip_family "$_v")" = "4" ] || err "address RIP (IPv4) harus alamat IPv4: $_v"
+                [ "$(ip_family "$_v")" = "4" ] || err "address RIP (IPv4) must be an IPv4 address: $_v"
             else
-                [ "$(ip_family "$_v")" = "6" ] || err "address RIPng (IPv6) harus alamat IPv6: $_v"
+                [ "$(ip_family "$_v")" = "6" ] || err "address RIPng (IPv6) must be an IPv6 address: $_v"
             fi
             upsert "^instance $_i interface $_re address " "instance $_i interface $_pat address $_v" ;;
         port)
             valid_num "$_v" 1 65535 "port"
             upsert "^instance $_i interface $_re port " "instance $_i interface $_pat port $_v" ;;
         version)
-            [ "$_i" = "ripng" ] && err "version tidak didukung di RIPng (hanya RIP IPv4, version 1|2)"
+            [ "$_i" = "ripng" ] && err "version not supported in RIPng (only RIP IPv4, version 1|2)"
             case "$_v" in
                 1|2) upsert "^instance $_i interface $_re version " "instance $_i interface $_pat version $_v" ;;
-                *) err "version harus 1|2: $_v" ;;
+                *) err "version must be 1|2: $_v" ;;
             esac ;;
         version-only)
-            [ "$_i" = "ripng" ] && err "version-only tidak didukung di RIPng (hanya RIP IPv4; RIPng tidak punya konsep version)"
+            [ "$_i" = "ripng" ] && err "version-only not supported in RIPng (only RIP IPv4; RIPng does not have the version concept)"
             valid_onoff "$_v" "version-only"
             upsert "^instance $_i interface $_re version-only " "instance $_i interface $_pat version-only $_v" ;;
         split-horizon|poison-reverse|demand-circuit|check-zero|check-link)
@@ -644,7 +644,7 @@ cmd_interface_set() {
         ttl-security)
             case "$_v" in
                 on|off|tx-only) upsert "^instance $_i interface $_re ttl-security " "instance $_i interface $_pat ttl-security $_v" ;;
-                *) err "ttl-security harus on|off|tx-only: $_v" ;;
+                *) err "ttl-security must be on|off|tx-only: $_v" ;;
             esac ;;
         tx-class)
             valid_num "$_v" 0 255 "tx-class"
@@ -658,9 +658,9 @@ cmd_interface_set() {
         authentication)
             case "$_v" in
                 none|plaintext|cryptographic) upsert "^instance $_i interface $_re authentication " "instance $_i interface $_pat authentication $_v" ;;
-                *) err "authentication harus none|plaintext|cryptographic: $_v" ;;
+                *) err "authentication must be none|plaintext|cryptographic: $_v" ;;
             esac ;;
-        *) err "field interface RIP tidak dikenal: $_f (metric|mode|passive|address|port|version|version-only|split-horizon|poison-reverse|demand-circuit|check-zero|update-time|timeout-time|garbage-time|ecmp-weight|ttl-security|tx-class|tx-dscp|rx-buffer|tx-length|check-link|authentication)" ;;
+        *) err "unknown RIP interface field: $_f (metric|mode|passive|address|port|version|version-only|split-horizon|poison-reverse|demand-circuit|check-zero|update-time|timeout-time|garbage-time|ecmp-weight|ttl-security|tx-class|tx-dscp|rx-buffer|tx-length|check-link|authentication)" ;;
     esac
     echo "RIP $_i interface $_pat $_f = $_v"
 }
@@ -669,16 +669,16 @@ cmd_interface_unset() {
     # interface-unset <inst> <PATTERN> <field>: hapus satu opsi interface.
     _i="$1"; _pat="$2"; _f="$3"
     valid_inst "$_i"
-    [ -n "$_pat" ] && [ -n "$_f" ] || err "interface-unset butuh INSTANCE PATTERN FIELD"
+    [ -n "$_pat" ] && [ -n "$_f" ] || err "interface-unset requires INSTANCE PATTERN FIELD"
     _re=$(re_esc "$_pat")
     case "$_f" in
         metric|mode|passive|address|port|version|version-only|split-horizon|poison-reverse|demand-circuit|check-zero|update-time|timeout-time|garbage-time|ecmp-weight|ttl-security|tx-class|tx-dscp|rx-buffer|tx-length|check-link|authentication)
             dellines "^instance $_i interface $_re $_f " ;;
         password)
-            err "password dihapus via password-del (hapus kunci + semua sub-opsinya sekaligus)" ;;
-        *) err "field interface RIP tidak dikenal: $_f" ;;
+            err "password deleted via password-del (delete key + all its sub-options at once)" ;;
+        *) err "field interface unknown RIP: $_f" ;;
     esac
-    echo "RIP $_i interface $_pat $_f dihapus (kembali ke default BIRD)"
+    echo "RIP $_i interface $_pat $_f deleted (back to default BIRD)"
 }
 
 # --- password (per interface, bisa banyak — rotasi kunci) ---
@@ -686,25 +686,25 @@ cmd_password_add() {
     # password-add <inst> <PATTERN> <TEXT>
     _i="$1"; _pat="$2"; _pw="$3"
     valid_inst "$_i"
-    [ -n "$_pat" ] && [ -n "$_pw" ] || err "password-add butuh INSTANCE PATTERN PASSWORD"
+    [ -n "$_pat" ] && [ -n "$_pw" ] || err "password-add requires INSTANCE PATTERN PASSWORD"
     valid_pattern "$_pat" "interface"
     valid_password "$_pw"
     _re=$(re_esc "$_pat"); _pwre=$(re_esc "$_pw")
     if grep -q "^instance $_i interface $_re password $_pwre\$" "$CONF" 2>/dev/null || \
        grep -q "^instance $_i interface $_re password $_pwre " "$CONF" 2>/dev/null; then
-        echo "RIP $_i interface $_pat password sudah ada"
+        echo "RIP $_i interface $_pat password already exists"
         return 0
     fi
     touch_conf
     printf 'instance %s interface %s password %s\n' "$_i" "$_pat" "$_pw" >> "$CONF"
-    echo "RIP $_i interface $_pat password ditambahkan"
+    echo "RIP $_i interface $_pat password added"
 }
 
 cmd_password_del() {
     # password-del <inst> <PATTERN> <TEXT>: hapus kunci + sub-opsinya.
     _i="$1"; _pat="$2"; _pw="$3"
     valid_inst "$_i"
-    [ -n "$_pat" ] && [ -n "$_pw" ] || err "password-del butuh INSTANCE PATTERN PASSWORD"
+    [ -n "$_pat" ] && [ -n "$_pw" ] || err "password-del requires INSTANCE PATTERN PASSWORD"
     # JANGAN pakai nama `_re`: dellines()/upsert() menimpa `_re`
     # global — panggilan kedua akan memakai pola pertama (bug B3).
     _patre=$(re_esc "$_pat"); _pwre=$(re_esc "$_pw")
@@ -713,7 +713,7 @@ cmd_password_del() {
     # `password <pw> <field> ...`.
     dellines "^instance $_i interface $_patre password $_pwre\$"
     dellines "^instance $_i interface $_patre password $_pwre "
-    echo "RIP $_i interface $_pat password dihapus"
+    echo "RIP $_i interface $_pat password deleted"
 }
 
 cmd_password_set() {
@@ -723,13 +723,13 @@ cmd_password_set() {
     _v="$*"
     valid_inst "$_i"
     [ -n "$_pat" ] && [ -n "$_pw" ] && [ -n "$_f" ] && [ -n "$_v" ] || \
-        err "password-set butuh INSTANCE PATTERN PASSWORD FIELD VALUE"
+        err "password-set requires INSTANCE PATTERN PASSWORD FIELD VALUE"
     valid_pattern "$_pat" "interface"
     valid_password "$_pw"
     _re=$(re_esc "$_pat"); _pwre=$(re_esc "$_pw")
     grep -q "^instance $_i interface $_re password $_pwre\$" "$CONF" 2>/dev/null || \
     grep -q "^instance $_i interface $_re password $_pwre " "$CONF" 2>/dev/null || \
-        err "password belum ada di interface $_pat (tambah dulu: password \"$_pw\")"
+        err "password does not exist yet in interface $_pat (add first: password \"$_pw\")"
     case "$_f" in
         id)
             valid_num "$_v" 0 4294967295 "password id"
@@ -741,9 +741,9 @@ cmd_password_set() {
             case "$_v" in
                 keyed-md5|keyed-sha1|hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512|blake2s128|blake2s256|blake2b256|blake2b512)
                     upsert "^instance $_i interface $_re password $_pwre algorithm " "instance $_i interface $_pat password $_pw algorithm $_v" ;;
-                *) err "algorithm harus keyed-md5|keyed-sha1|hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512|blake2s128|blake2s256|blake2b256|blake2b512: $_v" ;;
+                *) err "algorithm must be keyed-md5|keyed-sha1|hmac-sha1|hmac-sha256|hmac-sha384|hmac-sha512|blake2s128|blake2s256|blake2b256|blake2b512: $_v" ;;
             esac ;;
-        *) err "field password tidak dikenal: $_f (id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm)" ;;
+        *) err "unknown password field: $_f (id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm)" ;;
     esac
     echo "RIP $_i interface $_pat password $_f = $_v"
 }
@@ -753,14 +753,14 @@ cmd_password_unset() {
     _i="$1"; _pat="$2"; _pw="$3"; _f="$4"
     valid_inst "$_i"
     [ -n "$_pat" ] && [ -n "$_pw" ] && [ -n "$_f" ] || \
-        err "password-unset butuh INSTANCE PATTERN PASSWORD FIELD"
+        err "password-unset requires INSTANCE PATTERN PASSWORD FIELD"
     _re=$(re_esc "$_pat"); _pwre=$(re_esc "$_pw")
     case "$_f" in
         id|generate-from|generate-to|accept-from|accept-to|from|to|algorithm)
             dellines "^instance $_i interface $_re password $_pwre $_f " ;;
-        *) err "field password tidak dikenal: $_f" ;;
+        *) err "field unknown password: $_f" ;;
     esac
-    echo "RIP $_i interface $_pat password $_f dihapus"
+    echo "RIP $_i interface $_pat password $_f deleted"
 }
 
 # --- getters (untuk generate) ---
@@ -784,7 +784,7 @@ cond_validate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" >/dev/null
     else
-        case "$1" in *[\;\{\}]* ) err "where: ekspresi mengandung karakter terlarang (; { })" ;; esac
+        case "$1" in *[\;\{\}]* ) err "where: expression contain character terlarang (; { })" ;; esac
     fi
 }
 
@@ -795,7 +795,7 @@ cond_translate() {
     if [ -x "$_bgpsh" ]; then
         "$_bgpsh" cond-to-bird "$1" || exit 33
     else
-        err "penerjemah kondisi tidak tersedia (titian-bgp.sh tidak ditemukan di $(dirname "$0"))"
+        err "penerjemah condition not available (titian-bgp.sh not found in $(dirname "$0"))"
     fi
 }
 
@@ -911,9 +911,9 @@ emit_iface() {
 emit_limit() {
     _li=$(get_inst_field "$1" "$2-limit")
     _la=$(get_inst_field "$1" "$2-limit-action")
-    [ -n "$_li" ] || { [ -n "$_la" ] && err "instance $1: $2-limit-action tanpa $2-limit — set dulu $2-limit"; return 0; }
+    [ -n "$_li" ] || { [ -n "$_la" ] && err "instance $1: $2-limit-action without $2-limit — set first $2-limit"; return 0; }
     case "$_li" in
-        off) [ -n "$_la" ] && err "instance $1: $2-limit off tidak boleh pakai action — hapus $2-limit-action"
+        off) [ -n "$_la" ] && err "instance $1: $2-limit off must not use action — delete $2-limit-action"
              echo "        $2 limit off;" ;;
         *) if [ -n "$_la" ]; then echo "        $2 limit $_li action $_la;"; else echo "        $2 limit $_li;"; fi ;;
     esac
@@ -943,13 +943,13 @@ emit_instance() {
     if [ -n "$_rmetric" ] || [ -n "$_rtag" ]; then
         case "$_export" in
             all) ;;
-            *) err "export-rip-metric/export-rip-tag hanya berlaku bila export all (instance $_i saat ini export $_export) — ubah export ke all dulu, atau hapus rip-metric/rip-tag" ;;
+            *) err "export-rip-metric/export-rip-tag only apply when export is all (instance $_i currently exports $_export) — change export to all first, or delete rip-metric/rip-tag" ;;
         esac
     fi
     # ecmp-limit tanpa ecmp on: `ecmp` barisnya akan menggantung;
     # tolak di generate agar konfigurasi tidak ambigu.
     if [ -z "$_ecmp" ] && [ -n "$_eclimit" ]; then
-        err "ecmp-limit di instance $_i tanpa ecmp on — set dulu ecmp on (atau hapus ecmp-limit)"
+        err "ecmp-limit in instance $_i without ecmp on — set first ecmp on (or delete ecmp-limit)"
     fi
     if [ "$_i" = "rip" ]; then
         if [ -n "$_from" ]; then echo "protocol rip rip4 from $_from {"; else echo "protocol rip rip4 {"; fi
@@ -1020,7 +1020,7 @@ cmd_generate() {
                 plaintext|cryptographic)
                     _re=$(re_esc "$_pat")
                     grep -q "^instance $_i interface $_re password " "$CONF" 2>/dev/null || \
-                        err "interface $_pat ($_i) authentication $_auth tanpa password — tambah dulu password (router bird -> $_i -> interface $_pat -> password ...)"
+                        err "interface $_pat ($_i) authentication $_auth without password — add a password first (router bird -> $_i -> interface $_pat -> password ...)"
                     ;;
             esac
         done
@@ -1033,7 +1033,7 @@ cmd_generate() {
         [ -z "$_ff" ] && continue
         _gf="$STATE_ROOT/bird-global.conf"
         [ -f "$_gf" ] && grep -q "^template rip $_ff\( \|$\)" "$_gf" 2>/dev/null || \
-            err "instance $_i: from template rip $_ff tidak ada di bird-global.conf (template-add rip $_ff dulu)"
+            err "instance $_i: from template rip $_ff does not exist in bird-global.conf (template-add rip $_ff first)"
     done
     if has_facts; then
         {
@@ -1044,18 +1044,18 @@ cmd_generate() {
     else
         {
             echo "# rip.conf - generated by titian-rip.sh, do not edit by hand"
-            echo "# (tidak ada config RIP — protocol rip/ripng tidak dibuat)"
+            echo "# (no RIP config — protocol rip/ripng not created)"
         } > "$_tmp" || die "cannot write $_tmp"
     fi
     mv "$_tmp" "$SECTION" || die "cannot write $SECTION"
     chmod 644 "$SECTION" 2>/dev/null || true
     set +f
-    echo "RIP section ditulis: $SECTION"
+    echo "RIP section written: $SECTION"
     _birdsh="$(dirname "$0")/titian-bird.sh"
     if [ -x "$_birdsh" ]; then
         "$_birdsh" generate rip || exit 33
     else
-        echo "Warning: $_birdsh tidak ditemukan; section hanya ditulis, belum di-apply" >&2
+        echo "Warning: $_birdsh not found; section only written, not yet applied" >&2
     fi
 }
 
@@ -1076,8 +1076,8 @@ cmd_show() {
     touch_conf
     echo "--- rip.conf (intent) ---"
     cat "$CONF"
-    echo "--- bird.d/rip.conf (section, bila ada) ---"
-    [ -f "$SECTION" ] && cat "$SECTION" || echo "(belum di-generate)"
+    echo "--- bird.d/rip.conf (section, if any) ---"
+    [ -f "$SECTION" ] && cat "$SECTION" || echo "(not yet generated)"
     echo "--- birdc show protocol rip ---"
     _birdc=$(birdc_bin)
     _done=0
@@ -1089,7 +1089,7 @@ cmd_show() {
             fi
         fi
     done
-    [ "$_done" = "0" ] && echo "(BIRD tidak jalan / belum ada instance RIP — birdc show protocol gagal)"
+    [ "$_done" = "0" ] && echo "(BIRD not running / not yet any instance RIP — birdc show protocol failed)"
     return 0
 }
 
@@ -1101,17 +1101,17 @@ split_if_ctx() { # <INST:IFACE> -> _CX_I _CX_PAT
     case "$1" in
         *:*)
             _CX_I="${1%%:*}"; _CX_PAT="${1#*:}" ;;
-        *) err "ctx interface RIP harus <INST>:<IFACE>: $1" ;;
+        *) err "ctx RIP interface must be <INST>:<IFACE>: $1" ;;
     esac
     valid_inst "$_CX_I"
-    [ -n "$_CX_PAT" ] || err "ctx interface RIP butuh IFACE: $1"
+    [ -n "$_CX_PAT" ] || err "ctx RIP interface requires IFACE: $1"
 }
 split_pw_ctx() { # <INST:IFACE:TEXT> -> _CX_I _CX_PAT _CX_TEXT
-    case "$1" in *:*:*) ;; *) err "ctx password RIP harus <INST>:<IFACE>:<TEXT>: $1" ;; esac
+    case "$1" in *:*:*) ;; *) err "ctx password RIP must be <INST>:<IFACE>:<TEXT>: $1" ;; esac
     _CX_I="${1%%:*}"; _r="${1#*:}"
     _CX_PAT="${_r%%:*}"; _CX_TEXT="${_r#*:}"
     valid_inst "$_CX_I"
-    [ -n "$_CX_PAT" ] && [ -n "$_CX_TEXT" ] || err "ctx password RIP tidak lengkap: $1"
+    [ -n "$_CX_PAT" ] && [ -n "$_CX_TEXT" ] || err "ctx password RIP not complete: $1"
 }
 
 case "$1" in
@@ -1157,5 +1157,5 @@ case "$1" in
     password-unset) shift; split_pw_ctx "$1"; shift; cmd_password_unset "$_CX_I" "$_CX_PAT" "$_CX_TEXT" "$@" ;;
     generate) cmd_generate ;;
     show) cmd_show ;;
-    *) echo "Usage: $0 {rip-touch INST|has-facts|infinity-set INST N|infinity-del INST|ecmp-set INST on|off|ecmp-del INST|disabled-set INST on|off|disabled-del INST|router-id-set INST IP|router-id-del INST|description-set INST TEKS|description-del INST|from-set INST TEMPLATE|from-del INST|ecmp-limit-set INST N|ecmp-limit-del INST|chan-set INST import|export all|none|filter NAME|where COND|preference-set INST N|preference-del INST|import-keep-filtered-set INST on|off|import-keep-filtered-del INST|limit-set INST import|receive|export N|off [ACTION]|limit-action-set INST import|receive|export warn|block|restart|disable|limit-del INST import|receive|export|debug-set INST SPEC|debug-del INST|mrtdump-set INST SPEC|mrtdump-del INST|export-rip-metric-set INST N|export-rip-metric-del INST|export-rip-tag-set INST N|export-rip-tag-del INST|interface-add CTX-IFACE|interface-del CTX-IFACE|interface-set CTX-IFACE FIELD VALUE|interface-unset CTX-IFACE FIELD|password-add CTX-PW|password-del CTX-PW|password-set CTX-PW FIELD VALUE|password-unset CTX-PW FIELD|generate|show}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {rip-touch INST|has-facts|infinity-set INST N|infinity-del INST|ecmp-set INST on|off|ecmp-del INST|disabled-set INST on|off|disabled-del INST|router-id-set INST IP|router-id-del INST|description-set INST text|description-del INST|from-set INST TEMPLATE|from-del INST|ecmp-limit-set INST N|ecmp-limit-del INST|chan-set INST import|export all|none|filter NAME|where COND|preference-set INST N|preference-del INST|import-keep-filtered-set INST on|off|import-keep-filtered-del INST|limit-set INST import|receive|export N|off [ACTION]|limit-action-set INST import|receive|export warn|block|restart|disable|limit-del INST import|receive|export|debug-set INST SPEC|debug-del INST|mrtdump-set INST SPEC|mrtdump-del INST|export-rip-metric-set INST N|export-rip-metric-del INST|export-rip-tag-set INST N|export-rip-tag-del INST|interface-add CTX-IFACE|interface-del CTX-IFACE|interface-set CTX-IFACE FIELD VALUE|interface-unset CTX-IFACE FIELD|password-add CTX-PW|password-del CTX-PW|password-set CTX-PW FIELD VALUE|password-unset CTX-PW FIELD|generate|show}" >&2; exit 2 ;;
 esac
