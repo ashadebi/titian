@@ -52,9 +52,12 @@ if [ "$(uname -s)" = "FreeBSD" ]; then
     kldload if_vxlan 2>/dev/null || true
 fi
 
-# replay startup-config (bila ada) — idempotent (replace semantics)
+# replay startup-config (bila ada) — idempotent (replace semantics).
+# -l (lockless): restart service bisa dipicu dari CLI ACTION
+# (rollback) yang memegang /tmp/clish.lock; tanpa -l replay gagal
+# "Can't get lock" dan tree konfd tinggal kosong (hanya stempel).
 if [ -f "$ROOT/etc/startup-config" ]; then
-    "$BIN/clish" -x "$ROOT/etc/clish-en" -w configure-view "$ROOT/etc/startup-config" 2>&1 | tee /var/log/titian-replay.log
+    "$BIN/clish" -l -x "$ROOT/etc/clish-en" -w configure-view "$ROOT/etc/startup-config" 2>&1 | tee /var/log/titian-replay.log
 fi
 
 # jaring pengaman tuning: terapkan ulang nilai .tuning yang tercatat

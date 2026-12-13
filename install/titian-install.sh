@@ -95,6 +95,19 @@ if [ -f "$SRC/sbin/titian-api.py" ]; then
             || echo "-- WARNING: failed to install titian-api.conf.example" >&2
     fi
 fi
+# --- isolir web (halaman untuk klien terisolir; BRAS T6) ---
+# Daemon .py tidak ikut glob titian-*.sh di atas — copy eksplisit.
+if [ -f "$SRC/sbin/isolir-web.py" ]; then
+    cp "$SRC/sbin/isolir-web.py" "$ROOT/sbin/" || { echo "Error: copy isolir-web.py" >&2; exit 33; }
+    chmod +x "$ROOT/sbin/isolir-web.py"
+    # Direktori konten + halaman default (hanya bila belum ada —
+    # JANGAN menimpa halaman yang sudah dikustom operator).
+    mkdir -p "$ROOT/isolir" || { echo "Error: mkdir $ROOT/isolir" >&2; exit 33; }
+    if [ ! -f "$ROOT/isolir/index.html" ] && [ -f "$SRC/install/isolir/index.html" ]; then
+        cp "$SRC/install/isolir/index.html" "$ROOT/isolir/index.html" \
+            || echo "-- WARNING: failed to install isolir index.html" >&2
+    fi
+fi
 if [ "$TREE_OS" = "linux" ]; then
     for f in ether_tools.sh drivers.sh set_irq_affinity.sh udev_generator.sh; do
         [ -f "$SRC/sbin/$f" ] && cp "$SRC/sbin/$f" "$ROOT/sbin/" && chmod +x "$ROOT/sbin/$f"
@@ -316,6 +329,21 @@ EOS
             echo "-- titian-api systemd unit installed + enabled (belum start — buat token dulu)"
         fi
     fi
+    # --- titian-isolir-web systemd unit (Linux) ---
+    # enable SAJA (tidak auto-start saat install): daemon bind ke IP
+    # gateway PPPoE 10.99.44.1 yang baru ada saat sesi PPPoE aktif —
+    # unit retry sendiri (Restart=on-failure) sampai IP itu muncul,
+    # dan jalan normal sesudah reboot. Operator bisa juga start manual:
+    # `systemctl start titian-isolir-web.service`.
+    if [ -f "$SRC/install/systemd/titian-isolir-web.service" ]; then
+        cp "$SRC/install/systemd/titian-isolir-web.service" /etc/systemd/system/titian-isolir-web.service \
+            || echo "-- WARNING: failed to install titian-isolir-web.service" >&2
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload
+            systemctl enable titian-isolir-web.service >/dev/null 2>&1 || true
+            echo "-- titian-isolir-web systemd unit installed + enabled (belum start — mulai sendiri sesudah boot / start manual)"
+        fi
+    fi
 fi
 
 # --- mulai service + verifikasi parse tree ---
@@ -346,4 +374,9 @@ if [ "$TREE_OS" = "linux" ] && [ -f /etc/systemd/system/titian-api.service ]; th
     echo "   2. /opt/titian/sbin/titian-api.py gentoken --name <nama-nas>"
     echo "   3. systemctl start titian-api.service"
     echo "   4. curl -k https://<ip-mgmt>:8443/api/v1/health -H 'Authorization: Bearer <token>'"
+fi
+if [ "$TREE_OS" = "linux" ] && [ -f /etc/systemd/system/titian-isolir-web.service ]; then
+    echo "-- titian-isolir-web: unit terpasang (enable, belum start)."
+    echo "   Mulai manual: systemctl start titian-isolir-web.service"
+    echo "   (atau reboot — unit retry sendiri sampai IP gateway PPPoE 10.99.44.1 ada)."
 fi

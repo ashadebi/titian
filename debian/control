@@ -7,12 +7,13 @@ Standards-Version: 4.6.2
 
 Package: titian
 Architecture: amd64
-Depends: libexpat1, bird2, iproute2, procps, sudo, logrotate
+Depends: libexpat1, bird2, iproute2, procps, sudo, logrotate, python3
 Description: Titian CLI - Cisco/Junos-style router CLI over klish and BIRD
  Titian is a native CLI for Debian routers: a klish 2.2.5 tree with
  interface, routing, BGP/OSPF/BFD, community and RPKI management on top
  of BIRD. This package bundles the klish runtime, the CLI tree, helper
  scripts, the titian wrapper and the boot service.
  .
- 0.2.0 packages the full main tree (not just Fase 1): VXLAN, firewall
- (nftables), checkpoint/rollback, interface rename, tuning and sysctl.
+ 0.3.0 packages the full main tree plus BRAS (accel-ppp PPPoE/IPoE,
+ isolate, RADIUS), the titian-api HTTP daemon for Linux, and the
+ isolir-web systemd unit; CLI strings are English.

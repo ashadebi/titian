@@ -3,7 +3,9 @@
 This document describes how to build the `titian` Debian package from a
 checkout of this repository. The package bundles the full main tree
 (VXLAN, firewall, checkpoint/rollback, interface rename, tuning,
-sysctl) — not just the Fase 1 CLI.
+sysctl) plus BRAS (accel-ppp PPPoE/IPoE, isolate, RADIUS), the
+titian-api HTTP daemon for Linux, and the isolir-web systemd unit —
+not just the Fase 1 CLI.
 
 ## Build machine
 
@@ -90,20 +92,20 @@ non-zero on the first failing step and prints the relevant log tail.
 On success:
 
 ```text
-== BUILD DONE: /tmp/titian_0.2.0_amd64.deb ==
+== BUILD DONE: /tmp/titian_0.3.1_amd64.deb ==
 ```
 
 Verify the artifact before installing it anywhere:
 
 ```sh
-ls -l /tmp/titian_0.2.0_amd64.deb
-sha256sum /tmp/titian_0.2.0_amd64.deb
-dpkg-deb --info /tmp/titian_0.2.0_amd64.deb
-dpkg-deb --contents /tmp/titian_0.2.0_amd64.deb | wc -l
+ls -l /tmp/titian_0.3.1_amd64.deb
+sha256sum /tmp/titian_0.3.1_amd64.deb
+dpkg-deb --info /tmp/titian_0.3.1_amd64.deb
+dpkg-deb --contents /tmp/titian_0.3.1_amd64.deb | wc -l
 ```
 
-Expected (0.2.0): 408,168 bytes, 106 files,
-`Depends: libexpat1, bird2, iproute2, procps, sudo, logrotate`.
+Expected (0.3.1): 473,808 bytes, 117 files,
+`Depends: libexpat1, bird2, iproute2, procps, sudo, logrotate, python3`.
 
 ## Install
 
@@ -111,7 +113,7 @@ On the target Debian 13 machine (lab first, production only after the
 lab regression passes):
 
 ```sh
-sudo dpkg -i /tmp/titian_0.2.0_amd64.deb
+sudo dpkg -i /tmp/titian_0.3.1_amd64.deb
 ```
 
 `postinst` seeds `/etc/bird/bird.conf` from `debian/bird.conf.seed`
@@ -177,3 +179,7 @@ must be `active (exited)`; BIRD must be up with the expected
 | `debian/titian.service` | systemd unit (`titian-boot.sh`, oneshot) |
 | `debian/titian-bird` | logrotate config for `/var/log/bird/bird.log` |
 | `debian/bird.conf.seed` | Seed `bird.conf` used by `postinst` |
+| `install/systemd/titian-api.service` | systemd unit for the titian-api daemon (enabled, not auto-started — needs a token first) |
+| `install/systemd/titian-isolir-web.service` | systemd unit for the isolir web page (enabled, not auto-started at install — retries until the PPPoE gateway IP exists) |
+| `install/isolir/index.html` | Default ISOLIR page (installed only if none exists yet) |
+| `sbin/titian-bras.sh`, `sbin/titian-api.py`, `sbin/isolir-web.py` | BRAS backend, API daemon, isolir web — staged explicitly by `build.sh` (the `.py` files are not covered by the `titian-*.sh` glob) |

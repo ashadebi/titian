@@ -1,6 +1,9 @@
 #!/bin/sh
-# TITIAN 0.2.0 postinst — seed bird.conf (bila belum bermarker titian),
+# TITIAN 0.3.0 postinst — seed bird.conf (bila belum bermarker titian),
 # pastikan header define TITIAN_ASN + log, parse-check, enable+start service.
+# Unit titian-api + titian-isolir-web hanya di-enable (tidak di-start):
+# API butuh token dulu, isolir-web butuh IP gateway PPPoE yang baru ada
+# saat sesi PPPoE aktif.
 set -e
 mkdir -p /var/log/bird
 if id bird >/dev/null 2>&1; then chown bird:bird /var/log/bird; fi
@@ -34,6 +37,8 @@ fi
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
     systemctl enable titian.service >/dev/null 2>&1 || true
+    systemctl enable titian-api.service >/dev/null 2>&1 || true
+    systemctl enable titian-isolir-web.service >/dev/null 2>&1 || true
     systemctl start titian.service >/dev/null 2>&1 || /opt/titian/sbin/titian-boot.sh >/dev/null 2>&1 || true
 else
     /opt/titian/sbin/titian-boot.sh >/dev/null 2>&1 || true

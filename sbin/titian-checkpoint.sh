@@ -41,15 +41,40 @@
 #   peringatan, rollback tetap jalan; kegagalan fatal hanya bila
 #   service tidak kembali atau verifikasi diff gagal total).
 #
-# Rollback polos (tanpa nama) = kembali ke startup-config. Karena
-# `save` tidak pernah memotret bird.d/netstate/sysctl, perintah
-# `save` kini JUGA menulis titik tersembunyi `.last-save` (best-effort,
-# tidak pernah menggagalkan save) yang memuat isi yang sama dengan
-# checkpoint bernama — sehingga rollback polos memakai `.last-save`
-# sebagai sumber dan mencapai fidelitas penuh, bukan sekadar replay.
-# `.last-save` tidak tampil di `checkpoint list` dan tidak bisa
-# dihapus/di-rollback lewat nama (nama titik tidak boleh diawali
-# titik — lihat valid_name).
+# Rollback polos (tanpa nama) = kembali ke startup-config. Perintah
+# `save` menulis titik tersembunyi `.last-save` yang memuat isi yang
+# sama dengan checkpoint bernama — sehingga rollback polos memakai
+# `.last-save` sebagai sumber dan mencapai fidelitas penuh, bukan
+# sekadar replay. `.last-save` tidak tampil di `checkpoint list` dan
+# tidak bisa dihapus/di-rollback lewat nama (nama titik tidak boleh
+# diawali titik — lihat valid_name). PENTING: `.last-save` dipotret
+# dari startup-config yang BARU ditulis save (lihat cmd_save_running)
+# — bukan dari file lama.
+#
+# FIDELITAS save/rollback (perbaikan 10 Des 2026 — dua akar, terbukti
+# di guest, bukan teori):
+#   (1) klish menjalankan ACTION SEBELUM operasi CONFIG dump. Akibatnya
+#       save berbasis CONFIG dump tidak bisa menggabungkan bagian yang
+#       hilang dari dump, dan snapshot .last-save-nya memotret file
+#       LAMA (pra-save) — bukan keadaan yang baru di-save. Karena itu
+#       `save` kini sepenuhnya digerakkan skrip (cmd_save_running):
+#       dump + merge + stempel + snapshot dalam satu tempat.
+#   (2) dump klish (konf_tree_fprintf) hanya me-render node tree yang
+#       punya nilai CONFIG. Perintah di view `options` TIDAK punya
+#       `operation="set"` (hanya `unset` untuk bentuk `no`), jadi
+#       seksi `interface ...` yang isinya hanya baris `options` kosong
+#       tidak pernah masuk tree — dan dump mana pun tidak akan pernah
+#       menampilkannya. merge_preserve_sections memasang kembali seksi
+#       semacam itu dari startup-config sebelumnya (satu generasi ke
+#       belakang, jadi edit file yang sengaja menghapusnya tetap
+#       dihormati; seksi itu tidak membawa setting apa pun sehingga
+#       fungsional inert dan replay menoleransinya).
+#   (3) dump_running sengaja membuang baris stempel (! version /
+#       ! last commit) agar verifikasi rollback byte-persis. Akibatnya
+#       rollback yang menulis file checkpoint apa adanya akan
+#       kehilangan stempel (bug F5a). cmd_rollback memasang kembali
+#       stempel sesudah restore (versi dari file pra-rollback,
+#       tanggal = waktu rollback) — formatnya sama persis dengan save.
 #
 # Batasan yang dinyatakan apa adanya (bukan diam):
 #   - `no speed` / speed-del: nilai live speed bertahan sampai reboot
@@ -103,14 +128,97 @@ bird_conf_path() {
     if [ "$OS" = "FreeBSD" ]; then echo "/usr/local/etc/bird.conf"; else echo "/etc/bird/bird.conf"; fi
 }
 
+# --- merge: pasang kembali seksi `interface` kosong yang tidak bisa
+# dirender dump (lihat header: FIDELITAS butir 2) ---
+merge_preserve_sections() {
+    # $1=file lama (startup-config sebelumnya) $2=dump baru $3=output
+    # -> 0 bila output ditulis, 1 bila gagal (output tidak disentuh).
+    # Aturan: seksi `interface ...` dari $1 yang TIDAK ADA di $2 dan
+    # isinya hanya baris ` options` (atau kosong) dipasang kembali
+    # sebelum seksi yang mengikutinya di $1; bila seksi pengikut itu
+    # juga tidak ada di $2, dipasang sebelum baris `end`. Idempotent
+    # (jalan kedua kali tidak mengubah apa-apa). Hanya membaca $1/$2.
+    [ -s "$1" ] && [ -s "$2" ] || return 1
+    awk '
+    FNR==NR { nlines[++n]=$0; newset[$0]=1; next }
+    { if ($0=="!" || $0=="end") {
+        if (nb>0) { ++nblk; blk_first[nblk]=block[1];
+            for (i=1;i<=nb;i++) blk_line[nblk,i]=block[i]; blk_n[nblk]=nb }
+        nb=0; next }
+      block[++nb]=$0 }
+    END {
+      for (b=1;b<=nblk;b++) {
+        hdr=blk_first[b]
+        if (hdr !~ /^interface /) continue
+        bare=1
+        for (i=2;i<=blk_n[b];i++) { l=blk_line[b,i]
+          if (l=="" || l==" options") continue; bare=0; break }
+        if (!bare) continue
+        if (hdr in newset) continue
+        ++nbare; bh[nbare]=hdr; bn[nbare]=blk_n[b]
+        for (i=1;i<=blk_n[b];i++) bl[nbare,i]=blk_line[b,i]
+        if (b<nblk) ba[nbare]=blk_first[b+1]; else ba[nbare]="end"
+        inserted[nbare]=0
+      }
+      for (j=1;j<=n;j++) {
+        L=nlines[j]
+        if (L=="end") {
+          for (k=1;k<=nbare;k++) if (!inserted[k]) {
+            for (i=1;i<=bn[k];i++) print bl[k,i]; print "!"; inserted[k]=1 }
+        } else {
+          for (k=1;k<=nbare;k++) if (!inserted[k] && ba[k]==L) {
+            for (i=1;i<=bn[k];i++) print bl[k,i]; print "!"; inserted[k]=1 }
+        }
+        print L
+      }
+      for (k=1;k<=nbare;k++) if (!inserted[k]) {
+        for (i=1;i<=bn[k];i++) print bl[k,i]; print "!"; inserted[k]=1 }
+    }' "$2" "$1" > "$3.tmp" 2>/dev/null || { rm -f "$3.tmp"; return 1; }
+    [ -s "$3.tmp" ] && grep -q '^end$' "$3.tmp" || { rm -f "$3.tmp"; return 1; }
+    mv "$3.tmp" "$3" || return 1
+    return 0
+}
+
+# --- stempel: sisipkan blok stempel save ke dalam file (format sama
+# persis dengan save: "!" / version / " ! last commit: <date>" / "!") ---
+_insert_stamps() {
+    # $1=file $2=baris version lengkap $3=tanggal -> 0 ok, 1 gagal.
+    # Tidak melakukan apa-apa bila file sudah punya baris version.
+    local f=$1 ver=$2 now=$3 tmp
+    grep -q '^! version' "$f" 2>/dev/null && return 0
+    [ "$(head -n 1 "$f" 2>/dev/null)" = "!" ] || return 1
+    tmp=$(mktemp /tmp/titian-stamp.XXXXXX) || return 1
+    awk -v ver="$ver" -v now="$now" 'NR==1 { print; print ver; print " ! last commit: " now; print "!"; next } { print }' "$f" > "$tmp" || { rm -f "$tmp"; return 1; }
+    cp -f "$tmp" "$f" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    chmod 644 "$f" 2>/dev/null || true
+    rm -f "$tmp"
+    return 0
+}
+
+_konf_stamp() {
+    # $1=baris version lengkap $2=tanggal — sisipkan/ganti baris
+    # stempel di TREE live (konf -s hanya menyentuh tree, tidak
+    # pernah menyentuh file — terbukti 10 Des 2026). Best-effort.
+    local konf=${RT_BIN:-$BIN}/konf sock=${RT_SOCK:-$SOCKFILE}
+    [ -S "$sock" ] || return 1
+    [ -x "$konf" ] || return 1
+    "$konf" -s "$sock" -- -s -l "$1" -r "^! version" 2>/dev/null || return 1
+    "$konf" -s "$sock" -- -s -l "! last commit: $2" -r "^! last" "$1" 2>/dev/null || return 1
+    return 0
+}
+
 # --- dump running-config lewat batch clish (read-only) ---
 dump_running() {
     # $1=file-tujuan (ditulis penuh, bukan append)
-    local tmp cmd
+    local tmp cmd mtmp
     tmp=$(mktemp /tmp/titian-ckpt-dump.XXXXXX) || return 1
     cmd=$(mktemp /tmp/titian-ckpt-cmd.XXXXXX) || { rm -f "$tmp"; return 1; }
     printf 'show running-config\n' > "$cmd"
-    if ! "$BIN/clish" -x "$ROOT/etc/clish-en" -w enable-view "$cmd" > "$tmp" 2>&1; then
+    # clish takes /tmp/clish.lock; when this script is invoked from a CLI
+    # ACTION the outer clish holds that lock, so a plain nested clish
+    # fails with "Can't get lock". -l (lockless) is safe here: this is a
+    # read-only render of the tree via konfd, it changes nothing.
+    if ! "$BIN/clish" -l -x "$ROOT/etc/clish-en" -w enable-view "$cmd" > "$tmp" 2>&1; then
         warn "batch clish dump failed"
         rm -f "$tmp" "$cmd"; return 1
     fi
@@ -119,10 +227,28 @@ dump_running() {
     # baris setelah `# show running-config`. Buang baris kosong
     # di akhir agar diff byte-persis stabil. Buang juga baris
     # stempel (metadata save, bukan konfigurasi — lihat header).
+    # Ratakan pemisah `!` ganda yang tersisa setelah stempel dibuang
+    # (dump mentah punya `!` sebelum DAN sesudah blok stempel).
     awk '/# show running-config$/ {dump=1; next} dump {print}' "$tmp" | \
         grep -v -e '^! version' -e '^ ! last commit' -e '^! last commit' | \
-        awk '{lines[NR]=$0} END {last=NR; while (last>0 && lines[last]=="") last--; for (i=1;i<=last;i++) print lines[i]}' > "$1"
+        awk '{lines[NR]=$0} END {last=NR; while (last>0 && lines[last]=="") last--; prev=""; for (i=1;i<=last;i++) { if (lines[i]=="!" && prev=="!") continue; print lines[i]; prev=lines[i] }}' > "$1"
     rm -f "$tmp"
+    # FIDELITAS: pasang kembali seksi `interface` kosong yang tidak
+    # bisa dirender dump (merge_preserve_sections, dari startup-config
+    # saat ini). Best-effort: gagal merge = dump tetap dipakai apa
+    # adanya (tidak pernah menggagalkan dump). Hanya bila $1 file
+    # biasa (bukan /dev/stdout).
+    if [ -f "$1" ] && [ -f "$ROOT/etc/startup-config" ]; then
+        mtmp=$(mktemp /tmp/titian-ckpt-merge.XXXXXX) || mtmp=""
+        if [ -n "$mtmp" ]; then
+            if merge_preserve_sections "$ROOT/etc/startup-config" "$1" "$mtmp"; then
+                mv "$mtmp" "$1"
+            else
+                warn "section-merge failed (dump kept unmerged)"
+                rm -f "$mtmp"
+            fi
+        fi
+    fi
     [ -s "$1" ] || return 1
     grep -q '^end$' "$1" || return 1
     return 0
@@ -137,7 +263,12 @@ snapshot_files() {
     # simpan running-config TANPA baris stempel (alasan: header).
     # Untuk .last-save, sumbernya startup-config yang baru ditulis
     # save (berstempel) — strip di sini membuatnya kanonis.
-    grep -v -e '^! version' -e '^ ! last commit' -e '^! last commit' "$src" > "$d/running-config.tmp" 2>/dev/null && \
+    # Ratakan pemisah `!` ganda yang tersisa setelah stempel dibuang
+    # (file berstempel punya `!` sebelum DAN sesudah blok stempel —
+    # sama seperti dump_running; tanpa ini rollback polos ke
+    # .last-save menulis kembali `!` ekstra ke startup-config).
+    grep -v -e '^! version' -e '^ ! last commit' -e '^! last commit' "$src" | \
+        awk '{if ($0=="!" && prev=="!") next; print; prev=$0}' > "$d/running-config.tmp" 2>/dev/null && \
         mv "$d/running-config.tmp" "$d/running-config" || return 1
     [ -f "$conf" ] && cp -f "$conf" "$d/bird.conf"
     mkdir -p "$d/bird.d" "$d/netstate" || return 1
@@ -202,6 +333,35 @@ cmd_snapshot_last_save() {
         return 0
     fi
     write_meta "$d" ".last-save" "save" 2>/dev/null || true
+    return 0
+}
+
+cmd_save_running() {
+    # `save` — digerakkan skrip penuh (lihat header: FIDELITAS).
+    # Urutan: dump (kanonis + merge seksi kosong) -> rakit file baru
+    # + stempel -> pasang (atomik via temp) -> sinkron stempel tree
+    # (best-effort) -> snapshot .last-save dari file BARU. Bila dump
+    # atau perakitan gagal, startup-config TIDAK DIUBAH sama sekali.
+    local old new tmp ver now
+    [ -S "$SOCKFILE" ] || err "error: socket not ready.. ($SOCKFILE)"
+    old=$(mktemp /tmp/titian-save-old.XXXXXX) || err "mktemp failed"
+    new=$(mktemp /tmp/titian-save-new.XXXXXX) || { rm -f "$old"; err "mktemp failed"; }
+    if [ -f "$ROOT/etc/startup-config" ]; then cp -f "$ROOT/etc/startup-config" "$old"; fi
+    if ! dump_running "$new"; then
+        rm -f "$old" "$new"
+        err "failed to dump running-config (konfd unreachable?) — startup-config NOT changed"
+    fi
+    ver=$(grep '^! version' "$old" 2>/dev/null | head -n 1)
+    [ -n "$ver" ] || ver="! version core: 2.2.5"
+    now=$(date)
+    tmp=$(mktemp /tmp/titian-save-out.XXXXXX) || { rm -f "$old" "$new"; err "mktemp failed"; }
+    awk -v ver="$ver" -v now="$now" 'NR==1 { print; print ver; print " ! last commit: " now; print "!"; next } { print }' "$new" > "$tmp" || { rm -f "$old" "$new" "$tmp"; err "failed to assemble startup-config — NOT changed"; }
+    cp -f "$tmp" "$ROOT/etc/startup-config" 2>/dev/null || { rm -f "$old" "$new" "$tmp"; err "failed to write startup-config — NOT changed"; }
+    chmod 644 "$ROOT/etc/startup-config" 2>/dev/null || true
+    _konf_stamp "$ver" "$now" 2>/dev/null || warn "tree stamp sync failed (file already correct)"
+    cmd_snapshot_last_save
+    echo "Save running-config to startup-config.."
+    rm -f "$old" "$new" "$tmp"
     return 0
 }
 
@@ -522,7 +682,7 @@ regen_mirrors() {
 
 cmd_rollback() {
     # $1=nama (boleh kosong = startup-config via .last-save)
-    local name=${1:-} d cur tmp bird
+    local name=${1:-} d cur tmp bird ver now
     if [ -n "$name" ]; then
         valid_name "$name" || err "invalid checkpoint name: '$name'"
         d="$CKPT_DIR/$name"
@@ -533,6 +693,10 @@ cmd_rollback() {
         name="(startup-config)"
     fi
     [ -f "$d/running-config" ] || err "checkpoint corrupt: $d/running-config missing — NO CHANGES MADE"
+    # simpan baris version dari startup-config saat ini (untuk stempel
+    # pasca-restore; checkpoint menyimpan file kanonis tanpa stempel)
+    ver=$(grep '^! version' "$ROOT/etc/startup-config" 2>/dev/null | head -n 1)
+    [ -n "$ver" ] || ver="! version core: 2.2.5"
     # parse check bird.conf titik SEBELUM mengganti apa pun
     if [ -f "$d/bird.conf" ]; then
         bird=$(bird_bin)
@@ -581,6 +745,16 @@ cmd_rollback() {
         [ -n "$tmp" ] && rm -f "$tmp"
     fi
     rm -f "$cur"
+    # F5a: pasang kembali stempel — restore menulis file kanonis
+    # tanpa stempel; startup-config hasil rollback harus kembali
+    # berformat sama seperti hasil save (byte-fidelity lintas
+    # siklus save/rollback). Tanggal = waktu rollback ini.
+    now=$(date)
+    if ! _insert_stamps "$ROOT/etc/startup-config" "$ver" "$now"; then
+        warn "failed to re-add stamp lines to startup-config (content is otherwise restored)"
+    else
+        _konf_stamp "$ver" "$now" 2>/dev/null || true
+    fi
     # catat waktu rollback di meta titik (bukan mengubah isi titik)
     if [ -f "$d/meta" ]; then
         grep -v '^last_rollback_wib=' "$d/meta" > "$d/meta.tmp" 2>/dev/null && mv "$d/meta.tmp" "$d/meta" 2>/dev/null || true
@@ -593,10 +767,11 @@ cmd_rollback() {
 
 case "${1:-}" in
     save) cmd_save "${2:-}" ;;
+    save-running) cmd_save_running ;;
     snapshot-last-save) cmd_snapshot_last_save ;;
     list) cmd_list ;;
     delete) cmd_delete "${2:-}" ;;
     rollback) cmd_rollback "${2:-}" ;;
     dump-running) dump_running "${2:-/dev/stdout}" ;;
-    *) echo "Usage: $0 {save <name>|snapshot-last-save|list|delete <name>|rollback [name]|dump-running <file>}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {save <name>|save-running|snapshot-last-save|list|delete <name>|rollback [name]|dump-running <file>}" >&2; exit 2 ;;
 esac

@@ -1,0 +1,20 @@
+[Unit]
+Description=Titian isolir web (BRAS isolated-client page)
+# Binds 10.99.44.1:80 — the PPPoE gateway IP, which only exists while
+# a PPPoE session is up (accel-ppp creates ppp0 on connect). If the
+# bind fails at boot, Restart=on-failure retries every 5s until a
+# client connects; that is the intended ordering, not an error.
+After=network-online.target titian.service
+Wants=network-online.target titian.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/mkdir -p /opt/titian/isolir
+ExecStart=/usr/bin/python3 /opt/titian/sbin/isolir-web.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

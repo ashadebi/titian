@@ -1,3 +1,44 @@
+titian (0.3.1) unstable; urgency=medium
+
+  * Bugfix: save/rollback fidelity (F5a + ppp0). `save` and rollback
+    now preserve header comments (`! version core:`, `! last commit:`)
+    and bare `options` interface sections (`interface ethernet ppp0`)
+    that the running-config render never shows: `save` is script-driven
+    (ACTION-only; klish runs ACTION before the CONFIG dump, so the old
+    CONFIG dump wrote a stale file), missing bare sections are merged
+    back from the previous startup-config, and stamps are re-inserted
+    after rollback. Verified byte-identical except the last-commit date
+    (save, named checkpoint + rollback, plain rollback to .last-save).
+  * Nested clish is now lockless (`-l`) for the running-config dump and
+    the startup-config replay: invoked from a CLI ACTION the outer clish
+    holds /tmp/clish.lock and a plain nested clish failed with
+    "Can't get lock" — which left the konfd tree empty (stamps only)
+    after a rollback-triggered service restart.
+  * Canonical `!` separators: stripping the stamp lines left a doubled
+    `!` at the top of dumps and checkpoint snapshots; consecutive `!`
+    lines are now collapsed (dump + snapshot), so save/rollback files
+    stay byte-stable across cycles.
+
+ -- Titian Project <titian@localhost>  Thu, 10 Dec 2026 20:35:00 +0700
+
+titian (0.3.0) unstable; urgency=medium
+
+  * BRAS Fase 2 (accel-ppp 1.15.0): PPPoE + IPoE, isolate/unisolate,
+    RADIUS, `titian-bras.sh` + `tree/conf-bras.xml`, boot hook.
+  * titian-api for Linux (Debian): daemon `sbin/titian-api.py`,
+    systemd unit + installer wiring; E2E verified in lab
+    (health/auth/read/write, isolate via API, reboot persistence).
+  * CLI strings English: tree help + sbin messages on main and bsdrp.
+  * IPoE fix (T8): `gw-ip-address` now written with /24 prefix —
+    bare IP made accel-ppp report `can't determine router address`
+    and drop every DHCPDISCOVER.
+  * Tuning recommendations applied and persistent (sysctl + offload).
+  * isolir-web persistent via new `titian-isolir-web.service`
+    systemd unit; `isolir-web.py` now lives in `sbin/`.
+  * klish 2.2.5 pinned (unchanged).
+
+ -- Titian Project <titian@localhost>  Thu, 10 Dec 2026 17:25:00 +0700
+
 titian (0.2.0) unstable; urgency=medium
 
   * Full main-tree packaging (not just Fase 1): VXLAN, firewall
