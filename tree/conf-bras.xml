@@ -338,6 +338,28 @@
             ${RT_SBIN}/titian-bras.sh set-ipoe-pool "${start}" "${end}"
         </ACTION>
     </COMMAND>
+    <COMMAND name="member"
+        help="Physical interface enslaved to the IPoE bridge (persistent via networkd)">
+        <PARAM name="iface"
+            help="Interface"
+            completion="${Get_if_eth}"
+            ptype="IFACE_SYS"/>
+        <CONFIG pattern="ipoe member ${iface}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-ipoe-member "${iface}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no member"
+        help="Remove a physical interface from the IPoE bridge">
+        <PARAM name="iface"
+            help="Interface"
+            completion="${Get_if_eth}"
+            ptype="IFACE_SYS"/>
+        <CONFIG operation="unset" pattern="^ipoe member ${iface}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-ipoe-member "${iface}"
+        </ACTION>
+    </COMMAND>
 </VIEW>
 
 <VIEW name="configure-bras-user-view"

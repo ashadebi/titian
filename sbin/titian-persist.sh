@@ -38,7 +38,15 @@ sync_debian() {
     # Cermin hanya boleh ada bila titian punya state untuk iface
     # itu (alamat dan/atau tuning); tanpa state, tidak ada yang
     # perlu dideklarasikan.
-    if [ ! -s "$f" ] && [ ! -s "$STATE_DIR/$iface.tuning" ]; then
+    # Pengecualian guard: slave bridge IPoE (state .bridge) WAJIB punya
+    # cermin meski tanpa alamat/tuning — cermin itulah yang membawa
+    # Bridge= agar networkd sendiri yang meng-enslave member dan
+    # mempertahankannya melewati restart networkd/service (Layer 1
+    # item 1, 31 Des 2026: tanpa Bridge=, restart systemd-networkd
+    # melepas enp10s0 dari br-bras dan bridge ikut DOWN).
+    _bridge=""
+    [ -s "$STATE_DIR/$iface.bridge" ] && _bridge=$(head -n 1 "$STATE_DIR/$iface.bridge" 2>/dev/null)
+    if [ ! -s "$f" ] && [ ! -s "$STATE_DIR/$iface.tuning" ] && [ -z "$_bridge" ]; then
         rm -f "$net" 2>/dev/null || true
         return 0
     fi
@@ -48,6 +56,22 @@ sync_debian() {
         echo "Name=$iface"
         echo ""
         echo "[Network]"
+        # Bridge= hanya dihormati networkd bila bridge-nya didefinisikan
+        # lewat .netdev (ditulis titian-bras.sh ensure_ipoe_bridge);
+        # tanpa .netdev networkd mengabaikannya dan link macet di
+        # "configuring" (temuan 13 Des 2026).
+        [ -n "$_bridge" ] && echo "Bridge=$_bridge"
+        # Interface TANPA alamat titian (slave bridge / tuning saja):
+        # matikan DHCP/LL/RA dan keluarkan dari wait-online. Tanpa ini
+        # networkd membiarkan link "configuring" selamanya (tidak ada
+        # alamat yang ditunggu) dan systemd-networkd-wait-online
+        # timeout 2 menit di setiap boot, menunda network-online ->
+        # titian.service -> accel-pppd (akar Layer 1 item 2).
+        if [ ! -s "$f" ]; then
+            echo "DHCP=no"
+            echo "LinkLocalAddressing=no"
+            echo "IPv6AcceptRA=no"
+        fi
         while IFS= read -r line; do
             case "$line" in
                 'inet '*)
@@ -85,15 +109,19 @@ sync_debian() {
         # punya padanan networkd — dibawa replay startup-config +
         # apply-all di titian-boot.sh)
         t="$STATE_DIR/$iface.tuning"
+        _mtu=""; _qlen=""
         if [ -f "$t" ]; then
             _mtu=$(grep '^mtu ' "$t" 2>/dev/null | tail -1 | awk '{print $2}')
             _qlen=$(grep '^qlen ' "$t" 2>/dev/null | tail -1 | awk '{print $2}')
-            if [ -n "$_mtu" ] || [ -n "$_qlen" ]; then
-                echo ""
-                echo "[Link]"
-                [ -n "$_mtu" ] && echo "MTUBytes=$_mtu"
-                [ -n "$_qlen" ] && echo "TransmitQueueLength=$_qlen"
-            fi
+        fi
+        if [ -n "$_mtu" ] || [ -n "$_qlen" ] || [ ! -s "$f" ]; then
+            echo ""
+            echo "[Link]"
+            [ -n "$_mtu" ] && echo "MTUBytes=$_mtu"
+            [ -n "$_qlen" ] && echo "TransmitQueueLength=$_qlen"
+            # Pasangan DHCP=no di atas: link tanpa alamat tidak boleh
+            # menahan network-online (wait-online timeout 2 menit).
+            [ ! -s "$f" ] && echo "RequiredForOnline=no"
         fi
         while IFS= read -r line; do
             case "$line" in
@@ -228,7 +256,7 @@ sync_freebsd() {
 
 drop_if() {
     # $1=iface: hapus marker+state, bersihkan cermin
-    rm -f "$STATE_DIR/$1.managed" "$STATE_DIR/$1.addr" "$STATE_DIR/$1.tuning" "$STATE_DIR/$1.tuning.prev" "$STATE_DIR/$1.bond" "$STATE_DIR/$1.vxlan" 2>/dev/null
+    rm -f "$STATE_DIR/$1.managed" "$STATE_DIR/$1.addr" "$STATE_DIR/$1.tuning" "$STATE_DIR/$1.tuning.prev" "$STATE_DIR/$1.bond" "$STATE_DIR/$1.bridge" "$STATE_DIR/$1.vxlan" 2>/dev/null
     if [ "$OS" = "FreeBSD" ]; then
         sync_freebsd
     else
@@ -296,6 +324,65 @@ unbond_if() {
     fi
 }
 
+attach_bridge() {
+    # $1=member: pasang ulang ke bridge tercatat (.bridge) bila terlepas.
+    # Jalur utama keanggotaan adalah Bridge= di cermin .network +
+    # .netdev bridge (networkd yang meng-enslave, tahan restart
+    # networkd); fungsi ini jaring pengaman seketika untuk celah
+    # reload/reconfigure yang belum menerapkan Bridge=. Linux saja,
+    # selalu exit 0.
+    local b f
+    [ "$OS" = "Linux" ] || return 0
+    f="$STATE_DIR/$1.bridge"
+    [ -f "$f" ] || return 0
+    b=$(head -n 1 "$f" 2>/dev/null)
+    [ -n "$b" ] || return 0
+    [ -d "/sys/class/net/$1" ] || return 0
+    [ -d "/sys/class/net/$b" ] || return 0
+    if [ ! -d "/sys/class/net/$b/brif/$1" ]; then
+        ip link set "$1" master "$b" 2>/dev/null || return 0
+    fi
+    ip link set "$1" up 2>/dev/null || true
+    ip link set "$b" up 2>/dev/null || true
+    return 0
+}
+apply_bridge() {
+    # Pasang ulang semua member bridge tercatat (jaring pengaman boot:
+    # dipanggil titian-boot.sh paling akhir, sesudah BRAS apply-all
+    # membuat bridge-nya).
+    local m iface
+    for m in "$STATE_DIR"/*.bridge; do
+        [ -e "$m" ] || continue
+        iface=$(basename "$m" .bridge)
+        attach_bridge "$iface"
+    done
+}
+bridge_if() {
+    # $1=member $2=bridge: catat keanggotaan + regenerasi cermin member
+    # (membawa Bridge=), lalu pasang seketika. Marker .managed dibuat
+    # bila belum ada agar sync-if berikutnya tidak melewati member ini.
+    [ "$OS" = "Linux" ] || return 0
+    mkdir -p "$STATE_DIR" 2>/dev/null || return 0
+    echo "$2" > "$STATE_DIR/$1.bridge" 2>/dev/null
+    [ -f "$STATE_DIR/$1.managed" ] || touch "$STATE_DIR/$1.managed" "$STATE_DIR/$1.addr" 2>/dev/null || true
+    sync_debian "$1"
+    attach_bridge "$1"
+}
+unbridge_if() {
+    # $1=member: hapus catatan keanggotaan + regenerasi cermin (Bridge=
+    # hilang; cermin ikut terhapus bila tidak ada state lain) + lepas
+    # master live bila masih menempel.
+    local b=""
+    [ -f "$STATE_DIR/$1.bridge" ] && b=$(head -n 1 "$STATE_DIR/$1.bridge" 2>/dev/null)
+    rm -f "$STATE_DIR/$1.bridge" 2>/dev/null
+    if [ "$OS" = "Linux" ]; then
+        sync_debian "$1"
+        if [ -n "$b" ] && [ -d "/sys/class/net/$b/brif/$1" ]; then
+            ip link set "$1" nomaster 2>/dev/null || true
+        fi
+    fi
+}
+
 case "${1:-}" in
     mark-if) mark_if "$2" ;;
     drop-if) drop_if "$2" ;;
@@ -303,12 +390,16 @@ case "${1:-}" in
     unbond-if) unbond_if "$2" ;;
     attach-bond) attach_bond "$2" ;;
     apply-bond) apply_bond ;;
+    bridge-if) bridge_if "$2" "$3" ;;
+    unbridge-if) unbridge_if "$2" ;;
+    attach-bridge) attach_bridge "$2" ;;
+    apply-bridge) apply_bridge ;;
     sync-if)
         # no-op untuk interface sistem (tanpa marker)
         if [ -f "$STATE_DIR/$2.managed" ]; then
             if [ "$OS" = "FreeBSD" ]; then sync_freebsd; else sync_debian "$2"; fi
         fi
         ;;
-    *) echo "Usage: $0 {mark-if|drop-if|sync-if|bond-if|unbond-if|attach-bond|apply-bond} <iface> [bond]" >&2; exit 2 ;;
+    *) echo "Usage: $0 {mark-if|drop-if|sync-if|bond-if|unbond-if|attach-bond|apply-bond|bridge-if|unbridge-if|attach-bridge|apply-bridge} <iface> [bond|bridge]" >&2; exit 2 ;;
 esac
 exit 0

@@ -104,4 +104,13 @@ fi
 if [ -x "$ROOT/sbin/titian-bras.sh" ]; then
     "$ROOT/sbin/titian-bras.sh" apply-all 2>/dev/null || true
 fi
+
+# jaring pengaman bridge IPoE: pasang ulang member bridge tercatat
+# (netstate/*.bridge) bila replay/tune/reload networkd melepasnya.
+# Jalur utama adalah Bridge= + .netdev (networkd yang meng-enslave,
+# tahan restart networkd — Layer 1 item 1); ini penutup celah
+# seketika sesudah BRAS apply-all membuat bridge-nya.
+if [ -x "$ROOT/sbin/titian-persist.sh" ]; then
+    "$ROOT/sbin/titian-persist.sh" apply-bridge 2>/dev/null || true
+fi
 exit 0

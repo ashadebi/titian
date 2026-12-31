@@ -16,6 +16,9 @@
 #   radius-nas-ip <ip>
 #   ipoe-enable yes|no                 (default no)
 #   ipoe-interface <if>                (default br-bras)
+#   ipoe-member <if>                   (boleh berulang: NIC fisik yang
+#                                       di-enslave ke bridge ipoe-interface
+#                                       via networkd Bridge= + .netdev)
 #   ipoe-pool <start-ip> <end-ip>      (default 10.99.45.10 10.99.45.100)
 #   isolir-web <ip>:<port>             (default 10.99.44.1:80)
 #   user <name> <password|-> <ip|->
@@ -273,7 +276,21 @@ cmd_generate() {
             # sebelum DHCPOFFER (T8, 10 Des 2026). Pool IPoE selalu /24
             # (divalidasi cmd_set_ipoe_pool), jadi /24 selalu benar di sini.
             echo "gw-ip-address=$_igw/24"
-            echo "lease-time=600"
+            # Lease DIPERCEPAT (Layer 1 item 2, 31 Des 2026): default
+            # accel lease=600/renew=300/rebind=525. Sesudah reboot/
+            # restart accel, klien yang lease-nya masih berlaku tidak
+            # DISCOVER — dan terbukti di lab (tcpdump br-bras) accel
+            # start=dhcpv4 MENGABAIKAN broadcast REQUEST rebind tanpa
+            # sesi; sesi hanya lahir dari DISCOVER, yaitu sesudah
+            # lease klien EXPIRE. Jadi tuasnya adalah lease-time itu
+            # sendiri: 180 dtk (renew 60, rebind 120) membatasi
+            # kembalinya sesi IPoE sesudah daemon siap ke <=~3 menit,
+            # dari ~7 menit. Renew tiap 60 dtk memberi klien 3x
+            # kesempatan sebelum expire, jadi sesi tidak rapuh.
+            echo "lease-time=180"
+            echo "renew-time=60"
+            echo "rebind-time=120"
+            echo "max-lease-time=240"
             # noauth=1 WAJIB untuk DHCP: username sesi IPoE adalah nama
             # interface (br-bras) — tanpa entri chap-secrets untuk nama
             # itu, pwdb_check menolak (TERM_AUTH_ERROR) dan DISCOVER
@@ -400,21 +417,85 @@ nft_apply_bras() {
     return 0
 }
 
+ensure_ipoe_bridge() { # $1=ipoe-interface (bridge, mis. br-bras)
+    # Layer 1 item 1 (31 Des 2026): bridge IPoE + member fisiknya
+    # dikelola systemd-networkd secara deklaratif, bukan enslave
+    # manual/boot-only. Tanpa ini restart systemd-networkd melepas
+    # member dari bridge (cermin .network member tidak membawa
+    # Bridge=) dan bridge ikut DOWN — IPoE mati sampai enslave manual.
+    # Mekanisme:
+    #  1. .netdev membuat bridge jadi NetDev networkd (syarat Bridge=
+    #     dihormati; tanpa .netdev Bridge= diabaikan + link macet
+    #     "configuring", temuan 13 Des 2026).
+    #  2. .network bridge: tanpa alamat/DHCP/LL, RequiredForOnline=no
+    #     + ConfigureWithoutCarrier=yes agar tidak menahan
+    #     network-online (wait-online timeout 2 menit = akar item 2).
+    #  3. Setiap ipoe-member dicatat ke netstate/<member>.bridge lalu
+    #     cerminnya diregenerasi titian-persist.sh (membawa Bridge= +
+    #     RequiredForOnline=no) dan di-enslave seketika.
+    # Interface IPoE non-bridge (NIC fisik langsung, bukan br-*):
+    # lewati .netdev — hanya pastikan link up.
+    _iif="$1"
+    case "$_iif" in
+        br-*)
+            mkdir -p /etc/systemd/network 2>/dev/null || true
+            _nd="/etc/systemd/network/00-titian-$_iif.netdev"
+            _nw="/etc/systemd/network/00-titian-$_iif.network"
+            _want_nd=$(printf '[NetDev]\nName=%s\nKind=bridge\n' "$_iif")
+            if [ "$(cat "$_nd" 2>/dev/null)" != "$_want_nd" ]; then
+                printf '%s\n' "$_want_nd" > "$_nd.tmp" 2>/dev/null && mv "$_nd.tmp" "$_nd" 2>/dev/null || warn "failed to write $_nd"
+            fi
+            _want_nw=$(printf '[Match]\nName=%s\n\n[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\nConfigureWithoutCarrier=yes\n\n[Link]\nRequiredForOnline=no\n' "$_iif")
+            if [ "$(cat "$_nw" 2>/dev/null)" != "$_want_nw" ]; then
+                printf '%s\n' "$_want_nw" > "$_nw.tmp" 2>/dev/null && mv "$_nw.tmp" "$_nw" 2>/dev/null || warn "failed to write $_nw"
+            fi
+            if ! ip link show "$_iif" >/dev/null 2>&1; then
+                ip link add "$_iif" type bridge 2>/dev/null && echo "bras: IPoE bridge $_iif created (did not exist yet)"
+            fi
+            ip link set "$_iif" up 2>/dev/null || true
+            # Member: catat + cermin Bridge= + enslave seketika.
+            _members=$(sed -n 's/^ipoe-member //p' "$CONF" 2>/dev/null)
+            for _m in $_members; do
+                if [ ! -d "/sys/class/net/$_m" ]; then
+                    warn "ipoe-member $_m does not exist (skipped)"
+                    continue
+                fi
+                if [ -x "$ROOT/sbin/titian-persist.sh" ]; then
+                    "$ROOT/sbin/titian-persist.sh" bridge-if "$_m" "$_iif" 2>/dev/null || true
+                fi
+                if [ ! -d "/sys/class/net/$_iif/brif/$_m" ]; then
+                    ip link set "$_m" master "$_iif" 2>/dev/null || warn "failed to enslave $_m to $_iif"
+                fi
+                ip link set "$_m" up 2>/dev/null || true
+                echo "bras: ipoe member $_m enslaved to $_iif"
+            done
+            ip link set "$_iif" up 2>/dev/null || true
+            # Reload agar networkd mengambil alih .netdev/.network baru
+            # tanpa restart (restart networkd pun aman sekarang:
+            # networkd sendiri yang meng-enslave ulang member).
+            if command -v networkctl >/dev/null 2>&1; then
+                networkctl reload 2>/dev/null || true
+            fi
+            ;;
+        *)
+            ip link set "$_iif" up 2>/dev/null || true
+            ;;
+    esac
+}
+
 cmd_apply() { # generate + nft + (bila di-enable) ip_forward + sinkron daemon
     cmd_generate
     _en=$(get_conf enable); [ -n "$_en" ] || _en=no
     _ie=$(get_conf ipoe-enable); [ -n "$_ie" ] || _ie=no
     if [ "$_en" = "yes" ] || [ "$_ie" = "yes" ]; then
         ensure_ip_forward
-        # IPoE butuh interface L2 (default br-bras). Bila belum ada
-        # (mis. sesudah reboot — bridge lab tidak persisten), buat
-        # sebagai bridge tanpa IP; tanpa ini accel-pppd gagal start
-        # dan PPPoE ikut mati. Hanya bila ipoe-enable=yes.
+        # IPoE butuh interface L2 (default br-bras) + member fisik
+        # ter-enslave SEBELUM accel-pppd start (daemon mengikat socket
+        # DHCP ke bridge; member yang belum menempel = DISCOVER klien
+        # tidak pernah sampai). Hanya bila ipoe-enable=yes.
         if [ "$_ie" = "yes" ]; then
             _iif=$(get_conf ipoe-interface); [ -n "$_iif" ] || _iif=br-bras
-            if ! ip link show "$_iif" >/dev/null 2>&1; then
-                ip link add "$_iif" type bridge 2>/dev/null && ip link set "$_iif" up 2>/dev/null && echo "bras: IPoE bridge $_iif created (did not exist yet)"
-            fi
+            ensure_ipoe_bridge "$_iif"
         fi
         if daemon_running; then stop_daemon; fi
         start_daemon
@@ -474,6 +555,34 @@ cmd_set_ipoe_pool() { # $1=start $2=end
     [ "$_a" -lt "$_b" ] || err "ipoe pool start must be < end: $1 - $2"
     upsert "^ipoe-pool " "ipoe-pool $1 $2"
     echo "bras: ipoe pool=$1-$2"
+    cmd_apply
+}
+
+cmd_set_ipoe_member() { # $1=iface fisik yang di-enslave ke bridge IPoE
+    iface_exists "$1" || err "interface does not exist: $1 (see 'show interfaces')"
+    touch_conf
+    if grep -qx "ipoe-member $1" "$CONF" 2>/dev/null; then
+        echo "bras: ipoe member $1 already recorded"
+    else
+        printf 'ipoe-member %s\n' "$1" >> "$CONF"
+        chmod 600 "$CONF" 2>/dev/null || true
+        echo "bras: ipoe member $1 recorded"
+    fi
+    cmd_apply
+}
+
+cmd_del_ipoe_member() { # $1=iface
+    touch_conf
+    grep -qx "ipoe-member $1" "$CONF" 2>/dev/null || err "ipoe member $1 not found"
+    _tmp="$CONF.tmp.$$"
+    grep -vx "ipoe-member $1" "$CONF" > "$_tmp" 2>/dev/null || true
+    mv "$_tmp" "$CONF" || { echo "$PROG: cannot write $CONF" >&2; exit 1; }
+    chmod 600 "$CONF" 2>/dev/null || true
+    # Lepas catatan bridge + master live (cermin Bridge= ikut hilang).
+    if [ -x "$ROOT/sbin/titian-persist.sh" ]; then
+        "$ROOT/sbin/titian-persist.sh" unbridge-if "$1" 2>/dev/null || true
+    fi
+    echo "bras: ipoe member $1 removed"
     cmd_apply
 }
 
@@ -649,6 +758,8 @@ cmd_show() {
     echo "BRAS (accel-ppp) — Debian"
     echo "  PPPoE   : enable=$_en  interface=$_if  pool=$_pool"
     echo "  IPoE    : enable=$_ie  interface=$_iif  pool=$_ipool"
+    _members=$(sed -n 's/^ipoe-member //p' "$CONF" 2>/dev/null | tr '\n' ' ')
+    [ -n "$_members" ] && echo "  Members : $_members(enslaved to $_iif via networkd)"
     echo "  Users   : $_nusers (local chap-secrets)"
     if [ -n "$_rs" ]; then echo "  RADIUS  : server=$_rs  acct=$_ra"; else echo "  RADIUS  : not used (local auth)"; fi
     echo "  Isolated: web=$_web  isolated sessions=$_niso"
@@ -858,6 +969,14 @@ cmd_flush() {
 cmd_teardown() { # cleanup total untuk test (BUKAN perintah CLI)
     if daemon_running; then stop_daemon; fi
     nft delete table inet titian-bras 2>/dev/null || true
+    # Unit networkd bridge IPoE + catatan member (Layer 1 item 1).
+    _iif=$(get_conf ipoe-interface); [ -n "$_iif" ] || _iif=br-bras
+    for _m in $(sed -n 's/^ipoe-member //p' "$CONF" 2>/dev/null); do
+        if [ -x "$ROOT/sbin/titian-persist.sh" ]; then
+            "$ROOT/sbin/titian-persist.sh" unbridge-if "$_m" 2>/dev/null || true
+        fi
+    done
+    rm -f "/etc/systemd/network/00-titian-$_iif.netdev" "/etc/systemd/network/00-titian-$_iif.network" 2>/dev/null || true
     rm -f "$CONF" "$ISOLATED" "$CHAPSECRETS" "$ACCELCONF" "$SYSCTL_BRAS"
     rm -rf /etc/titian 2>/dev/null || true
     echo "bras: teardown done"
@@ -898,6 +1017,8 @@ case "${1:-}" in
     del-pool) cmd_del_pool ;;
     set-ipoe-enable) cmd_set_ipoe_enable "$2" ;;
     set-ipoe-pool) cmd_set_ipoe_pool "$2" "$3" ;;
+    set-ipoe-member) cmd_set_ipoe_member "$2" ;;
+    del-ipoe-member) cmd_del_ipoe_member "$2" ;;
     set-isolir-web) cmd_set_isolir_web "$2" ;;
     set-radius-server) cmd_set_radius_server "$2" ;;
     del-radius-server) cmd_del_radius_server ;;
@@ -917,5 +1038,5 @@ case "${1:-}" in
     unisolate) cmd_unisolate "$2" "$3" ;;
     flush) cmd_flush ;;
     teardown) cmd_teardown ;;
-    *) echo "Usage: $PROG {check|show|show-users|show-isolated|show-sessions|sessions-detail|show-ipoe|status|generate|apply|apply-all|start|stop|restart|reload|set-enable|set-interface|set-pool|del-pool|set-ipoe-enable|set-ipoe-pool|set-isolir-web|set-radius-server|del-radius-server|set-radius-secret|del-radius-secret|set-radius-acct|del-radius-acct|set-radius-nas-ip|del-radius-nas-ip|user-add|user-del|user-set-password|user-set-ip|user-del-ip|disconnect|isolate|unisolate|flush|teardown}" >&2; exit 2 ;;
+    *) echo "Usage: $PROG {check|show|show-users|show-isolated|show-sessions|sessions-detail|show-ipoe|status|generate|apply|apply-all|start|stop|restart|reload|set-enable|set-interface|set-pool|del-pool|set-ipoe-enable|set-ipoe-pool|set-ipoe-member|del-ipoe-member|set-isolir-web|set-radius-server|del-radius-server|set-radius-secret|del-radius-secret|set-radius-acct|del-radius-acct|set-radius-nas-ip|del-radius-nas-ip|user-add|user-del|user-set-password|user-set-ip|user-del-ip|disconnect|isolate|unisolate|flush|teardown}" >&2; exit 2 ;;
 esac

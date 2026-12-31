@@ -1,3 +1,33 @@
+titian (0.3.2) unstable; urgency=medium
+
+  * Layer 1 item 1: IPoE bridge member no longer detaches on service
+    restart. The IPoE bridge (default br-bras) is now a
+    systemd-networkd NetDev (.netdev + .network written by
+    titian-bras.sh) and physical members recorded with the new
+    `bras -> ipoe -> member <iface>` command (bras.conf
+    `ipoe-member`) get Bridge= in their persist mirror, so networkd
+    itself enslaves them and keeps them enslaved across
+    systemd-networkd/titian restarts and reboots. Previously the
+    member mirror had no Bridge= (bridge was not networkd-managed),
+    so a networkd restart detached the member and dropped the
+    bridge. titian-persist.sh gains bridge-if/unbridge-if/
+    attach-bridge/apply-bridge (boot safety net, mirroring bond).
+  * Layer 1 item 2: IPoE session returns minutes faster after reboot.
+    Address-less titian interfaces (bridge members / tuning-only)
+    now get DHCP=no + LinkLocalAddressing=no + RequiredForOnline=no
+    in their networkd mirror; previously they stayed "configuring"
+    forever and systemd-networkd-wait-online timed out after
+    2 minutes on every boot, delaying titian.service/accel-pppd.
+    Generated accel-ppp [ipoe] now sets lease-time=180,
+    renew-time=60, rebind-time=120, max-lease-time=240 (defaults
+    600/300/525/660): lab tcpdump proved accel start=dhcpv4 ignores
+    a broadcast rebind REQUEST with no session — sessions only
+    start on DISCOVER, i.e. after the client lease expires — so
+    the lease itself is the lever that bounds IPoE recovery after
+    the daemon is ready to ~3 minutes instead of ~7.
+
+ -- Titian Project <titian@localhost>  Thu, 31 Dec 2026 15:05:00 +0700
+
 titian (0.3.1) unstable; urgency=medium
 
   * Bugfix: save/rollback fidelity (F5a + ppp0). `save` and rollback
