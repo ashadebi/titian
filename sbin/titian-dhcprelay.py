@@ -26,6 +26,30 @@ def iface_ip(iface):
                 return t[1]
     return None
 
+def iface_broadcast(iface, giaddr):
+    """Subnet broadcast of the relay interface. Sending to
+    255.255.255.255 fails with ENETUNREACH on FreeBSD (no route);
+    the interface broadcast address routes out the client segment
+    on both OSes (lab 2027-01-01)."""
+    if S.IS_LINUX:
+        out = S.run(["ip", "-4", "-o", "addr", "show", "dev", iface]).stdout
+        toks = out.split()
+        for i, tok in enumerate(toks):
+            if tok == "brd" and i + 1 < len(toks):
+                return toks[i + 1]
+    else:
+        out = S.run(["ifconfig", iface]).stdout
+        for ln in out.splitlines():
+            t = ln.split()
+            if len(t) > 5 and t[0] == "inet" and "broadcast" in t:
+                return t[t.index("broadcast") + 1]
+    # Fallback: /24 broadcast of giaddr (hotspot/relay pools are /24
+    # in practice); better than 255.255.255.255 which is unroutable
+    # on FreeBSD.
+    parts = giaddr.split(".")
+    return ".".join(parts[:3] + ["255"]) if len(parts) == 4 else "255.255.255.255"
+
+
 def add_option82(pkt, circuit, remote):
     # BOOTP fixed part 236 bytes + magic cookie, then options.
     if len(pkt) < 240:
@@ -112,15 +136,25 @@ def main():
             pkt[24:28] = socket.inet_aton(giaddr)  # giaddr
             pkt = add_option82(bytes(pkt), cfg["circuit"],
                                cfg["remote"])
-            tx.sendto(pkt, (cfg["server"], 67))
+            try:
+                tx.sendto(pkt, (cfg["server"], 67))
+            except OSError as e:
+                print("titian-dhcprelay: forward to %s failed: %s"
+                      % (cfg["server"], e), file=sys.stderr, flush=True)
+                continue
             counters["forwarded"] += 1
         elif op == 2:  # BOOTREPLY from server
             yiaddr = socket.inet_ntoa(data[16:20])
             flags = struct.unpack(">H", data[10:12])[0]
             # Always broadcast on the client segment: the client may
             # not have yiaddr configured yet, so unicast ARP fails.
-            dest = "255.255.255.255"
-            sock.sendto(data, (dest, 68))
+            dest = iface_broadcast(cfg["interface"], giaddr)
+            try:
+                sock.sendto(data, (dest, 68))
+            except OSError as e:
+                print("titian-dhcprelay: reply send to %s failed: %s"
+                      % (dest, e), file=sys.stderr, flush=True)
+                continue
             counters["replies"] += 1
         try:
             with open(S.sp("dhcp-relay-counters.json"), "w") as f:

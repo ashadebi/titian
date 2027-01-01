@@ -8,6 +8,8 @@
 # the canonical CLI lines rebuilds the same state after a restore.
 # POSIX-ish Python 3 stdlib only (Debian + FreeBSD).
 import csv
+import hashlib
+import hmac
 import io
 import ipaddress
 import json
@@ -475,9 +477,28 @@ def cgnat_json(args):
 
 # --- renderers consumed by titian-fw.sh (one rule per line) ---
 
+def iface_exists(ifc):
+    if os.environ.get("TITIAN_SKIP_IFACE_CHECK") == "1":
+        return True
+    if IS_LINUX:
+        return os.path.isdir("/sys/class/net/" + ifc)
+    return subprocess.run(["ifconfig", ifc],
+                          capture_output=True).returncode == 0
+
+
+
 def render_nft(chain):
     lines = _hotspot_nft(chain)
     for p in cgnat_profiles():
+        # A profile whose interface vanished (ephemeral veth, renamed
+        # NIC) must not fail the whole nft load: nft -c rejects the
+        # entire ruleset for one missing interface, leaving the box
+        # with NO firewall table after reboot (lab 2027-01-01).
+        if not (iface_exists(p.in_if) and iface_exists(p.out_if)):
+            print("warning: cgnat profile %s skipped in nft render: "
+                  "interface %s/%s missing" % (p.name, p.in_if, p.out_if),
+                  file=sys.stderr)
+            continue
         if chain == "forward":
             # After operator filter rules (fw script appends us last):
             # an explicit operator deny still wins over CGNAT transit.
@@ -502,6 +523,11 @@ def render_nft(chain):
 def render_pf(kind):
     lines = _hotspot_pf(kind)
     for p in cgnat_profiles():
+        if not (iface_exists(p.in_if) and iface_exists(p.out_if)):
+            print("warning: cgnat profile %s skipped in pf render: "
+                  "interface %s/%s missing" % (p.name, p.in_if, p.out_if),
+                  file=sys.stderr)
+            continue
         if kind == "nat":
             for a in p.allocations():
                 # proto-specific first: pf translation is first-match.
@@ -965,6 +991,8 @@ def hotspot_prune_sessions(now=None):
         (dropped if _session_expired(s, now) else kept).append(s)
     if dropped:
         _write_sessions(kept)
+        for _s in dropped:
+            radius_acct(_s, "stop")
     return kept, dropped
 
 
@@ -1009,7 +1037,14 @@ def radius_auth(server, port, secret, username, password, client_ip,
                               socket.inet_aton(nas_ip), 1)
     except OSError:
         pass
+    # Message-Authenticator (attr 80, BlastRADIUS mitigation):
+    # HMAC-MD5(secret, packet with MA zeroed). FreeRADIUS >=3.2.x
+    # auto-requires it once any client sends it; without it the
+    # Access-Request is silently dropped (lab 2027-01-01).
+    attrs += _radius_attr(80, b"\x00" * 16)
     packet = struct.pack(">BBH", 1, ident, 20 + len(attrs)) + req_auth + attrs
+    ma = hmac.new(secret.encode(), packet, hashlib.md5).digest()
+    packet = packet[:-16] + ma
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(timeout)
     try:
@@ -1064,6 +1099,86 @@ def radius_auth(server, port, secret, username, password, client_ip,
                                             * mult[m.group(4)]) // 1000
         pos += alen
     return code == 2, out  # 2 = Access-Accept, 3 = Access-Reject
+
+
+def radius_acct(sess, status, timeout=5):
+    """RADIUS accounting (RFC 2866) Start/Stop for hotspot sessions
+    authenticated via RADIUS. Accounting port = auth port + 1
+    (1812 -> 1813 convention). Best-effort: returns True on
+    Accounting-Response, False otherwise; never raises, so an
+    accounting outage does not block login/logout."""
+    try:
+        return _radius_acct(sess, status, timeout)
+    except Exception:
+        return False
+
+
+def _radius_acct(sess, status, timeout=5):
+    if not sess or sess.get("auth") != "radius":
+        return False
+    sec = _hotspot_secrets()
+    if not sec["radius"]:
+        return False
+    server = sec["radius"]["server"]
+    port = sec["radius"]["port"] + 1
+    secret = sec["radius"]["secret"]
+    # Acct-Status-Type: 1=Start, 2=Stop
+    status_code = 1 if status == "start" else 2
+    attrs = [
+        _radius_attr(1, sess.get("user", "")),            # User-Name
+        _radius_attr(40, struct.pack(">I", status_code)), # Acct-Status-Type
+        _radius_attr(44, sess.get("id", "")),             # Acct-Session-Id
+        _radius_attr(32, "titian-hotspot"),               # NAS-Identifier
+        _radius_attr(31, sess.get("mac") or ""),          # Calling-Station-Id
+        _radius_attr(8, socket.inet_aton(sess["ip"])),    # Framed-IP
+        _radius_attr(61, struct.pack(">I", 19)),          # NAS-Port-Type
+        _radius_attr(45, struct.pack(">I", 1)),           # Acct-Authentic RADIUS
+    ]
+    if status_code == 2:
+        elapsed = max(0, int(time.time()) - int(sess.get("started", 0)))
+        attrs.append(_radius_attr(46, struct.pack(">I", elapsed)))  # Acct-Session-Time
+        attrs.append(_radius_attr(49, struct.pack(">I", 1)))  # Acct-Terminate-Cause User-Request
+    # NAS-IP-Address from route toward server (same as radius_auth).
+    nas_ip = "127.0.0.1"
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect((server, port))
+        nas_ip = probe.getsockname()[0]
+        probe.close()
+    except OSError:
+        pass
+    attrs.insert(1, _radius_attr(4, socket.inet_aton(nas_ip)))
+    blob = b"".join(attrs)
+    ident = int(time.time()) & 0xFF
+    # Request Authenticator = MD5(code+id+len+16 zero octets+attrs+secret)
+    header = struct.pack(">BBH", 4, ident, 20 + len(blob))
+    req_auth = hashlib.md5(header + b"\x00" * 16 + blob
+                           + secret.encode()).digest()
+    packet = header + req_auth + blob
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(timeout)
+    try:
+        # One retransmit (RFC 2866) before giving up.
+        for _ in range(2):
+            sock.sendto(packet, (server, port))
+            try:
+                data, _ = sock.recvfrom(4096)
+                break
+            except socket.timeout:
+                continue
+        else:
+            return False
+    except OSError:
+        return False
+    finally:
+        sock.close()
+    if len(data) < 20 or data[0] != 5 or data[1] != ident:  # 5=Accounting-Response
+        return False
+    length = struct.unpack(">H", data[2:4])[0]
+    expect = hashlib.md5(data[:4] + req_auth + data[20:length]
+                         + secret.encode()).digest()
+    return expect == data[4:20]
+
 
 
 def hotspot_authenticate(username, password, voucher, client_ip,
@@ -1139,6 +1254,7 @@ def hotspot_login(username, password, voucher, client_ip, client_mac):
     except L2Error:
         _write_sessions([s for s in kept if s["id"] != sess["id"]])
         raise
+    radius_acct(sess, "start")
     return sess
 
 
@@ -1153,6 +1269,7 @@ def hotspot_kick(ip):
     except L2Error:
         _write_sessions(kept)
         raise
+    radius_acct(victim[0], "stop")
     return victim[0]
 
 
@@ -1164,6 +1281,9 @@ def hotspot_logout(ip, mac):
         return False
     _write_sessions(rest)
     fw_apply()
+    for _s in kept:
+        if _s not in rest:
+            radius_acct(_s, "stop")
     return True
 
 
@@ -1383,6 +1503,10 @@ def dnsmasq_render(st):
     return "\n".join([
         "# generated by titian-layer2.py - do not edit manually",
         "interface=%s" % srv["interface"],
+        # bind-interfaces also binds lo; a local DNS cache (unbound)
+        # on 127.0.0.1:53 then makes dnsmasq fail to start at boot
+        # (lab 2027-01-01). Hotspot DNS/DHCP is gateway-only anyway.
+        "except-interface=lo",
         "bind-interfaces",
         "listen-address=%s" % srv["gateway"],
         "dhcp-range=%s,%s,%s,1h" % (pool_lo, pool_hi, net.netmask),
@@ -1645,6 +1769,14 @@ def _hotspot_nft(chain):
     gw, subnet, iface, uplink = (srv["gateway"], srv["subnet"],
                                  srv["interface"], srv["uplink"])
     lines = []
+    if chain != "sets" and not iface_exists(iface):
+        print("warning: hotspot skipped in nft render: interface %s "
+              "missing" % iface, file=sys.stderr)
+        return []
+    if chain == "forward" and not iface_exists(uplink):
+        # Keep the unauthenticated drop, skip uplink transit rules.
+        return ['add rule inet titian forward iif "%s" '
+                'ip saddr %s drop' % (iface, subnet)]
     if chain == "sets":
         lines.append("add set inet titian hotspot_auth "
                      "{ type ipv4_addr . ether_addr; flags timeout; }")

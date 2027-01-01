@@ -1,3 +1,22 @@
+titian (0.3.7) unstable; urgency=medium
+
+  * Captive-portal RADIUS accounting (RFC 2866): Accounting-Request
+    Start on login, Stop on kick/logout/expiry (accounting port =
+    auth port + 1, best-effort, never blocks login), and
+    Message-Authenticator (HMAC-MD5) in Access-Request so servers
+    that require it no longer drop portal authentication.
+  * Firewall render guard: CGNAT/hotspot profiles whose interface
+    is missing at render time are skipped with a warning instead
+    of rejecting the whole nft/pf ruleset (boot after an ephemeral
+    interface vanished left the table unloaded).
+  * Hotspot dnsmasq: except-interface=lo so bind-interfaces does
+    not clash with a local resolver already on 127.0.0.1:53.
+  * DHCP relay: replies go to the client interface subnet
+    broadcast (255.255.255.255 is unroutable on FreeBSD) and send
+    errors are guarded so the relay daemon stays up.
+
+ -- Titian Project <titian@localhost>  Fri, 01 Jan 2027 08:51:09 +0700
+
 titian (0.3.6) unstable; urgency=medium
 
   * Layer 2 remaining services (CLI + JSON API + dashboard):
