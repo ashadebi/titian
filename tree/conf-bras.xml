@@ -266,6 +266,55 @@
             ${RT_SBIN}/titian-bras.sh del-radius-nas-ip
         </ACTION>
     </COMMAND>
+    <COMMAND name="radius-timeout"
+        help="RADIUS request timeout seconds (default 3)">
+        <PARAM name="seconds"
+            help="Timeout detik 1-30"
+            ptype="UINT"/>
+        <CONFIG pattern="radius-timeout ${seconds}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-timeout "${seconds}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-timeout"
+        help="Delete RADIUS timeout (back to default 3)">
+        <CONFIG operation="unset" pattern="^radius-timeout"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-radius-timeout
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius-backup-server"
+        help="Backup RADIUS server (second server entry)">
+        <PARAM name="server"
+            help="IP server RADIUS cadangan"
+            ptype="IP_ADDR"/>
+        <CONFIG pattern="radius-backup-server ${server}"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-backup-server "${server}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-backup-server"
+        help="Delete backup RADIUS server">
+        <CONFIG operation="unset" pattern="^radius-backup-server"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-radius-backup-server
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius-backup-secret"
+        help="Backup RADIUS secret (not recorded in running-config)">
+        <PARAM name="secret"
+            help="Secret RADIUS cadangan"
+            ptype="STRING"/>
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh set-radius-backup-secret "${secret}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius-backup-secret"
+        help="Delete backup RADIUS secret (backup uses radius-secret)">
+        <ACTION>
+            ${RT_SBIN}/titian-bras.sh del-radius-backup-secret
+        </ACTION>
+    </COMMAND>
     <COMMAND name="isolir-web"
         help="Isolate web address: ip:port (default 10.99.44.1:80)">
         <PARAM name="addr"

@@ -33,6 +33,55 @@ def csrf_token(ip):
     return hmac.new(BOOT_SECRET, ip.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+# Per-source login rate limit: credential/voucher guessing from one
+# client must not hammer local auth or the RADIUS server.
+LOGIN_MAX = 10
+LOGIN_WINDOW = 60
+_login_hits = {}
+_login_lock = threading.Lock()
+
+
+def login_rate_limited(ip, now=None):
+    now = now or time.time()
+    with _login_lock:
+        hits = [t for t in _login_hits.get(ip, [])
+                if now - t < LOGIN_WINDOW]
+        if len(hits) >= LOGIN_MAX:
+            _login_hits[ip] = hits
+            return True
+        hits.append(now)
+        _login_hits[ip] = hits
+        if len(_login_hits) > 4096:  # bound memory under spoofing
+            for k in [k for k, v in _login_hits.items()
+                      if not v or now - v[-1] >= LOGIN_WINDOW]:
+                del _login_hits[k]
+        return False
+
+
+def _mac_from_neigh(out, ip, is_linux):
+    """Exact-IP neighbor match. Substring matching picks the wrong
+    client (10.10.10.5 inside 10.10.10.50) and binds the session /
+    voucher to another device's MAC."""
+    for ln in out.splitlines():
+        toks = ln.split()
+        if is_linux:
+            # ip neigh: "<ip> dev <if> lladdr <mac> REACHABLE"
+            if not toks or toks[0] != ip or "lladdr" not in toks:
+                continue
+            cand = toks[toks.index("lladdr") + 1]
+        else:
+            # arp -an: "? (<ip>) at <mac> on <if> ..."
+            if "(%s)" % ip not in toks or "at" not in toks:
+                continue
+            cand = toks[toks.index("at") + 1]
+        m = re.fullmatch(r"[0-9a-fA-F]{1,2}(?::[0-9a-fA-F]{1,2}){5}",
+                         cand)
+        if m:
+            return ":".join("%02x" % int(part, 16)
+                            for part in cand.split(":"))
+    return ""
+
+
 def client_mac(ip, iface):
     try:
         if L2.IS_LINUX:
@@ -44,17 +93,7 @@ def client_mac(ip, iface):
                                  text=True, timeout=5).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
-    # FreeBSD arp -an lists every neighbor: pick the line for this
-    # client IP, not the first MAC in the table (lab 2026-12-31).
-    for ln in out.splitlines():
-        if ip in ln:
-            out = ln
-            break
-    m = re.search(r"([0-9a-fA-F]{1,2}(?::[0-9a-fA-F]{1,2}){5})", out)
-    if not m:
-        return ""
-    return ":".join("%02x" % int(part, 16)
-                    for part in m.group(1).split(":"))
+    return _mac_from_neigh(out, ip, L2.IS_LINUX)
 
 
 def session_for(ip, mac):
@@ -166,16 +205,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, login_form(ip, original))
 
     def _touch(self, sess):
-        sessions = L2.hotspot_sessions()
-        for s in sessions:
-            if s["id"] == sess["id"]:
-                s["last_seen"] = int(time.time())
-        L2._write_sessions(sessions)
+        L2.hotspot_touch(sess["id"])
 
     def do_POST(self):
         path = urlparse(self.path).path
-        length = int(self.headers.get("Content-Length") or 0)
-        form = parse_qs(self.rfile.read(min(length, 8192)).decode(
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._send(400, PAGE.replace(
+                "%s", "<p class='err'>Permintaan tidak valid.</p>", 1))
+            return
+        if length < 0 or length > 8192:
+            self._send(413, PAGE.replace(
+                "%s", "<p class='err'>Permintaan terlalu besar.</p>", 1))
+            return
+        form = parse_qs(self.rfile.read(length).decode(
             "utf-8", "replace"))
         ip, mac = self._client()
         if not hmac.compare_digest((form.get("csrf") or [""])[0],
@@ -189,6 +233,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path != "/login":
             self._send(404, PAGE.replace("%s", "<p>Tidak ditemukan.</p>", 1))
+            return
+        if login_rate_limited(ip):
+            self._send(429, PAGE.replace(
+                "%s", "<p class='err'>Terlalu banyak percobaan masuk, "
+                "tunggu sebentar.</p>", 1),
+                extra={"Retry-After": str(LOGIN_WINDOW)})
             return
         try:
             sess = L2.hotspot_login(
@@ -231,22 +281,59 @@ def nft_counter_bytes():
     return out
 
 
+def pf_counter_bytes():
+    """session-ip -> bytes from pf per-session rule counters.
+
+    Live FreeBSD proof (2027-01-01): the auth table lives in the
+    titian anchor (pfctl without -a titian: "Table does not exist")
+    and table -v carries no byte counters at all. The counters are
+    on the per-session pass rules in `pfctl -a titian -s rules -v`:
+        pass in quick on epair0a inet from 10.10.20.89 to any ... dnpipe N
+          [ Evaluations: .. Packets: 3 Bytes: 252 States: 1 ]
+    Sum in+out rule bytes per session IP."""
+    out = {}
+    if L2.IS_LINUX:
+        return out
+    try:
+        p = subprocess.run(["pfctl", "-a", "titian", "-s", "rules",
+                            "-v"], capture_output=True, text=True,
+                           timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return out
+    cur = None
+    for ln in p.stdout.splitlines():
+        m = re.search(r"\b(?:from|to) (\d+\.\d+\.\d+\.\d+)\b", ln)
+        if ln.startswith("pass ") and m:
+            cur = m.group(1)
+            continue
+        m = re.search(r"Bytes:\s*(\d+)", ln)
+        if cur and m:
+            out[cur] = out.get(cur, 0) + int(m.group(1))
+            cur = None
+    return out
+
+
 def reaper():
     last_bytes = {}
     while True:
         time.sleep(30)
         try:
-            counters = nft_counter_bytes()
+            counters = nft_counter_bytes()  # Linux: by session id
+            pf_counters = pf_counter_bytes()  # FreeBSD: by client IP
             sessions = L2.hotspot_sessions()
-            changed = False
+            active = []
             for s in sessions:
-                seen = counters.get(s["id"])
+                seen = counters.get(s["id"], pf_counters.get(s["ip"]))
                 if seen is not None and seen != last_bytes.get(s["id"]):
                     last_bytes[s["id"]] = seen
-                    s["last_seen"] = int(time.time())
-                    changed = True
-            if changed:
-                L2._write_sessions(sessions)
+                    active.append(s["id"])
+            if active:
+                L2.hotspot_refresh_last_seen(active)
+                if L2.IS_LINUX:
+                    # Extend auth-set element timeouts (idle
+                    # deadline moved); without this an active
+                    # client is cut when the old timeout fires.
+                    L2.fw_apply()
             kept, dropped = L2.hotspot_prune_sessions()
             if dropped:
                 sys.stderr.write("hotspot-portal: expired %d session(s)\n"

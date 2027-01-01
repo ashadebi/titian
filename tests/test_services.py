@@ -50,6 +50,11 @@ class Services(unittest.TestCase):
                                  "2001:db8::/32", "any", "eth1", "any"])
         m.dispatch("firewall6", ["filter", "forward", "deny", "all",
                                  "any", "any", "eth1", "any"])
+        # Disabled: rules exist but nothing renders / has-state false.
+        self.assertEqual(m.fw6_render_nft("forward"), [])
+        self.assertEqual(m.main(["x", "has-state"]), 1)
+        m.dispatch("firewall6", ["enable"])
+        self.assertEqual(m.main(["x", "has-state"]), 0)
         nft = m.fw6_render_nft("forward")
         self.assertIn("ip6 saddr 2001:db8::/32", nft[0])
         self.assertTrue(nft[1].endswith("drop"))

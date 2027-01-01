@@ -75,7 +75,7 @@ isolir-web 203.0.113.10:80
 rate-limit 60
 # cert /etc/titian/titian-api-cert.pem
 # key /etc/titian/titian-api-key.pem
-# token <nama> <hex>   -- dibuat via gentoken, jangan diisi manual
+# token <nama> <hex> [read|full]  -- via gentoken, jangan isi manual
 ```
 
 - `bind` — IP yang di-listen. **Harus IP manajemen / 127.0.0.1.
@@ -100,6 +100,11 @@ Token tercetak **SEKALI** ke terminal admin root — simpan ke record
 NAS myRadDASH. Sesudah itu token hanya bisa dibaca dari file config
 (mode 600, root-only). Rotasi: jalankan `gentoken --name <nama>` yang
 sama (token lama tertimpa), lalu update record NAS.
+
+Scope token: default `full` (semua metode, perilaku lama).
+`gentoken --name <nama> --scope read` membuat token baca-saja
+(GET saja; POST/PUT/DELETE → 403) — pakai untuk konsumen monitoring
+yang tidak perlu kick/isolir. Token lama tanpa scope tetap `full`.
 
 ### 3.4 Menyalakan service
 

@@ -75,7 +75,7 @@ isolir-web 203.0.113.10:80
 rate-limit 60
 # cert /etc/titian/titian-api-cert.pem
 # key /etc/titian/titian-api-key.pem
-# token <name> <hex>   -- created via gentoken, do not fill in manually
+# token <name> <hex> [read|full]  -- via gentoken, do not fill manually
 ```
 
 - `bind` — the IP the API listens on. **Must be a management IP /
@@ -102,6 +102,11 @@ in the myRadDASH NAS record. After that, the token can only be read
 from the config file (mode 600, root-only). Rotation: run
 `gentoken --name <name>` again with the same name (old token is
 overwritten), then update the NAS record.
+
+Token scope: default `full` (all methods, legacy behaviour).
+`gentoken --name <name> --scope read` creates a read-only token
+(GET only; POST/PUT/DELETE → 403) — use it for monitoring consumers
+that never kick/isolate. Existing tokens without a scope stay `full`.
 
 ### 3.4 Starting the service
 

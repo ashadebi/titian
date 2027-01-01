@@ -8,7 +8,7 @@
 # OS), unbound, nft/pf render via titian-fw.sh, wg(8), keepalived
 # (Linux) / carp (FreeBSD, wire-incompatible with VRRP - documented),
 # softflowd. Stdlib only.
-import ipaddress, json, os, re, shutil, subprocess, sys, time
+import ipaddress, json, os, re, secrets, shutil, subprocess, sys, time
 
 ROOT = os.environ.get("TITIAN_ROOT", "/opt/titian")
 STATE = os.environ.get("TITIAN_STATE_DIR", os.path.join(ROOT, "etc", "netstate"))
@@ -32,15 +32,37 @@ def read_lines(name="services.conf"):
     return [ln.rstrip("\n") for ln in open(p)
             if ln.strip() and not ln.lstrip().startswith("#")]
 
+def _atomic_write(path, text, mode=0o644):
+    # Unique O_EXCL temp created with its final mode (never a
+    # world-readable window for secret-bearing files), then rename.
+    d = os.path.dirname(path) or "."
+    os.makedirs(d, exist_ok=True)
+    for _ in range(20):
+        tmp = os.path.join(d, ".%s.tmp-%s" % (
+            os.path.basename(path), secrets.token_hex(8)))
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise SError("cannot create temp file in %s" % d)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
 def write_lines(lines, name="services.conf", mode=None):
     os.makedirs(STATE, exist_ok=True)
-    tmp = sp(name) + ".tmp"
-    with open(tmp, "w") as f:
-        for ln in lines:
-            f.write(ln + "\n")
-    if mode:
-        os.chmod(tmp, mode)
-    os.replace(tmp, sp(name))
+    _atomic_write(sp(name), "".join(ln + "\n" for ln in lines),
+                  mode if mode is not None else 0o644)
 
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -48,15 +70,53 @@ def run(cmd, **kw):
 def pybin():
     return sys.executable
 
+def iface_exists(ifc):
+    if not IFACE.match(ifc or ""):
+        return False
+    if os.environ.get("TITIAN_SKIP_IFACE_CHECK") == "1":
+        return True
+    return (os.path.isdir("/sys/class/net/" + ifc) if IS_LINUX else
+            run(["ifconfig", ifc]).returncode == 0)
+
 def check_iface(ifc):
     if not IFACE.match(ifc or ""):
         raise SError("interface name invalid: %r" % ifc)
     if os.environ.get("TITIAN_SKIP_IFACE_CHECK") == "1":
         return
-    ok = (os.path.isdir("/sys/class/net/" + ifc) if IS_LINUX else
-          run(["ifconfig", ifc]).returncode == 0)
-    if not ok:
-        raise SError("interface does not exist: %s" % ifc)
+    if not iface_exists(ifc):
+        raise SError("interface does not exist: %s (see 'show interfaces')" % ifc)
+
+def check_fw6_iface(ifc):
+    # firewall6 in/out: "any" or a real interface that is neither the
+    # mgmt (default-route) interface nor protected-listed -- same
+    # guard as titian-fw.sh check_iface. Charset first: the name is
+    # interpolated into nft/pf rules, so anything outside IFACE is
+    # rejected before it can reach a ruleset.
+    if ifc == "any":
+        return
+    check_iface(ifc)
+    if os.environ.get("TITIAN_SKIP_IFACE_CHECK") == "1":
+        return
+    prot = os.path.join(ROOT, "etc", "protected-ifaces")
+    if os.path.isfile(prot):
+        with open(prot) as f:
+            if ifc in [ln.strip() for ln in f]:
+                raise SError("interface %s is protected (%s) - MUST NOT "
+                             "be used for firewall6 rules" % (ifc, prot))
+    dflt = ""
+    if IS_LINUX:
+        m = re.search(r"\bdev\s+(\S+)",
+                      run(["ip", "route", "show", "default"]).stdout)
+        dflt = m.group(1) if m else ""
+    else:
+        for ln in run(["netstat", "-rn"]).stdout.splitlines():
+            parts = ln.split()
+            if parts and parts[0] == "default":
+                dflt = parts[-1]
+                break
+    if dflt and ifc == dflt:
+        raise SError("interface %s is mgmt (default route) - MUST NOT "
+                     "be used for firewall6 rules" % ifc)
 
 def state():
     st = {s: {"enabled": False, "lines": []} for s in SERVICES}
@@ -128,11 +188,7 @@ def write_conf(path, text, mode=0o644):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     if os.path.isfile(path) and not os.path.isfile(path + ".titian-bak"):
         shutil.copyfile(path, path + ".titian-bak")
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        f.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
+    _atomic_write(path, text, mode)
 
 def svc_restart(name):
     if SKIP:
@@ -261,6 +317,39 @@ def dns_render(cfg):
                "cache": cfg["cache"], "rrset": cfg["cache"] * 2,
                "pidfile": pidfile, "upstream": cfg["upstream"]})
 
+def dns_cache_check():
+    # Unit ExecStartPre gate: unbound exits 1 (restart loop) when
+    # the configured listen address is not assigned on this host
+    # (stale/cross-OS config, live lab 2027-01-01). Exit 2 =
+    # config error, RestartPreventExitStatus stops the loop.
+    cfg = dns_cfg()
+    if not cfg:
+        print("dns-cache: no config", file=sys.stderr)
+        return 2
+    import socket as _s
+    probe = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)
+    try:
+        probe.bind((cfg["listen"], 0))
+    except OSError as e:
+        print("dns-cache: listen %s tidak bisa bind: %s"
+              % (cfg["listen"], e), file=sys.stderr)
+        return 2
+    finally:
+        probe.close()
+    return 0
+
+def dns_cache_run():
+    # Unit ExecStart wrapper (RestartPreventExitStatus only covers
+    # the main process, ExecStartPre exit 2 still restart-loops --
+    # live proof). Check, then exec unbound in place.
+    rc = dns_cache_check()
+    if rc != 0:
+        return rc
+    conf = ("/etc/unbound/titian-dns-cache.conf" if IS_LINUX
+            else "/usr/local/etc/unbound/titian-dns-cache.conf")
+    os.execvp("unbound", ["unbound", "-c", conf, "-d"])
+    return 1
+
 def dns_apply():
     cfg = dns_cfg()
     if not cfg:
@@ -336,14 +425,49 @@ def fw6_rules():
     for ln in state()["firewall6"]["lines"]:
         t = ln.split()
         # firewall6 filter <chain> <act> <proto> <src> <dst> in <if> out <if>
+        if (len(t) != 11 or t[1] != "filter" or t[7] != "in"
+                or t[9] != "out" or t[2] not in ("forward", "input",
+                                                  "output")
+                or t[3] not in ("permit", "deny")
+                or t[4] not in ("tcp", "udp", "icmpv6", "all")):
+            raise SError("corrupt firewall6 line: %s" % ln)
+        for net in (t[5], t[6]):
+            if net != "any":
+                try:
+                    ipaddress.IPv6Network(net)
+                except ValueError:
+                    raise SError("corrupt firewall6 line: %s" % ln)
+        for ifc in (t[8], t[10]):
+            if ifc != "any" and not IFACE.match(ifc):
+                raise SError("corrupt firewall6 line: %s" % ln)
+        if t[2] == "input" and t[10] != "any":
+            raise SError("firewall6 input rule cannot match out-iface: "
+                         "%s" % ln)
+        if t[2] == "output" and t[8] != "any":
+            raise SError("firewall6 output rule cannot match in-iface: "
+                         "%s" % ln)
         out.append({"chain": t[2], "action": t[3], "proto": t[4],
                     "src": t[5], "dst": t[6], "in": t[8], "out": t[10]})
     return out
 
+def fw6_enabled():
+    return state()["firewall6"]["enabled"]
+
 def fw6_render_nft(chain):
+    if not fw6_enabled():
+        return []
     lines = []
     for r in fw6_rules():
         if r["chain"] != chain:
+            continue
+        missing = [i for i in (r["in"], r["out"])
+                   if i != "any" and not iface_exists(i)]
+        if missing:
+            print("Warning(firewall6): SKIPPED (iface %s missing): "
+                  "%s %s %s %s %s in %s out %s"
+                  % (missing[0], r["chain"], r["action"], r["proto"],
+                     r["src"], r["dst"], r["in"], r["out"]),
+                  file=sys.stderr)
             continue
         act = "accept" if r["action"] == "permit" else "drop"
         parts = ["add rule inet titian %s" % chain]
@@ -364,12 +488,30 @@ def fw6_render_nft(chain):
     return lines
 
 def fw6_render_pf():
+    if not fw6_enabled():
+        return []
     lines = []
     for r in fw6_rules():
+        # pf matches one direction only: an unused in/out iface is a
+        # loud error, never silently ignored.
+        if r["chain"] in ("input", "forward") and r["out"] != "any":
+            raise SError("FreeBSD: firewall6 %s cannot match out-iface "
+                         "(pf has no equivalent) - use in only"
+                         % r["chain"])
+        if r["chain"] == "output" and r["in"] != "any":
+            raise SError("FreeBSD: firewall6 output cannot match "
+                         "in-iface (pf has no equivalent) - use out only")
         act = "pass" if r["action"] == "permit" else "block drop"
         direction = {"input": "in", "output": "out",
                      "forward": "in"}[r["chain"]]
         iface = r["in"] if direction == "in" else r["out"]
+        if iface != "any" and not iface_exists(iface):
+            print("Warning(firewall6): SKIPPED (iface %s missing): "
+                  "%s %s %s %s %s in %s out %s"
+                  % (iface, r["chain"], r["action"], r["proto"],
+                     r["src"], r["dst"], r["in"], r["out"]),
+                  file=sys.stderr)
+            continue
         parts = ["%s %s quick" % (act, direction)]
         if iface != "any":
             parts.append("on %s" % iface)
@@ -452,9 +594,7 @@ def wg_apply():
             run(["ifconfig", name, "inet", str(addr.ip),
                  "netmask", str(addr.netmask)])
         keyfile = sp("wg-%s.key" % name)
-        with open(keyfile, "w") as f:
-            f.write(sec[name] + "\n")
-        os.chmod(keyfile, 0o600)
+        _atomic_write(keyfile, sec[name] + "\n", 0o600)
         p = run(["wg", "set", name, "private-key", keyfile,
                  "listen-port", str(cfg["listen_port"])])
         if p.returncode != 0:
@@ -809,6 +949,16 @@ def dispatch(svc, args):
         for net in (src, dst):
             if net != "any":
                 ipaddress.IPv6Network(net)
+        if chain == "input" and oif != "any":
+            raise SError("firewall6 input cannot match out-iface "
+                         "(use any)")
+        if chain == "output" and iif != "any":
+            raise SError("firewall6 output cannot match in-iface "
+                         "(use any)")
+        if not IS_LINUX and chain == "forward" and oif != "any":
+            raise SError("FreeBSD: firewall6 forward cannot match "
+                         "out-iface (pf has no equivalent) - use in only")
+        check_fw6_iface(iif); check_fw6_iface(oif)
         line = ("firewall6 filter %s %s %s %s %s in %s out %s"
                 % (chain, act, proto, src, dst, iif, oif))
         (set_line(svc, line) if sub == "filter"
@@ -914,8 +1064,12 @@ def main(argv):
         elif cmd == "render-pf6":
             for ln in fw6_render_pf():
                 print(ln)
+        elif cmd == "dns-cache-check":
+            return dns_cache_check()
+        elif cmd == "dns-cache-run":
+            return dns_cache_run()
         elif cmd == "has-state":
-            return 0 if fw6_rules() else 1
+            return 0 if (fw6_enabled() and fw6_rules()) else 1
         else:
             dispatch(cmd, args)
     except SError as e:

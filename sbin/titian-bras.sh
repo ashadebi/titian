@@ -14,6 +14,9 @@
 #   radius-secret <secret>
 #   radius-acct yes|no                 (default no)
 #   radius-nas-ip <ip>
+#   radius-timeout <sec>               (default 3, range 1-30)
+#   radius-backup-server <ip>          (second server= line)
+#   radius-backup-secret <secret>      (default: radius-secret)
 #   ipoe-enable yes|no                 (default no)
 #   ipoe-interface <if>                (default br-bras)
 #   ipoe-member <if>                   (boleh berulang: NIC fisik yang
@@ -30,7 +33,13 @@
 # Semantik (cermin BSDRP, keputusan yang ditetapkan):
 # - Isolir = dst-nat TCP 80 DAN 443 ke web isolir port 80, TANPA blokir 443,
 #   tc TIDAK diubah. Klien HTTPS mendapat respons HTTP polos (TLS error) —
-#   konsekuensi desain, bukan bug.
+#   konsekuensi desain, bukan bug. SCOPE DNAT (disengaja, bukan firewall):
+#   hanya TCP 80/443 dari IP terisolir yang dibelokkan; trafik lain (DNS,
+#   UDP, TCP port lain, ICMP) TIDAK diblokir isolir dan tetap lewat
+#   masquerade. Isolir adalah halaman pemberitahuan, bukan pemutusan.
+# - disconnect membersihkan entri isolir sesi itu (IP yang sama bisa
+#   dipakai ulang sesi berikutnya; entri basi tidak boleh membelokkan
+#   pelanggan baru).
 # - Sesi aktif tampil bandwidth live rx/tx bps, urut pemakaian terbesar
 #   (sampling 1 detik atas byte kumulatif accel-cmd).
 # - disconnect/isolate/unisolate WAJIB reason (paritas kontrak titian-api);
@@ -54,12 +63,13 @@ OS=$(uname -s)
 ROOT=${TITIAN_ROOT:-/opt/titian}
 CONF="${BRAS_CONF:-$ROOT/etc/bras.conf}"
 ISOLATED="${BRAS_ISOLATED:-$ROOT/etc/isolated.conf}"
-CHAPSECRETS=/etc/titian/chap-secrets
-ACCELCONF=/etc/accel-ppp.conf
-ACCEL_PID=/var/run/accel-pppd.pid
-ACCEL_BIN=/usr/sbin/accel-pppd
-ACCEL_CMD="accel-cmd -t 5"
-SYSCTL_BRAS=/etc/sysctl.d/99-titian-bras.conf
+CHAPSECRETS=${BRAS_CHAPSECRETS:-/etc/titian/chap-secrets}
+ACCELCONF=${BRAS_ACCELCONF:-/etc/accel-ppp.conf}
+ACCEL_PID=${BRAS_ACCEL_PID:-/var/run/accel-pppd.pid}
+ACCEL_BIN=${BRAS_ACCEL_BIN:-/usr/sbin/accel-pppd}
+ACCEL_CMD_BIN=${BRAS_ACCEL_CMD:-accel-cmd}
+NFT_BIN=${BRAS_NFT:-nft}
+SYSCTL_BRAS=${BRAS_SYSCTL:-/etc/sysctl.d/99-titian-bras.conf}
 PROG="titian-bras"
 
 err() { echo "Error($PROG): $*" >&2; exit 33; }
@@ -155,7 +165,7 @@ daemon_pid() {
 
 accel_cmd() { # wrapper: accel-cmd ... (gagal bila daemon tidak jalan)
     daemon_running || err "accel-pppd not running (enable first: 'bras' -> 'pppoe enable')"
-    $ACCEL_CMD "$@" 2>&1
+    "$ACCEL_CMD_BIN" -t 5 "$@" 2>&1
 }
 
 start_daemon() {
@@ -188,9 +198,21 @@ stop_daemon() {
     echo "bras: accel-pppd stopped"
 }
 
-reload_daemon() { # reload config tanpa putus sesi (chap-secrets/ippool); no-op bila daemon mati
+reload_daemon() { # reload config tanpa putus sesi; return 1 bila gagal
     daemon_running || return 0
-    $ACCEL_CMD reload 2>/dev/null || kill -USR1 "$(daemon_pid)" 2>/dev/null || true
+    "$ACCEL_CMD_BIN" -t 5 reload 2>/dev/null && return 0
+    kill -USR1 "$(daemon_pid)" 2>/dev/null && return 0
+    return 1
+}
+
+# Fingerprint struktural accel-ppp.conf: modul + interface + parameter
+# yang hanya dibaca saat start. Bila sama sebelum/sesudah generate,
+# perubahan murni konfigurasi (user/pool/radius) cukup reload —
+# restart memutus SEMUA sesi PPPoE/IPoE.
+structural_fingerprint() {
+    [ -f "$ACCELCONF" ] || { echo "none"; return 0; }
+    grep -E '^(log_file|pppoe|ipoe|auth_|chap-secrets|radius|ippool|pppd_compat|interface=|gw-ip-address=|lease-time=|renew-time=|rebind-time=|max-lease-time=|noauth=)' "$ACCELCONF" 2>/dev/null | tr '\n' ';'
+    echo
 }
 
 ensure_ip_forward() {
@@ -220,6 +242,9 @@ cmd_generate() {
     _rsec=$(get_conf radius-secret)
     _ra=$(get_conf radius-acct); [ -n "$_ra" ] || _ra=no
     _rn=$(get_conf radius-nas-ip)
+    _rt=$(get_conf radius-timeout); [ -n "$_rt" ] || _rt=3
+    _rbs=$(get_conf radius-backup-server)
+    _rbsec=$(get_conf radius-backup-secret); [ -n "$_rbsec" ] || _rbsec="$_rsec"
     _ie=$(get_conf ipoe-enable); [ -n "$_ie" ] || _ie=no
     _iif=$(get_conf ipoe-interface); [ -n "$_iif" ] || _iif=br-bras
     _ipool=$(get_conf ipoe-pool); [ -n "$_ipool" ] || _ipool="10.99.45.10 10.99.45.100"
@@ -266,7 +291,13 @@ cmd_generate() {
         fi
         if [ "$_ie" = "yes" ]; then
             echo "[ipoe]"
-            echo "interface=$_iif,mode=L2,shared=0,start=dhcpv4"
+            # shared=1 = interface shared by many clients (accel-ppp
+            # man: shared vs vlan-per-user); session keyed by client
+            # MAC. shared=0 drops every other session on each new
+            # DISCOVER (ipoe_drop_sessions) - one client only.
+            # Proven live 2027-01-01: 4 netns clients, 4 sessions,
+            # distinct IPs (with the pool-range fix below).
+            echo "interface=$_iif,mode=L2,shared=1,start=dhcpv4"
             echo "ip-pool=ipoe-pool"
             # gw-ip-address WAJIB pakai suffix /24 (bukan IP polos).
             # accel-ppp load_gw_addr(): IP polos -> mask=32 -> mask1 dihitung
@@ -307,23 +338,35 @@ cmd_generate() {
         if [ -n "$_rs" ]; then
             echo "[radius]"
             echo "nas-identifier=titian-debian-lab"
+            # Message-Authenticator in Access-Request (BlastRADIUS);
+            # without it FreeRADIUS logs a security error per auth.
+            echo "blast-protection=1"
             [ -n "$_rn" ] && echo "nas-ip-address=$_rn"
+            echo "timeout=$_rt"
             if [ -n "$_rsec" ]; then
                 if [ "$_ra" = "yes" ]; then
                     echo "server=$_rs,$_rsec,auth-port=1812,acct-port=1813"
+                    [ -n "$_rbs" ] && echo "server=$_rbs,$_rbsec,auth-port=1812,acct-port=1813"
                 else
                     echo "server=$_rs,$_rsec,auth-port=1812"
+                    [ -n "$_rbs" ] && echo "server=$_rbs,$_rbsec,auth-port=1812"
                 fi
             else
                 warn "radius-server is set but radius-secret is empty — [radius] section written without secret (RADIUS auth will fail)"
                 echo "server=$_rs,auth-port=1812"
+                [ -n "$_rbs" ] && echo "server=$_rbs,auth-port=1812"
             fi
             echo ""
         fi
         echo "[ip-pool]"
         echo "gw-ip-address=$_pgw"
-        echo "$_ps-$_pe,name=pppoe-pool"
-        echo "$_is-$_ie2,name=ipoe-pool"
+        # accel-ppp ippool range form is x.x.x.x-y (y = last octet
+        # only, man accel-ppp.conf [ip-pool]). A full-IP end
+        # (10.99.45.10-10.99.45.100) parses as a 1-address pool:
+        # second client gets no DHCPOFFER / PPPoE auth has no IP.
+        # Pools are validated within one /24, so last octet is safe.
+        echo "$_ps-${_pe##*.},name=pppoe-pool"
+        echo "$_is-${_ie2##*.},name=ipoe-pool"
         echo ""
         echo "[dns]"
         echo "8.8.8.8"
@@ -373,8 +416,8 @@ nft_apply_bras() {
     # Bila BRAS hidup, masquerade pool harus tetap ada meski belum ada
     # sesi terisolir (tanpa masquerade, transit klien mati).
     if [ "$_n_iso" = "0" ] && [ "$_en" != "yes" ] && [ "$_ie" != "yes" ]; then
-        if nft list table inet titian-bras >/dev/null 2>&1; then
-            nft delete table inet titian-bras 2>/dev/null || warn "failed to delete inet titian-bras table"
+        if "$NFT_BIN" list table inet titian-bras >/dev/null 2>&1; then
+            "$NFT_BIN" delete table inet titian-bras 2>/dev/null || warn "failed to delete inet titian-bras table"
         fi
         return 0
     fi
@@ -404,12 +447,12 @@ nft_apply_bras() {
         echo "  }"
         echo "}"
     } > "$_tmp"
-    if ! nft -c -f "$_tmp" 2>/dev/null; then
+    if ! "$NFT_BIN" -c -f "$_tmp" 2>/dev/null; then
         warn "nft check failed for the titian-bras table (live unchanged)"
         rm -f "$_tmp"; return 1
     fi
-    nft delete table inet titian-bras 2>/dev/null || true
-    if ! nft -f "$_tmp" 2>/dev/null; then
+    "$NFT_BIN" delete table inet titian-bras 2>/dev/null || true
+    if ! "$NFT_BIN" -f "$_tmp" 2>/dev/null; then
         warn "nft load failed for the titian-bras table"
         rm -f "$_tmp"; return 1
     fi
@@ -484,7 +527,9 @@ ensure_ipoe_bridge() { # $1=ipoe-interface (bridge, mis. br-bras)
 }
 
 cmd_apply() { # generate + nft + (bila di-enable) ip_forward + sinkron daemon
+    _fp_before=$(structural_fingerprint)
     cmd_generate
+    _fp_after=$(structural_fingerprint)
     _en=$(get_conf enable); [ -n "$_en" ] || _en=no
     _ie=$(get_conf ipoe-enable); [ -n "$_ie" ] || _ie=no
     if [ "$_en" = "yes" ] || [ "$_ie" = "yes" ]; then
@@ -497,8 +542,21 @@ cmd_apply() { # generate + nft + (bila di-enable) ip_forward + sinkron daemon
             _iif=$(get_conf ipoe-interface); [ -n "$_iif" ] || _iif=br-bras
             ensure_ipoe_bridge "$_iif"
         fi
-        if daemon_running; then stop_daemon; fi
-        start_daemon
+        if daemon_running && [ "$_fp_before" = "$_fp_after" ]; then
+            # Config-only change: reload, sessions stay up. Restart
+            # only as fallback when reload itself fails.
+            if reload_daemon; then
+                echo "bras: accel-pppd reloaded (config-only change, sessions kept)"
+            else
+                warn "accel reload failed — restarting daemon (sessions will drop)"
+                stop_daemon; start_daemon
+            fi
+        elif daemon_running; then
+            echo "bras: structural config changed — restarting accel-pppd"
+            stop_daemon; start_daemon
+        else
+            start_daemon
+        fi
     else
         if daemon_running; then stop_daemon; fi
         echo "bras: accel-pppd stopped (enable=no, ipoe-enable=no)"
@@ -610,7 +668,7 @@ cmd_del_radius_server() {
 
 cmd_set_radius_secret() { # $1=secret (TIDAK PERNAH dicetak)
     [ -n "$1" ] || err "radius-secret must not be empty"
-    case "$1" in *\ *|*\ *) err "radius-secret must not contain spaces" ;; esac
+    case "$1" in *\ *) err "radius-secret must not contain spaces" ;; esac
     upsert "^radius-secret " "radius-secret $1"
     echo "bras: radius-secret set (not shown)"
     cmd_apply
@@ -639,6 +697,48 @@ cmd_set_radius_nas_ip() { # $1=ip
 cmd_del_radius_nas_ip() {
     dellines "^radius-nas-ip " "radius-nas-ip"
     echo "bras: radius-nas-ip deleted"
+    cmd_apply
+}
+
+cmd_set_radius_timeout() { # $1=detik 1-30
+    case "$1" in ''|*[!0-9]*) err "radius-timeout must be a number 1-30: $1" ;; esac
+    [ "$1" -ge 1 ] && [ "$1" -le 30 ] || err "radius-timeout out of range 1-30: $1"
+    upsert "^radius-timeout " "radius-timeout $1"
+    echo "bras: radius-timeout=$1"
+    cmd_apply
+}
+
+cmd_del_radius_timeout() {
+    dellines "^radius-timeout " "radius-timeout"
+    echo "bras: radius-timeout deleted (back to default 3)"
+    cmd_apply
+}
+
+cmd_set_radius_backup_server() { # $1=ip
+    valid_v4 "$1" || err "radius-backup-server is not IPv4: $1"
+    [ "$1" != "$(get_conf radius-server)" ] || err "radius-backup-server must differ from radius-server"
+    upsert "^radius-backup-server " "radius-backup-server $1"
+    echo "bras: radius-backup-server=$1"
+    cmd_apply
+}
+
+cmd_del_radius_backup_server() {
+    dellines "^radius-backup-server " "radius-backup-server"
+    echo "bras: radius-backup-server deleted"
+    cmd_apply
+}
+
+cmd_set_radius_backup_secret() { # $1=secret (TIDAK PERNAH dicetak)
+    [ -n "$1" ] || err "radius-backup-secret must not be empty"
+    case "$1" in *\ *) err "radius-backup-secret must not contain spaces" ;; esac
+    upsert "^radius-backup-secret " "radius-backup-secret $1"
+    echo "bras: radius-backup-secret set (not shown)"
+    cmd_apply
+}
+
+cmd_del_radius_backup_secret() {
+    dellines "^radius-backup-secret " "radius-backup-secret"
+    echo "bras: radius-backup-secret deleted (backup uses radius-secret)"
     cmd_apply
 }
 
@@ -701,10 +801,10 @@ cmd_user_del_ip() { # $1=name
 sessions_snapshot() {
     _out="$1"
     daemon_running || return 1
-    _raw=$($ACCEL_CMD show sessions ifname,username,calling-sid,ip,type,state,uptime,rx-bytes-raw,tx-bytes-raw 2>&1)
+    _raw=$("$ACCEL_CMD_BIN" -t 5 show sessions ifname,username,calling-sid,ip,type,state,uptime,rx-bytes-raw,tx-bytes-raw 2>&1)
     case "$_raw" in
         *"unknown column"*)
-            _raw=$($ACCEL_CMD show sessions ifname,username,calling-sid,ip,type,state,uptime 2>&1)
+            _raw=$("$ACCEL_CMD_BIN" -t 5 show sessions ifname,username,calling-sid,ip,type,state,uptime 2>&1)
             _nobytes=1 ;;
         *) _nobytes=0 ;;
     esac
@@ -806,11 +906,14 @@ cmd_show_sessions() {
     if [ ! -s "$_a" ]; then rm -f "$_a" "$_b"; echo "(no active sessions)"; return 0; fi
     sleep 1
     sessions_snapshot "$_b" || true
+    # Key by IP|MAC, never ifname: IPoE sessions all share the
+    # bridge ifname, so ifname keying mixes every IPoE counter.
     awk -F'|' '
-        NR == FNR { rx[$1] = $7; tx[$1] = $8; next }
+        NR == FNR { k = $3 "|" $9; rx[k] = $7; tx[k] = $8; next }
         {
-            if ($7 < 0 || $8 < 0 || rx[$1] == "" || rx[$1] < 0) { rbps = -1; tbps = -1 }
-            else { rbps = ($7 - rx[$1]) * 8; tbps = ($8 - tx[$1]) * 8 }
+            k = $3 "|" $9
+            if ($7 < 0 || $8 < 0 || rx[k] == "" || rx[k] < 0 || $7 < rx[k] || $8 < tx[k]) { rbps = -1; tbps = -1 }
+            else { rbps = ($7 - rx[k]) * 8; tbps = ($8 - tx[k]) * 8 }
             tot = (rbps < 0) ? 0 : rbps + tbps
             printf "%s|%s|%s|%s|%s|%s|%s|%s|%s\n", $1, $2, $3, $4, $5, $6, rbps, tbps, tot
         }' "$_a" "$_b" | sort -t'|' -k9 -rn | awk -F'|' '
@@ -876,11 +979,34 @@ resolve_session() {
     return 0
 }
 
-session_gone() { # $1=ifname -> return 0 bila sudah hilang dari daftar sesi
+session_gone() { # $1=ifname $2=ip $3=type -> 0 bila sesi itu hilang
+    # IPoE sessions share the bridge ifname: verifying by ifname
+    # never passes while any other IPoE client stays online (and
+    # would pass wrongly if the bridge vanished). Verify IPoE by
+    # framed IP, PPPoE by its unique ppp ifname.
     _s=$(mktemp /tmp/titian-bras-g.XXXXXX) || return 1
     sessions_snapshot "$_s" || { rm -f "$_s"; return 0; }
-    if grep -q "^$1|" "$_s"; then rm -f "$_s"; return 1; fi
+    if [ "$3" = "ipoe" ]; then
+        if awk -F'|' -v ip="$2" '$3 == ip && $4 == "ipoe" { f=1 } END { exit !f }' "$_s"; then
+            rm -f "$_s"; return 1
+        fi
+    elif grep -q "^$1|" "$_s"; then
+        rm -f "$_s"; return 1
+    fi
     rm -f "$_s"; return 0
+}
+
+clean_isolir_for_ip() { # $1=ip: drop stale isolir entry + re-apply nft
+    touch_conf
+    grep -q " $1 " "$ISOLATED" 2>/dev/null || return 0
+    _tmp="$ISOLATED.tmp.$$"
+    grep -v " $1 " "$ISOLATED" > "$_tmp" 2>/dev/null || true
+    mv "$_tmp" "$ISOLATED" || return 1
+    chmod 600 "$ISOLATED" 2>/dev/null || true
+    nft_apply_bras || return 1
+    audit "isolir-cleanup ip=$1 (session disconnected)"
+    echo "bras: stale isolir entry for $1 removed"
+    return 0
 }
 
 cmd_disconnect() { # $1=session $2=reason
@@ -897,15 +1023,16 @@ cmd_disconnect() { # $1=session $2=reason
     fi
     _i=0
     while [ "$_i" -lt 6 ]; do
-        session_gone "$_if" && break
+        session_gone "$_if" "$_ip" "$_t" && break
         sleep 0.5
         _i=$((_i + 1))
     done
-    if session_gone "$_if"; then
+    if session_gone "$_if" "$_ip" "$_t"; then
         audit "disconnect session=$_if user=$_u ip=$_ip reason=$2"
         echo "bras: session $_if (user $_u, ip $_ip) terminated — reason: $2"
+        clean_isolir_for_ip "$_ip" || err "session terminated but isolir cleanup for $_ip failed (delete the $_ip line from $ISOLATED and re-apply)"
     else
-        err "session $_if still exists after terminate (check accel-cmd show sessions)"
+        err "session $_if (ip $_ip) still exists after terminate (check accel-cmd show sessions)"
     fi
 }
 
@@ -923,7 +1050,7 @@ cmd_isolate() { # $1=session $2=reason
     printf '%s %s %s %s %s\n' "$_u" "$_ip" "$_if" "$2" "$_ts" >> "$ISOLATED"
     chmod 600 "$ISOLATED" 2>/dev/null || true
     nft_apply_bras || err "failed to apply nft titian-bras"
-    if nft list table inet titian-bras 2>/dev/null | grep -q "saddr $_ip "; then
+    if "$NFT_BIN" list table inet titian-bras 2>/dev/null | grep -q "saddr $_ip "; then
         audit "isolate session=$_if user=$_u ip=$_ip reason=$2"
         echo "bras: session $_u ($_ip, $_if) isolated — reason: $2 (dst-nat 80+443 to the isolation web)"
     else
@@ -952,7 +1079,7 @@ cmd_unisolate() { # $1=session $2=reason
     mv "$_tmp" "$ISOLATED" || { echo "$PROG: failed to write $ISOLATED" >&2; exit 1; }
     chmod 600 "$ISOLATED" 2>/dev/null || true
     nft_apply_bras || err "failed to apply nft titian-bras"
-    if nft list table inet titian-bras 2>/dev/null | grep -q "saddr $_ip "; then
+    if "$NFT_BIN" list table inet titian-bras 2>/dev/null | grep -q "saddr $_ip "; then
         err "isolir rule for $_ip still present in nft after unisolate"
     fi
     audit "unisolate session=$_if user=$_u ip=$_ip reason=$2"
@@ -961,14 +1088,14 @@ cmd_unisolate() { # $1=session $2=reason
 
 cmd_flush() {
     if daemon_running; then stop_daemon; fi
-    nft delete table inet titian-bras 2>/dev/null || true
+    "$NFT_BIN" delete table inet titian-bras 2>/dev/null || true
     rm -f "$CONF" "$ISOLATED" "$CHAPSECRETS"
     echo "bras: entire BRAS configuration deleted (enable/interface/pool/user/isolir)"
 }
 
 cmd_teardown() { # cleanup total untuk test (BUKAN perintah CLI)
     if daemon_running; then stop_daemon; fi
-    nft delete table inet titian-bras 2>/dev/null || true
+    "$NFT_BIN" delete table inet titian-bras 2>/dev/null || true
     # Unit networkd bridge IPoE + catatan member (Layer 1 item 1).
     _iif=$(get_conf ipoe-interface); [ -n "$_iif" ] || _iif=br-bras
     for _m in $(sed -n 's/^ipoe-member //p' "$CONF" 2>/dev/null); do
@@ -1028,6 +1155,12 @@ case "${1:-}" in
     del-radius-acct) upsert "^radius-acct " "radius-acct no"; echo "bras: radius-acct=no"; cmd_apply ;;
     set-radius-nas-ip) cmd_set_radius_nas_ip "$2" ;;
     del-radius-nas-ip) cmd_del_radius_nas_ip ;;
+    set-radius-timeout) cmd_set_radius_timeout "$2" ;;
+    del-radius-timeout) cmd_del_radius_timeout ;;
+    set-radius-backup-server) cmd_set_radius_backup_server "$2" ;;
+    del-radius-backup-server) cmd_del_radius_backup_server ;;
+    set-radius-backup-secret) cmd_set_radius_backup_secret "$2" ;;
+    del-radius-backup-secret) cmd_del_radius_backup_secret ;;
     user-add) cmd_user_add "$2" ;;
     user-del) cmd_user_del "$2" ;;
     user-set-password) cmd_user_set_password "$2" "$3" ;;
@@ -1038,5 +1171,5 @@ case "${1:-}" in
     unisolate) cmd_unisolate "$2" "$3" ;;
     flush) cmd_flush ;;
     teardown) cmd_teardown ;;
-    *) echo "Usage: $PROG {check|show|show-users|show-isolated|show-sessions|sessions-detail|show-ipoe|status|generate|apply|apply-all|start|stop|restart|reload|set-enable|set-interface|set-pool|del-pool|set-ipoe-enable|set-ipoe-pool|set-ipoe-member|del-ipoe-member|set-isolir-web|set-radius-server|del-radius-server|set-radius-secret|del-radius-secret|set-radius-acct|del-radius-acct|set-radius-nas-ip|del-radius-nas-ip|user-add|user-del|user-set-password|user-set-ip|user-del-ip|disconnect|isolate|unisolate|flush|teardown}" >&2; exit 2 ;;
+    *) echo "Usage: $PROG {check|show|show-users|show-isolated|show-sessions|sessions-detail|show-ipoe|status|generate|apply|apply-all|start|stop|restart|reload|set-enable|set-interface|set-pool|del-pool|set-ipoe-enable|set-ipoe-pool|set-ipoe-member|del-ipoe-member|set-isolir-web|set-radius-server|del-radius-server|set-radius-secret|del-radius-secret|set-radius-acct|del-radius-acct|set-radius-nas-ip|del-radius-nas-ip|set-radius-timeout|del-radius-timeout|set-radius-backup-server|del-radius-backup-server|set-radius-backup-secret|del-radius-backup-secret|user-add|user-del|user-set-password|user-set-ip|user-del-ip|disconnect|isolate|unisolate|flush|teardown}" >&2; exit 2 ;;
 esac

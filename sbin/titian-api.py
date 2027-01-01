@@ -93,7 +93,13 @@ BRIDGE_RE = re.compile(r"^(bridge[0-9]+|br-[A-Za-z0-9_-]+)$")
 # spesifik-OS di file ini memakai flag ini, bukan uname per fungsi.
 IS_LINUX = sys.platform.startswith("linux")
 VXLAN_RE = re.compile(r"^vxlan[0-9]+$")
-SECRET_WORDS = re.compile(r"password|secret|token|passwd", re.IGNORECASE)
+# Redaction word list for config/text responses. "community" covers
+# SNMP community strings (community/rocommunity/rwcommunity lines);
+# BGP community lines are redacted too -- safe side, they are not
+# needed to read a config dump through the API.
+SECRET_WORDS = re.compile(
+    r"password|secret|token|passwd|community|private[-_ ]key|"
+    r"preshared|api[-_ ]key|credential", re.IGNORECASE)
 
 log = logging.getLogger("titian-api")
 
@@ -162,6 +168,7 @@ class Config:
         self.cert = DEFAULT_CERT
         self.key = DEFAULT_KEY
         self.tokens = {}  # name -> hex
+        self.token_scopes = {}  # name -> "read"|"full"
 
     def load(self):
         if not os.path.isfile(self.path):
@@ -201,8 +208,14 @@ class Config:
                     self.cert = parts[1]
                 elif key == "key" and len(parts) == 2:
                     self.key = parts[1]
-                elif key == "token" and len(parts) == 3:
+                elif key == "token" and len(parts) in (3, 4):
+                    scope = parts[3] if len(parts) == 4 else "full"
+                    if scope not in ("read", "full"):
+                        raise ApiError(500, "internal_error",
+                                       "config token %s scope harus "
+                                       "read|full" % parts[1])
                     self.tokens[parts[1]] = parts[2]
+                    self.token_scopes[parts[1]] = scope
         if self.bind == "0.0.0.0":
             raise ApiError(500, "internal_error",
                            "config bind 0.0.0.0 DITOLAK — API hanya boleh "
@@ -229,6 +242,9 @@ class Config:
                 return name
         return None
 
+    def token_scope(self, name):
+        return self.token_scopes.get(name, "full")
+
 
 def cmd_gentoken(args):
     # Buat token baru (atau ganti token nama yang sama), tulis ke config
@@ -246,15 +262,24 @@ def cmd_gentoken(args):
                 if raw.strip().startswith("token %s " % args.name):
                     continue
                 lines.append(raw)
-    lines.append("token %s %s\n" % (args.name, token))
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        f.writelines(lines)
-    os.replace(tmp, path)
+    scope = getattr(args, "scope", "full") or "full"
+    lines.append("token %s %s%s\n" % (
+        args.name, token, "" if scope == "full" else " " + scope))
+    # O_EXCL unique temp created 0600: the config (with tokens) is
+    # never world-readable, not even between create and chmod.
+    tmp = "%s.tmp-%s" % (path, secrets.token_hex(8))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.writelines(lines)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     print("token %s: %s" % (args.name, token))
     print("SIMPAN SEKARANG ke record NAS myRadDASH — token ini tidak "
           "ditampilkan lagi (tersimpan di %s, mode 600)." % path)
@@ -274,11 +299,15 @@ def ensure_tls(cfg):
                 os.makedirs(p, exist_ok=True)
             except OSError:
                 pass
-        rc = subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048",
-             "-keyout", cfg.key, "-out", cfg.cert, "-days", "3650",
-             "-nodes", "-subj", "/CN=titian-api"],
-            capture_output=True, timeout=60).returncode
+        old_umask = os.umask(0o077)
+        try:
+            rc = subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                 "-keyout", cfg.key, "-out", cfg.cert, "-days", "3650",
+                 "-nodes", "-subj", "/CN=titian-api"],
+                capture_output=True, timeout=60).returncode
+        finally:
+            os.umask(old_umask)
         if rc != 0:
             raise ApiError(500, "internal_error",
                            "gagal generate sertifikat TLS self-signed "
@@ -301,10 +330,10 @@ def run_backend(argv, timeout=15):
         raise BackendError("backend timeout sesudah %ds: %s"
                            % (timeout, argv[0]))
     except FileNotFoundError:
-        if IS_LINUX:
-            raise BackendUnavailable(os.path.basename(argv[0]))
-        raise BackendError("backend tidak bisa dijalankan %s: "
-                           "file tidak ditemukan" % argv[0])
+        # Missing backend script (not shipped for this OS/install):
+        # available:false, never a 500 (live FreeBSD sweep found
+        # pppoe/dhcp backends absent -> 7 routes 500).
+        raise BackendUnavailable(os.path.basename(argv[0]))
     except OSError as e:
         raise BackendError("backend tidak bisa dijalankan %s: %s"
                            % (argv[0], e))
@@ -625,8 +654,11 @@ def get_pppoe_sessions():
     # LINUX: titian-bras.sh sessions-detail (7 kolom, lihat _bras_sessions).
     if IS_LINUX:
         return _bras_sessions("pppoe")
-    rc, out, err = run_backend([sbin("titian-pppoe.sh"), "sessions-detail"],
-                               timeout=10)
+    try:
+        rc, out, err = run_backend(
+            [sbin("titian-pppoe.sh"), "sessions-detail"], timeout=10)
+    except BackendUnavailable as e:
+        return [], ["pppoe backend tidak tersedia: %s" % e.script]
     if rc != 0:
         return [], ["pppoe sessions-detail gagal: %s"
                     % sanitize_backend_text(err or out)]
@@ -680,8 +712,12 @@ def get_isolated_ips():
     if IS_LINUX:
         items, warnings = _bras_isolated()
         return set(x["ip"] for x in items if "ip" in x), warnings
-    rc, out, _err = run_backend([sbin("titian-fw.sh"), "show-isolated"],
-                                timeout=10)
+    try:
+        rc, out, _err = run_backend(
+            [sbin("titian-fw.sh"), "show-isolated"], timeout=10)
+    except BackendUnavailable as e:
+        return set(), ["show-isolated backend tidak tersedia: %s"
+                       % e.script]
     if rc != 0:
         return set(), ["show-isolated gagal"]
     ips = set()
@@ -834,8 +870,8 @@ def parse_paging(q):
                        "limit/offset harus integer")
     if limit < 1 or limit > 1000:
         raise ApiError(400, "validation_error", "limit 1-1000")
-    if offset < 0:
-        raise ApiError(400, "validation_error", "offset >= 0")
+    if offset < 0 or offset > 10000000:
+        raise ApiError(400, "validation_error", "offset 0-10000000")
     return limit, offset
 
 
@@ -5321,11 +5357,33 @@ def ep_l2_service(cfg, name):
 # ------------------------------------------------------------------- server
 START_TIME = time.time()
 RATE_BUCKETS = {}  # token-name -> [window_start_epoch, count]
+PREAUTH_BUCKETS = {}  # source-ip -> [window_start_epoch, count]
+AUTHFAIL_BUCKETS = {}  # source-ip -> [window_start_epoch, count]
+RATE_LOCK = threading.Lock()
+
+
+def _bucket_hit(buckets, key, limit):
+    """True bila hit ini melewati limit/menit untuk key."""
+    if limit <= 0:
+        return False
+    now = int(time.time())
+    with RATE_LOCK:
+        window, count = buckets.get(key, (now, 0))
+        if now - window >= 60:
+            buckets[key] = (now, 1)
+            return False
+        if count >= limit:
+            return True
+        buckets[key] = (window, count + 1)
+        return False
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "titian-api/" + API_VERSION
+    # Socket timeout: a stalled/slowloris client must not pin a
+    # thread forever (BaseHTTPRequestHandler default: none).
+    timeout = 30
 
     def log_message(self, fmt, *args):
         # Log akses ke stderr (rc.d daemon menangkapnya) — tanpa token.
@@ -5336,6 +5394,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(http_status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
@@ -5350,18 +5410,29 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(http_status, payload)
 
     def _read_json_body(self):
-        length = self.headers.get("Content-Length")
+        lengths = self.headers.get_all("Content-Length") or []
+        if len(lengths) > 1:
+            self.close_connection = True
+            raise ApiError(400, "validation_error",
+                           "Content-Length ganda")
+        length = lengths[0] if lengths else None
         if length is None:
+            self._body_consumed = True
             return {}
         try:
             n = int(length)
         except ValueError:
+            self.close_connection = True
             raise ApiError(400, "validation_error",
                            "Content-Length tidak valid")
-        if n > 4096:
+        if n < 0 or n > 4096:
+            # Unread body must not be parsed as the next request on a
+            # keep-alive connection: close after this response.
+            self.close_connection = True
             raise ApiError(400, "validation_error",
                            "body terlalu besar (maks 4 KB)")
         raw = self.rfile.read(n) if n > 0 else b""
+        self._body_consumed = True
         if not raw:
             return {}
         ctype = self.headers.get("Content-Type", "")
@@ -5373,6 +5444,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             raise ApiError(400, "validation_error",
                            "body bukan JSON valid")
+        if not isinstance(body, dict):
+            raise ApiError(400, "validation_error",
+                           "body harus objek JSON")
         return body
 
     def _auth(self):
@@ -5391,18 +5465,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def _rate_limit(self, token_name):
         cfg = self.server.cfg
-        if cfg.rate_limit <= 0:
-            return
-        now = int(time.time())
-        window, count = RATE_BUCKETS.get(token_name, (now, 0))
-        if now - window >= 60:
-            RATE_BUCKETS[token_name] = (now, 1)
-            return
-        if count >= cfg.rate_limit:
+        if _bucket_hit(RATE_BUCKETS, token_name, cfg.rate_limit):
             raise ApiError(429, "rate_limited",
                            "terlalu banyak request (%d/menit per token)"
                            % cfg.rate_limit)
-        RATE_BUCKETS[token_name] = (window, count + 1)
+
+    def _preauth_rate_limit(self):
+        # Bounds unauthenticated floods too (the per-token limit only
+        # starts after auth). Generous vs the per-token limit so a
+        # dashboard polling with several NAS tokens is unaffected;
+        # failed auth is capped much tighter per source.
+        cfg = self.server.cfg
+        ip = self.client_address[0]
+        if _bucket_hit(PREAUTH_BUCKETS, ip,
+                       max(600, cfg.rate_limit * 10)):
+            self.close_connection = True
+            raise ApiError(429, "rate_limited",
+                           "terlalu banyak request dari sumber ini")
+        # Auth-failure cap is applied on the failure path only, so
+        # a valid token from a shared/NAT source is never blocked
+        # by someone else's failed attempts.
 
     def _route(self, method):
         cfg = self.server.cfg
@@ -5652,17 +5734,38 @@ class Handler(BaseHTTPRequestHandler):
 
     def _handle(self, method):
         self._token_name = None
+        self._body_consumed = False
         try:
-            self._token_name = self._auth()
+            self._preauth_rate_limit()
+            try:
+                self._token_name = self._auth()
+            except ApiError:
+                if _bucket_hit(AUTHFAIL_BUCKETS,
+                               self.client_address[0], 60):
+                    self.close_connection = True
+                    raise ApiError(429, "rate_limited",
+                                   "terlalu banyak auth gagal dari "
+                                   "sumber ini")
+                raise
             self._rate_limit(self._token_name)
+            if (method != "GET"
+                    and self.server.cfg.token_scope(self._token_name)
+                    == "read"):
+                raise ApiError(403, "forbidden",
+                               "token scope read: hanya GET")
             status, data, meta = self._route(method)
             self._ok(status, data, meta)
         except ApiError as e:
+            if not self._body_consumed and \
+                    self.headers.get("Content-Length") is not None:
+                # Body never read (auth/rate/route error first): do
+                # not let keep-alive parse it as the next request.
+                self.close_connection = True
             self._err(e.http_status, e.code, e.message)
         except BackendUnavailable as e:
             self._ok(200, {"available": False,
                            "reason": "backend %s tidak tersedia "
-                                     "di Linux" % e.script},
+                                     "di OS ini" % e.script},
                      {"warnings": []})
         except BackendError as e:
             self._err(500, "internal_error", str(e))
@@ -5691,6 +5794,7 @@ class Handler(BaseHTTPRequestHandler):
 class ApiServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64  # listen backlog (default 5)
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -5802,6 +5906,10 @@ def main():
     p_serve.set_defaults(fn=cmd_serve)
     p_gen = sub.add_parser("gentoken", help="buat/rotasi token bearer")
     p_gen.add_argument("--name", required=True)
+    p_gen.add_argument("--scope", choices=("read", "full"),
+                       default="full",
+                       help="read = GET saja; full = semua metode "
+                            "(default, perilaku lama)")
     p_gen.add_argument("--config", default=DEFAULT_CONF)
     p_gen.set_defaults(fn=cmd_gentoken)
     p_chk = sub.add_parser("check", help="validasi config + backend")

@@ -1,3 +1,34 @@
+titian (0.3.8) unstable; urgency=medium
+
+  * API/web security: TLS fingerprint pin verified before any token
+    is sent, plain-http NAS URLs rejected, SNMP community redacted
+    in responses, read-scope tokens, pre-auth rate limiting, form
+    and login hardening, secret files created O_EXCL mode 0600, and
+    the auth-failure cap applies on the failure path only so a valid
+    token from a shared source is never blocked.
+  * IPv6 firewall: enable semantics with interface/management
+    validation, loud reject of unsupported pf directions, tightened
+    ND/MLD handling, pf validate-before-install, hardened shell
+    validators, and correct ip6 hoplimit syntax for the ND exception.
+  * Hotspot/CGNAT: state locking, atomic voucher claim with
+    rollback, fast pool caps, captive set expiry, portal rate
+    limiting, exact MAC matching, kick actually cuts transit
+    (nft set / pf table flush), pf idle counters from anchor rules,
+    and loud failure when the hotspot interface is missing.
+  * BRAS: IPoE disconnect verification and rate keying, isolir
+    cleanup on disconnect, reload on config-only apply, RADIUS
+    timeout/backup server and blast protection, IPoE shared bridge
+    with corrected pool range rendering.
+  * Services: flow exporter BPF guards, unconfigured or
+    misconfigured services exit cleanly without restart loops
+    (dhcpv6, dns-cache wrapper unit), missing-backend API reports
+    available:false, update packages lacking the updater itself are
+    refused, and the FreeBSD titian-api rc.d service uses a
+    supervisor pidfile so status/restart work correctly.
+  * Audit regression tests added (69 unit tests total).
+
+ -- Titian Project <titian@localhost>  Fri, 01 Jan 2027 19:05:14 +0700
+
 titian (0.3.7) unstable; urgency=medium
 
   * Captive-portal RADIUS accounting (RFC 2866): Accounting-Request

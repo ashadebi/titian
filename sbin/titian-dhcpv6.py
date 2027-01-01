@@ -136,10 +136,18 @@ def main():
     cfg = S.dhcpv6_cfg()
     if not cfg:
         print("dhcpv6: no config", file=sys.stderr)
+        return 0  # unconfigured: exit clean, unit must not restart-loop
+    try:
+        ifindex = socket.if_nametoindex(cfg["interface"])
+    except OSError:
+        # Configured for an interface this host does not have
+        # (stale/cross-OS config): clean config-error exit, the
+        # unit RestartPreventExitStatus=2 must not restart-loop.
+        print("dhcpv6: interface %s tidak ada" % cfg["interface"],
+              file=sys.stderr)
         return 2
     sock = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    ifindex = socket.if_nametoindex(cfg["interface"])
     mreq = socket.inet_pton(socket.AF_INET6, "ff02::1:2") + \
         struct.pack("@I", ifindex)
     sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_JOIN_GROUP, mreq)

@@ -16,6 +16,12 @@
 #  - TIDAK ADA menu Keuangan.
 #
 # Jalankan:  python3 titian-web.py serve [--data DIR] [--port 9091]
+#   [--host 127.0.0.1] [--tls-cert F --tls-key F] [--secure-cookie]
+# Default bind 0.0.0.0 plain HTTP (kompatibilitas deployment lama):
+# di jaringan bersama pakai --host <IP manajemen> dan/atau TLS;
+# cookie sesi hanya berflag Secure bila TLS aktif / --secure-cookie /
+# env TITIAN_WEB_SECURE_COOKIE=1 (Secure di HTTP polos = browser
+# menolak cookie, login tidak akan pernah berhasil).
 # Admin pertama: python3 titian-web.py create-admin --username admin
 #   (password dibuat acak & dicetak SEKALI bila --password tidak diisi)
 # Fingerprint TLS API: python3 titian-web.py fetch-fingerprint --url https://IP:8443
@@ -28,9 +34,11 @@ import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import ssl
 import sys
+import threading
 import time
 import urllib.parse
 from datetime import datetime, timezone
@@ -141,6 +149,26 @@ def _read_tokens():
 def token_present(name):
     return name in _read_tokens()
 
+def _write_tokens(toks):
+    # Unique O_EXCL temp created 0600: NAS tokens are never in a
+    # world-readable file, not even between create and chmod.
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = os.path.join(DATA_DIR, ".nas-tokens.tmp-%s"
+                       % secrets.token_hex(8))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            for k in sorted(toks):
+                f.write("%s %s\n" % (k, toks[k]))
+        os.replace(tmp, TOKEN_FILE)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
 def set_token(name, token):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
         raise ValueError("nama token tidak valid")
@@ -148,23 +176,12 @@ def set_token(name, token):
         raise ValueError("token harus hex/alnum 32-128 karakter")
     toks = _read_tokens()
     toks[name] = token
-    tmp = TOKEN_FILE + ".tmp"
-    with open(tmp, "w") as f:
-        for k in sorted(toks):
-            f.write("%s %s\n" % (k, toks[k]))
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, TOKEN_FILE)
-    os.chmod(TOKEN_FILE, 0o600)
+    _write_tokens(toks)
 
 def delete_token(name):
     toks = _read_tokens()
     toks.pop(name, None)
-    tmp = TOKEN_FILE + ".tmp"
-    with open(tmp, "w") as f:
-        for k in sorted(toks):
-            f.write("%s %s\n" % (k, toks[k]))
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, TOKEN_FILE)
+    _write_tokens(toks)
 
 # ---------------------------------------------------------------- titian-api client (server-side saja)
 class ApiError(Exception):
@@ -172,59 +189,105 @@ class ApiError(Exception):
         super().__init__(msg)
         self.status = status
 
+def validate_api_url(api_url, insecure_lab):
+    """(scheme, host, port) or raise ApiError. Plain http would send
+    the NAS bearer token in cleartext: only with the explicit
+    tls_insecure_lab flag (lab), never by default."""
+    u = urllib.parse.urlparse(api_url or "")
+    try:
+        port = u.port
+    except ValueError:
+        raise ApiError("api_url NAS tidak valid: %s" % api_url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ApiError("api_url NAS tidak valid: %s" % api_url)
+    if u.scheme == "http" and not insecure_lab:
+        raise ApiError("api_url NAS http ditolak (token terkirim "
+                       "polos) -- pakai https, atau centang flag lab "
+                       "tls_insecure_lab untuk lab saja")
+    return u.scheme, u.hostname, port or (443 if u.scheme == "https"
+                                          else 80)
+
 def api_call(nas, method, path, body=None):
-    """nas: sqlite Row. Token tidak pernah keluar dari fungsi ini."""
+    """nas: sqlite Row. Token tidak pernah keluar dari fungsi ini,
+    dan tidak pernah dikirim sebelum fingerprint TLS cocok."""
+    scheme, host, port = validate_api_url(nas["api_url"],
+                                          nas["tls_insecure_lab"])
     token = _read_tokens().get(nas["token_name"])
     if not token:
         raise ApiError("token NAS '%s' belum disimpan (admin: isi token di menu NAS)"
                        % nas["token_name"])
-    u = urllib.parse.urlparse(nas["api_url"])
-    if u.scheme not in ("http", "https") or not u.hostname:
-        raise ApiError("api_url NAS tidak valid: %s" % nas["api_url"])
-    port = u.port or (443 if u.scheme == "https" else 80)
     headers = {"Authorization": "Bearer " + token,
                "Content-Type": "application/json"}
     payload = json.dumps(body) if body is not None else None
-    if u.scheme == "https":
-        ctx = ssl._create_unverified_context()
-        conn = http.client.HTTPSConnection(u.hostname, port, timeout=20, context=ctx)
-    else:
-        conn = http.client.HTTPConnection(u.hostname, port, timeout=20)
+    conn = None
     try:
+        if scheme == "https":
+            # Handshake first, verify the pinned fingerprint on the
+            # established TLS connection, only then send the request
+            # (with the bearer token) over that same connection.
+            ctx = ssl._create_unverified_context()
+            raw = socket.create_connection((host, port), timeout=20)
+            try:
+                sock = ctx.wrap_socket(raw, server_hostname=host)
+            except BaseException:
+                raw.close()
+                raise
+            if not nas["tls_insecure_lab"]:
+                fp = (nas["tls_fingerprint"] or "").lower().replace(":", "")
+                if not fp:
+                    sock.close()
+                    raise ApiError("fingerprint TLS NAS belum dicatat "
+                                   "(admin: catat via fetch-fingerprint / menu NAS)")
+                cert = sock.getpeercert(binary_form=True)
+                if not cert:
+                    sock.close()
+                    raise ApiError("tidak dapat membaca sertifikat TLS NAS")
+                actual = hashlib.sha256(cert).hexdigest()
+                if not hmac.compare_digest(actual, fp):
+                    sock.close()
+                    sys.stderr.write("TLS FP MISMATCH expected=%s actual=%s url=%s\n"
+                                     % (fp, actual, nas["api_url"]))
+                    raise ApiError("fingerprint TLS NAS TIDAK COCOK -- koneksi ditolak")
+            conn = http.client.HTTPSConnection(host, port, timeout=20,
+                                               context=ctx)
+            conn.sock = sock
+        else:
+            conn = http.client.HTTPConnection(host, port, timeout=20)
         conn.request(method, "/api/v1" + path, body=payload, headers=headers)
         resp = conn.getresponse()
-        raw = resp.read()
-        if u.scheme == "https" and not nas["tls_insecure_lab"]:
-            fp = (nas["tls_fingerprint"] or "").lower().replace(":", "")
-            cert = conn.sock.getpeercert(binary_form=True) if conn.sock else None
-            if not fp:
-                raise ApiError("fingerprint TLS NAS belum dicatat "
-                               "(admin: catat via fetch-fingerprint / menu NAS)")
-            if not cert:
-                raise ApiError("tidak dapat membaca sertifikat TLS NAS")
-            actual = hashlib.sha256(cert).hexdigest()
-            if not hmac.compare_digest(actual, fp):
-                sys.stderr.write("TLS FP MISMATCH expected=%s actual=%s url=%s\n"
-                                 % (fp, actual, nas["api_url"]))
-                raise ApiError("fingerprint TLS NAS TIDAK COCOK -- koneksi ditolak")
+        raw_body = resp.read()
         try:
-            parsed = json.loads(raw.decode("utf-8"))
+            parsed = json.loads(raw_body.decode("utf-8"))
         except Exception:
             raise ApiError("respons API bukan JSON (HTTP %d)" % resp.status, resp.status)
         return resp.status, parsed
+    except ApiError:
+        raise
+    except (OSError, http.client.HTTPException) as e:
+        raise ApiError("koneksi ke NAS gagal: %s" % e)
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 def fetch_fingerprint(url):
     u = urllib.parse.urlparse(url)
     if u.scheme != "https" or not u.hostname:
         raise ValueError("URL harus https://host:port")
+    try:
+        port = u.port or 443
+    except ValueError:
+        raise ValueError("URL harus https://host:port")
     ctx = ssl._create_unverified_context()
-    conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=10, context=ctx)
-    conn.request("GET", "/")
-    conn.getresponse().read()
-    cert = conn.sock.getpeercert(binary_form=True)
-    conn.close()
+    raw = socket.create_connection((u.hostname, port), timeout=10)
+    try:
+        sock = ctx.wrap_socket(raw, server_hostname=u.hostname)
+        try:
+            cert = sock.getpeercert(binary_form=True)
+        finally:
+            sock.close()
+    except BaseException:
+        raw.close()
+        raise
     return hashlib.sha256(cert).hexdigest()
 
 # ---------------------------------------------------------------- akses NAS per pengguna
@@ -354,8 +417,22 @@ document.querySelectorAll('button[data-action]').forEach(function(b){
 """
 
 # ---------------------------------------------------------------- HTTP handler
+SECURE_COOKIE = os.environ.get("TITIAN_WEB_SECURE_COOKIE") == "1"
+LOGIN_FAILS = {}  # (ip, username) -> [window_start, count]
+LOGIN_LOCK = threading.Lock()
+FORM_MAX = 65536
+
+class FormError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg)
+        self.status = status
+
+def _cookie_suffix():
+    return "; Secure" if SECURE_COOKIE else ""
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "titian-web/" + VERSION
+    timeout = 30  # stalled client must not pin a thread forever
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (now_iso(), fmt % args))
@@ -415,7 +492,22 @@ class Handler(BaseHTTPRequestHandler):
         return out
 
     def _form(self):
-        n = int(self.headers.get("Content-Length") or 0)
+        lengths = self.headers.get_all("Content-Length") or []
+        if len(lengths) > 1:
+            self.close_connection = True
+            raise FormError(400, "Content-Length ganda")
+        try:
+            n = int(lengths[0]) if lengths else 0
+        except ValueError:
+            self.close_connection = True
+            raise FormError(400, "Content-Length tidak valid")
+        if n < 0:
+            self.close_connection = True
+            raise FormError(400, "Content-Length tidak valid")
+        if n > FORM_MAX:
+            self.close_connection = True
+            raise FormError(413, "form terlalu besar (maks %d byte)"
+                            % FORM_MAX)
         raw = self.rfile.read(n).decode("utf-8", "replace") if n else ""
         return urllib.parse.parse_qs(raw)
 
@@ -425,6 +517,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def _val(self, form, key, default=""):
         return (form.get(key) or [default])[0].strip()
+
+    def _login_throttled(self, username):
+        # Per-source + per-account failure cap (in addition to the
+        # fixed 1s delay): 10 failures / 5 minutes -> 429.
+        key = (self.client_address[0], (username or "").lower())
+        with LOGIN_LOCK:
+            window, count = LOGIN_FAILS.get(key, (0, 0))
+            return count >= 10 and int(time.time()) - window < 300
+
+    def _login_failed(self, username):
+        key = (self.client_address[0], (username or "").lower())
+        now = int(time.time())
+        with LOGIN_LOCK:
+            window, count = LOGIN_FAILS.get(key, (now, 0))
+            if now - window >= 300:
+                window, count = now, 0
+            LOGIN_FAILS[key] = (window, count + 1)
+
+    def _login_ok(self, username):
+        key = (self.client_address[0], (username or "").lower())
+        with LOGIN_LOCK:
+            LOGIN_FAILS.pop(key, None)
 
     # -- routing
     def do_GET(self):
@@ -473,7 +587,7 @@ class Handler(BaseHTTPRequestHandler):
             out = out.replace("__CSRF__", esc(csrf))
             self._send(200, out, extra={"Set-Cookie":
                         "titian-login-csrf=%s; HttpOnly; SameSite=Lax; Path=/login; Max-Age=600"
-                        % csrf})
+                        % csrf + _cookie_suffix()})
             return
         user, sess = self._require()
         if not user:
@@ -920,6 +1034,13 @@ class Handler(BaseHTTPRequestHandler):
             con.close()
             self._send(400, "fingerprint harus SHA-256 hex 64 karakter", "text/plain")
             return
+        try:
+            validate_api_url(self._val(form, "api_url"),
+                             self._val(form, "tls_insecure_lab") == "1")
+        except ApiError as e:
+            con.close()
+            self._send(400, str(e), "text/plain")
+            return
         token = self._val(form, "token")
         if token:
             try:
@@ -1010,7 +1131,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
         path = u.path
-        form = self._form()
+        try:
+            form = self._form()
+        except FormError as e:
+            self._send(e.status, str(e), "text/plain")
+            return
         if path == "/login":
             # CSRF login: token di cookie titian-login-csrf harus sama dengan field form
             csrf_cookie = None
@@ -1023,6 +1148,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(403, "CSRF tidak valid", "text/plain")
                 return
             username = self._val(form, "username")
+            if self._login_throttled(username):
+                self._send(429, "Terlalu banyak percobaan masuk gagal; "
+                           "coba lagi beberapa menit lagi.", "text/plain")
+                return
             password = self._val(form, "password")
             con = db()
             row = con.execute("SELECT * FROM users WHERE username=? AND disabled=0",
@@ -1030,12 +1159,14 @@ class Handler(BaseHTTPRequestHandler):
             ok = row and verify_password(password, row["salt"], row["pw_hash"])
             if not ok:
                 con.close()
+                self._login_failed(username)
                 # throttle sederhana: jeda tetap, tanpa membocorkan akun ada/tidak
                 time.sleep(1)
                 self._send(401, page("Masuk", None,
                     '<h1>Masuk</h1><p class="warn">Nama pengguna atau kata sandi salah.</p>'
                     '<p><a href="/login">Coba lagi</a></p>').replace("__CSRF__", ""))
                 return
+            self._login_ok(username)
             tok = secrets.token_hex(32)
             csrf = secrets.token_hex(16)
             con.execute("INSERT INTO sessions(token,user_id,csrf,expires,created_at) "
@@ -1047,7 +1178,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "/")
             self.send_header("Set-Cookie",
                              "titian-web=%s; HttpOnly; SameSite=Lax; Path=/; Max-Age=%d"
-                             % (tok, SESSION_TTL))
+                             % (tok, SESSION_TTL) + _cookie_suffix())
             self.send_header("Set-Cookie",
                              "titian-login-csrf=; HttpOnly; SameSite=Lax; Path=/login; Max-Age=0")
             self.end_headers()
@@ -1162,6 +1293,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, "fingerprint harus SHA-256 hex 64 karakter", "text/plain")
             return
         try:
+            validate_api_url(api_url, insecure)
+        except ApiError as e:
+            self._send(400, str(e), "text/plain")
+            return
+        try:
             set_token(token_name, token)
         except ValueError as e:
             self._send(400, str(e), "text/plain")
@@ -1241,6 +1377,10 @@ def main():
     p.add_argument("--data", default=DATA_DIR)
     p.add_argument("--host", default=os.environ.get("TITIAN_WEB_HOST", "0.0.0.0"))
     p.add_argument("--port", type=int, default=int(os.environ.get("TITIAN_WEB_PORT", "9091")))
+    p.add_argument("--tls-cert", default=os.environ.get("TITIAN_WEB_TLS_CERT"))
+    p.add_argument("--tls-key", default=os.environ.get("TITIAN_WEB_TLS_KEY"))
+    p.add_argument("--secure-cookie", action="store_true",
+                   help="flag Secure pada cookie (otomatis bila TLS)")
     p = sub.add_parser("create-admin")
     p.add_argument("--username", default="admin")
     p.add_argument("--password")
@@ -1255,10 +1395,35 @@ def main():
         TOKEN_FILE = os.path.join(DATA_DIR, "nas-tokens.conf")
         DB_FILE = os.path.join(DATA_DIR, "titian-web.db")
     if args.cmd == "serve":
+        global SECURE_COOKIE
         db()
-        srv = ThreadingHTTPServer((args.host, args.port), Handler)
-        sys.stderr.write("titian-web %s listen %s:%d data=%s\n"
-                         % (VERSION, args.host, args.port, DATA_DIR))
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+            request_queue_size = 64
+        srv = Server((args.host, args.port), Handler)
+        scheme = "http"
+        if args.tls_cert or args.tls_key:
+            if not (args.tls_cert and args.tls_key):
+                print("--tls-cert dan --tls-key harus berpasangan",
+                      file=sys.stderr)
+                return 2
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(args.tls_cert, args.tls_key)
+            srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+            scheme = "https"
+            SECURE_COOKIE = True
+        if args.secure_cookie:
+            SECURE_COOKIE = True
+        if scheme == "http" and args.host not in ("127.0.0.1", "::1",
+                                                  "localhost"):
+            sys.stderr.write("PERINGATAN: dashboard HTTP polos di %s "
+                             "-- cookie sesi tanpa Secure; pakai "
+                             "--host <IP manajemen> dan/atau "
+                             "--tls-cert/--tls-key di jaringan "
+                             "bersama\n" % args.host)
+        sys.stderr.write("titian-web %s listen %s://%s:%d data=%s\n"
+                         % (VERSION, scheme, args.host, args.port,
+                            DATA_DIR))
         srv.serve_forever()
     elif args.cmd == "create-admin":
         return cmd_create_admin(args)

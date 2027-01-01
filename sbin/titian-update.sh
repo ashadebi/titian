@@ -44,7 +44,21 @@ restore_snapshot() {
     tar xzf "$STATE/update-snapshot.tgz" -C "$ROOT/etc" 2>/dev/null || true
 }
 
+pkg_has_updater() {
+    # Refuse a package that does not ship titian-update.sh itself:
+    # installing it would delete the updater (and every other file
+    # the old package predates), making rollback impossible.
+    # Live-found Phase C: cached 0.3.5 package lacked the updater.
+    if [ "$OS" = "Linux" ]; then
+        dpkg-deb -c "$1" 2>/dev/null | grep -q 'opt/titian/sbin/titian-update.sh'
+    else
+        tar -tf "$1" 2>/dev/null | grep -q 'opt/titian/sbin/titian-update.sh'
+    fi
+}
+
 install_pkg() {
+    pkg_has_updater "$1" || \
+        err "package $1 does not contain titian-update.sh - refusing (would delete the updater)"
     if [ "$OS" = "Linux" ]; then
         dpkg -i "$1"
     else

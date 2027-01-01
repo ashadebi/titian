@@ -19,8 +19,16 @@ myRadDASH (Next.js) tetap bisa dilakukan nanti tanpa mengubah API.
 - Token NAS: file `data/nas-tokens.conf` mode 600 (`nama <token>`),
   ditulis via UI admin / CLI. DB hanya menyimpan referensi + flag.
 - TLS self-signed titian-api: diterima HANYA dengan pin fingerprint
-  SHA-256 per NAS. Tanpa fingerprint → koneksi ditolak. Pengecualian
-  `tls_insecure_lab` HANYA untuk lab — jangan dipakai produksi.
+  SHA-256 per NAS, diverifikasi saat handshake SEBELUM token bearer
+  dikirim. Tanpa fingerprint → koneksi ditolak. URL NAS `http://`
+  ditolak (token polos) kecuali flag `tls_insecure_lab` — HANYA lab,
+  jangan dipakai produksi.
+- Bind/TLS dashboard: default `0.0.0.0` HTTP polos (kompatibilitas).
+  Di jaringan bersama: `serve --host <IP manajemen>` dan/atau
+  `--tls-cert F --tls-key F` (cookie sesi otomatis berflag Secure;
+  atau `--secure-cookie` / env `TITIAN_WEB_SECURE_COOKIE=1` di
+  belakang reverse-proxy TLS). Login dibatasi 10 gagal/5 menit per
+  IP+username.
 - Kick/Isolir/Buka Isolir: alasan wajib (1–200 karakter), tercatat di
   audit log. Audit log TIDAK BISA dihapus siapa pun (tidak ada endpoint hapus).
 - Isolir = dst-nat TCP 80 DAN 443 ke web isolir (port web server, 80),

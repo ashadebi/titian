@@ -59,7 +59,17 @@ L2="$ROOT/sbin/titian-layer2.py"
 l2_has_state() { [ -f "$L2" ] && _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11) && [ -n "$_py" ] && "$_py" "$L2" has-state >/dev/null 2>&1; }
 l2_render() { if [ -f "$L2" ]; then _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11); [ -n "$_py" ] && "$_py" "$L2" "$1" "$2"; fi; }
 SVC="$ROOT/sbin/titian-services.py"
-svc_has_state() { [ -f "$SVC" ] && _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11) && [ -n "$_py" ] && "$_py" "$SVC" has-state >/dev/null 2>&1; }
+svc_has_state() {
+    # rc 0 = enabled+rules, 1 = none/disabled, anything else =
+    # corrupt state: fail LOUD, never silently drop live v6 rules.
+    [ -f "$SVC" ] || return 1
+    _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11)
+    [ -n "$_py" ] || return 1
+    "$_py" "$SVC" has-state >/dev/null 2>&1; _rc=$?
+    [ "$_rc" -eq 0 ] && return 0
+    [ "$_rc" -eq 1 ] && return 1
+    err "firewall6 state corrupt/unreadable (has-state rc=$_rc) — live unchanged"
+}
 svc_render() { if [ -f "$SVC" ]; then _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11); [ -n "$_py" ] && "$_py" "$SVC" "$1" "$2"; fi; }
 
 err() { echo "Error(firewall): $*" >&2; exit 33; }
@@ -74,7 +84,11 @@ valid_v4() {
             *)   o=$rest; rest="" ;;
         esac
         case "$o" in ''|*[!0-9]*) return 1 ;; esac
-        if [ "$o" -gt 255 ] 2>/dev/null; then return 1; fi
+        # length first: a huge octet overflows the test builtin and
+        # its suppressed error must not read as "in range"
+        [ "${#o}" -le 3 ] || return 1
+        case "$o" in 0?*) return 1 ;; esac
+        if [ "$o" -gt 255 ]; then return 1; fi
         if [ "$i" -eq 4 ] && [ -n "$rest" ]; then return 1; fi
     done
     case "$1" in *.*.*.*) return 0 ;; *) return 1 ;; esac
@@ -89,15 +103,21 @@ valid_cidr() {
     esac
     valid_v4 "$addr" || return 1
     case "$mask" in ''|*[!0-9]*) return 1 ;; esac
-    [ "$mask" -ge 0 ] 2>/dev/null && [ "$mask" -le 32 ] 2>/dev/null
+    [ "${#mask}" -le 2 ] || return 1
+    [ "$mask" -le 32 ]
 }
 
 valid_port() {
     case "$1" in ''|*[!0-9]*) return 1 ;; esac
-    [ "$1" -ge 1 ] 2>/dev/null && [ "$1" -le 65535 ] 2>/dev/null
+    [ "${#1}" -le 5 ] || return 1
+    [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
 }
 
 iface_exists() {
+    # charset first: no path traversal (../) into /sys/class/net and
+    # no option injection into ifconfig
+    case "$1" in ''|.*|-*|*[!A-Za-z0-9_.-]*) return 1 ;; esac
+    [ "${#1}" -le 32 ] || return 1
     if [ "$OS" = "FreeBSD" ]; then
         ifconfig "$1" >/dev/null 2>&1
     else
@@ -126,7 +146,7 @@ check_iface() {
     if [ -n "$d" ] && [ "$ifc" = "$d" ]; then
         err "interface $ifc is mgmt (default route) — MUST NOT be used for firewall/NAT rules"
     fi
-    if [ -f "$PROT" ] && grep -qx "$ifc" "$PROT" 2>/dev/null; then
+    if [ -f "$PROT" ] && grep -qxF "$ifc" "$PROT" 2>/dev/null; then
         err "interface $ifc is protected (list $PROT) — MUST NOT be used for firewall/NAT rules"
     fi
 }
@@ -322,11 +342,13 @@ nft_apply() {
     for _c in input forward prerouting postrouting; do
         l2_render render-nft "$_c" >> "$tmpadd" || { rm -f "$tmpfull" "$tmpadd"; return 1; }
     done
-    # IPv6 firewall (firewall6): ND/MLD icmpv6 always accepted first
-    # when v6 rules exist, so neighbor discovery never breaks.
+    # IPv6 firewall (firewall6): ND/MLD accepted first when v6 rules
+    # are enabled, so neighbor discovery never breaks. Input only
+    # (ND/MLD is link-local, never forwarded), link-local source and
+    # hop-limit 255 per RFC 4861; DAD solicits come from ::.
     if svc_has_state; then
-        echo "add rule inet titian input icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert, mld-listener-query, mld-listener-report, mld-listener-done } accept" >> "$tmpadd"
-        echo "add rule inet titian forward icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert, mld-listener-query, mld-listener-report, mld-listener-done } accept" >> "$tmpadd"
+        echo "add rule inet titian input ip6 saddr fe80::/10 ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert, mld-listener-query, mld-listener-report, mld-listener-done } accept" >> "$tmpadd"
+        echo "add rule inet titian input ip6 saddr :: ip6 hoplimit 255 icmpv6 type nd-neighbor-solicit accept" >> "$tmpadd"
         for _c in input forward output; do
             svc_render render-nft6 "$_c" >> "$tmpadd" || { rm -f "$tmpfull" "$tmpadd"; return 1; }
         done
@@ -385,8 +407,14 @@ pf_ensure_main() {
             echo 'rdr-anchor "titian"'
             echo 'anchor "titian"'
             echo '#-ENDTITIAN-FW-#'
-        } > /etc/pf.conf.tmp 2>/dev/null && mv -f /etc/pf.conf.tmp /etc/pf.conf
-        pfctl -n -f /etc/pf.conf 2>/dev/null || warn "edited pf.conf FAILED parse-check (anchor may not be evaluated — check manually)"
+        } > /etc/pf.conf.tmp 2>/dev/null
+        if pfctl -n -f /etc/pf.conf.tmp 2>/dev/null; then
+            mv -f /etc/pf.conf.tmp /etc/pf.conf
+        else
+            warn "edited pf.conf FAILED parse-check — not installed"
+            rm -f /etc/pf.conf.tmp
+            return 1
+        fi
     fi
     if ! grep -q '#-TITIAN-FW-#' /etc/rc.conf 2>/dev/null; then
         cp -f /etc/rc.conf /etc/rc.conf.titian-fw-bak 2>/dev/null || true
@@ -417,6 +445,13 @@ pf_apply() {
     l2_render render-pf tables > "$tmp.l2tables" || { rm -f "$tmp" "$tmp.l2tables"; return 1; }
     l2_render render-pf nat > "$tmp.l2nat" || { rm -f "$tmp" "$tmp.l2tables" "$tmp.l2nat"; return 1; }
     l2_render render-pf filter > "$tmp.l2filter" || { rm -f "$tmp" "$tmp.l2tables" "$tmp.l2nat" "$tmp.l2filter"; return 1; }
+    # render-pf6 checked here: a loud render error (e.g. unused
+    # direction) must fail the apply, not silently drop v6 rules.
+    if svc_has_state; then
+        svc_render render-pf6 x > "$tmp.svc6" || { rm -f "$tmp" "$tmp.l2tables" "$tmp.l2nat" "$tmp.l2filter" "$tmp.svc6"; return 1; }
+    else
+        : > "$tmp.svc6"
+    fi
     {
         cat "$tmp.l2tables"
         echo "# generated by titian-fw.sh — do not edit manually (source: netstate/firewall.rules)"
@@ -425,6 +460,10 @@ pf_apply() {
             set -- $line
             case "${1:-}" in
                 snat)
+                    if ! iface_exists "$4"; then
+                        echo "# SKIPPED (iface $4 missing): $line" >&2
+                        continue
+                    fi
                     if [ "$3" = "masquerade" ]; then
                         echo "nat on $4 from $2 to any -> ($4)"
                     else
@@ -432,6 +471,10 @@ pf_apply() {
                     fi
                     ;;
                 dnat)
+                    if ! iface_exists "$3"; then
+                        echo "# SKIPPED (iface $3 missing): $line" >&2
+                        continue
+                    fi
                     if [ "$6" = "same" ]; then
                         echo "rdr on $3 proto $2 from any to any port $4 -> $5"
                     else
@@ -468,8 +511,9 @@ pf_apply() {
         cat "$tmp.l2filter"
         # IPv6 firewall: icmpv6 (ND/MLD) first, then operator rules
         if svc_has_state; then
-            echo "pass in quick inet6 proto ipv6-icmp from any to any icmp6-type { 130, 131, 132, 133, 134, 135, 136 }"
-            svc_render render-pf6 x
+            echo "pass in quick inet6 proto ipv6-icmp from fe80::/10 to any icmp6-type { 130, 131, 132, 133, 134, 135, 136 }"
+            echo "pass in quick inet6 proto ipv6-icmp from :: to any icmp6-type 135"
+            cat "$tmp.svc6"
         fi
         # --- trailing block per in-iface (default deny) ---
         # In-iface dikumpulkan dari filter-forward DAN dnat: dnat saja (tanpa
@@ -495,19 +539,24 @@ pf_apply() {
         # warning iface-hilang (stderr dari subshell di atas) diteruskan
         cat /tmp/titian-fw-pf.warn >&2
     fi
-    rm -f "$tmp.l2tables" "$tmp.l2nat" "$tmp.l2filter"
-    cp -f "$tmp" "$PF_ANCHOR_FILE" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    pf_ensure_main
-    # modul pf + main ruleset + anchor, lalu enable
+    rm -f "$tmp.l2tables" "$tmp.l2nat" "$tmp.l2filter" "$tmp.svc6"
+    # modul pf dulu (parse-check butuh modul), lalu VALIDATE anchor
+    # sebelum install: anchor buruk tidak boleh terpersist ke
+    # $PF_ANCHOR_FILE / pf.conf (boot berikutnya ikut gagal).
     if ! kldstat -q -m pf 2>/dev/null; then kldload pf 2>/dev/null || true; fi
     # pf dnpipe (hotspot shaping) needs dummynet; never load ipfw
     # (default deny would cut mgmt). Harmless when no dnpipe rules.
     if grep -q dnpipe "$tmp" 2>/dev/null && ! kldstat -q -m dummynet 2>/dev/null; then kldload dummynet 2>/dev/null || true; fi
-    pfctl -f /etc/pf.conf 2>/dev/null || warn "pfctl -f /etc/pf.conf failed (anchor may not be evaluated)"
     if ! pfctl -a titian -n -f "$tmp" 2>/dev/null; then
-        warn "pf anchor FAILED parse-check — live unchanged"
+        warn "pf anchor FAILED parse-check — live unchanged, anchor file unchanged"
         rm -f "$tmp"; return 1
     fi
+    cp -f "$tmp" "$PF_ANCHOR_FILE" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    pf_ensure_main || { rm -f "$tmp"; return 1; }
+    pfctl -f /etc/pf.conf 2>/dev/null || warn "pfctl -f /etc/pf.conf failed (anchor may not be evaluated)"
+    # Persist tables merge on reload: stale hotspot auth entries
+    # survive kick/expiry unless flushed first (live lab proof).
+    pfctl -a titian -F Tables 2>/dev/null || true
     pfctl -a titian -f "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     if ! pfctl -s Running >/dev/null 2>&1; then pfctl -e 2>/dev/null || true; fi
     rm -f "$tmp"

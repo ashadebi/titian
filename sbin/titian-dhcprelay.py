@@ -86,7 +86,7 @@ def main():
     cfg = S.relay_cfg()
     if not cfg:
         print("dhcprelay: no config", file=sys.stderr)
-        return 2
+        return 0  # unconfigured: exit clean, unit must not restart-loop
     giaddr = iface_ip(cfg["interface"])
     if not giaddr:
         print("dhcprelay: interface %s has no IPv4 address"

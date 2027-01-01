@@ -154,6 +154,25 @@ def capture_linux(iface):
         yield frame
 
 
+def parse_bpf_buffer(data):
+    """Yield frames from one BPF read. Malformed headers (hdrlen or
+    caplen 0, or running past the buffer) stop parsing this buffer:
+    advancing by (0+0+3)&~3 forever / re-reading the same bytes is
+    the CPU-spin path on an idle or misconfigured interface."""
+    off = 0
+    while off + 18 <= len(data):
+        # struct bpf_hdr: timeval(16) caplen(4) datalen(4) hdrlen(2)
+        caplen, datalen, hdrlen = struct.unpack(
+            "IIH", data[off + 16:off + 26])
+        if hdrlen < 18 or caplen == 0 or off + hdrlen + caplen > len(data):
+            break
+        yield data[off + hdrlen:off + hdrlen + caplen]
+        step = (hdrlen + caplen + 3) & ~3
+        if step <= 0:
+            break
+        off += step
+
+
 def capture_freebsd(iface):
     import fcntl
     fd = None
@@ -174,21 +193,28 @@ def capture_freebsd(iface):
     res = fcntl.ioctl(fd, 0x40044266, buf, True)  # BIOCGBLEN
     blen = struct.unpack("I", res[:4])[0] or 32768
     os.set_blocking(fd, False)
+    empty_streak = 0
     while True:
         try:
             data = os.read(fd, blen)
         except BlockingIOError:
-            time.sleep(0.2)
+            data = b""
+        except OSError:
+            data = b""
+        if not data:
+            # Empty read / EAGAIN: back off instead of spinning.
+            empty_streak += 1
+            time.sleep(min(1.0, 0.05 * (2 ** min(empty_streak, 5))))
             yield None
             continue
-        off = 0
-        while off + 18 <= len(data):
-            # struct bpf_hdr: timeval(16) caplen(4) datalen(4) hdrlen(2)
-            caplen, datalen, hdrlen = struct.unpack(
-                "IIH", data[off + 16:off + 26])
-            frame = data[off + hdrlen:off + hdrlen + caplen]
+        empty_streak = 0
+        frames = list(parse_bpf_buffer(data))
+        if not frames:
+            time.sleep(0.05)
+            yield None
+            continue
+        for frame in frames:
             yield frame
-            off += (hdrlen + caplen + 3) & ~3
 
 
 def main():

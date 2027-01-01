@@ -120,7 +120,12 @@ if [ -x "$ROOT/sbin/titian-snmp.sh" ]; then
     "$ROOT/sbin/titian-snmp.sh" apply-all 2>/dev/null || true
 fi
 if [ -x "$ROOT/sbin/titian-hotspot.sh" ]; then
-    "$ROOT/sbin/titian-hotspot.sh" apply-all 2>/dev/null || true
+    # Loud on failure (missing interface etc.): log + stderr, but
+    # never fail boot. Silent 2>/dev/null hid a dead hotspot.
+    if ! "$ROOT/sbin/titian-hotspot.sh" apply-all >>/var/log/titian-hotspot-boot.log 2>&1; then
+        echo "WARNING: hotspot apply-all FAILED at boot - see /var/log/titian-hotspot-boot.log" >&2
+        echo "WARNING: hotspot apply-all FAILED at boot" >>/var/log/titian-hotspot-boot.log
+    fi
 fi
 if [ -x "$ROOT/sbin/titian-services.sh" ]; then
     "$ROOT/sbin/titian-services.sh" all apply-all 2>/dev/null || true

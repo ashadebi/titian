@@ -299,12 +299,38 @@ load_rc_config $name
 run_rc_command "$1"
 EOS
     chmod +x /usr/local/etc/rc.d/titian
+    # --- titian-api rc.d (FreeBSD) ---
+    # daemon(8) -P writes the SUPERVISOR pid; -p writes the child
+    # python pid, which rc.subr then rejects ("not running") because
+    # it compares the pidfile process against procname=daemon.
+    # procname is pinned for the same reason. Restart then stops the
+    # supervisor, which terminates the child - one instance only.
+    PYBIN=$(command -v python3.12 || command -v python3 || echo /usr/local/bin/python3.12)
+    cat > /usr/local/etc/rc.d/titian-api <<'EOS'
+#!/bin/sh
+# PROVIDE: titian_api
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+. /etc/rc.subr
+name="titian_api"
+rcvar="titian_api_enable"
+command="/usr/sbin/daemon"
+command_args="-f -P /var/run/titian-api.pid -o /var/log/titian-api.log __PYBIN__ /opt/titian/sbin/titian-api.py serve --config /usr/local/etc/titian-api.conf"
+pidfile="/var/run/titian-api.pid"
+procname="/usr/sbin/daemon"
+load_rc_config $name
+run_rc_command "$1"
+EOS
+    sed -i '' "s|__PYBIN__|$PYBIN|" /usr/local/etc/rc.d/titian-api 2>/dev/null || sed -i "s|__PYBIN__|$PYBIN|" /usr/local/etc/rc.d/titian-api
+    chmod +x /usr/local/etc/rc.d/titian-api
     if command -v sysrc >/dev/null 2>&1; then
         sysrc titian_enable=YES
+        sysrc titian_api_enable=YES
     # BIRD daemon: titian bird-view butuh birdc configure -> daemon harus jalan
     grep -q '^bird_enable=' /etc/rc.conf 2>/dev/null || echo 'bird_enable="YES"' >> /etc/rc.conf >/dev/null
     else
         grep -q '^titian_enable=' /etc/rc.conf 2>/dev/null || echo 'titian_enable="YES"' >> /etc/rc.conf
+        grep -q '^titian_api_enable=' /etc/rc.conf 2>/dev/null || echo 'titian_api_enable="YES"' >> /etc/rc.conf
     fi
     echo "-- titian rc script installed + enabled"
 else

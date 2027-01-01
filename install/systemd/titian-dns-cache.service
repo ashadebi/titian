@@ -2,10 +2,12 @@
 Description=Titian DNS cache (unbound)
 After=network-online.target
 Wants=network-online.target
+ConditionPathExists=/etc/unbound/titian-dns-cache.conf
 [Service]
 Type=simple
-ExecStart=/usr/sbin/unbound -c /etc/unbound/titian-dns-cache.conf -d
+ExecStart=/usr/bin/python3 /opt/titian/sbin/titian-services.py dns-cache-run
 Restart=on-failure
+RestartPreventExitStatus=2
 RestartSec=5
 [Install]
 WantedBy=multi-user.target

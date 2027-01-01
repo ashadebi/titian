@@ -7,6 +7,7 @@
 # boot) re-renders every Layer 2 rule; startup-config replay of
 # the canonical CLI lines rebuilds the same state after a restore.
 # POSIX-ish Python 3 stdlib only (Debian + FreeBSD).
+import contextlib
 import csv
 import hashlib
 import hmac
@@ -15,7 +16,10 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import subprocess
+import tempfile
+import threading
 os.environ["PATH"] = ("/usr/local/sbin:/usr/local/bin:/usr/sbin:"
                       "/usr/bin:/sbin:/bin:" + os.environ.get("PATH", ""))
 import sys
@@ -26,7 +30,9 @@ STATE_DIR = os.environ.get("TITIAN_STATE_DIR",
 IS_LINUX = sys.platform.startswith("linux")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 IFACE_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$")
-MAX_SUBSCRIBERS = 8192  # per profile; rendered 1 rule/subscriber/proto-class
+MAX_SUBSCRIBERS = 8192  # per profile; rendered 2 rules/subscriber
+MAX_TOTAL_SUBSCRIBERS = 16384  # all profiles: caps rendered rule count
+MAX_CGNAT_RULES = 2 * MAX_TOTAL_SUBSCRIBERS
 
 
 class L2Error(Exception):
@@ -46,14 +52,81 @@ def read_lines(name):
                 and not ln.lstrip().startswith("#")]
 
 
+def _atomic_write(path, data, mode=0o600):
+    """Unique O_EXCL temp created at its final mode (state files
+    hold community strings / hashes / RADIUS secret), fsync, then
+    rename. `data` is text or a callable taking the open file:
+    concurrent writers never share/clobber one fixed .tmp name,
+    and secret content is never briefly world-readable."""
+    if mode is None:
+        mode = 0o600
+    d = os.path.dirname(path) or "."
+    os.makedirs(d, exist_ok=True)
+    for _ in range(20):
+        tmp = os.path.join(d, ".%s.tmp-%s" % (
+            os.path.basename(path), secrets.token_hex(8)))
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise L2Error("cannot create temp file in %s" % d)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w") as f:
+            if callable(data):
+                data(f)
+            else:
+                f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def write_lines(name, lines):
+    _atomic_write(state_path(name),
+                  lambda f: [f.write(ln + "\n") for ln in lines],
+                  mode=0o600)
+
+
+_lock_state = threading.local()
+
+
+@contextlib.contextmanager
+def state_lock():
+    """Serialize netstate read-modify-write across processes
+    (portal threads, CLI, reaper). Reentrant within one thread.
+    Renderers must stay lock-free: fw_apply() re-enters this file
+    as a subprocess while a login holds the lock."""
+    depth = getattr(_lock_state, "depth", 0)
+    if depth:
+        _lock_state.depth = depth + 1
+        try:
+            yield
+        finally:
+            _lock_state.depth = depth
+        return
     os.makedirs(STATE_DIR, exist_ok=True)
-    p = state_path(name)
-    tmp = p + ".tmp"
-    with open(tmp, "w") as f:
-        for ln in lines:
-            f.write(ln + "\n")
-    os.replace(tmp, p)
+    fd = os.open(state_path(".titian-layer2.lock"),
+                 os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        _lock_state.depth = 1
+        try:
+            yield
+        finally:
+            _lock_state.depth = 0
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 def fw_apply():
@@ -159,8 +232,21 @@ def parse_range(s, what):
     return a, b
 
 
+def subscriber_count(net):
+    """Arithmetic count, no list: a /0 or /8 must be rejected in
+    O(1), not after materializing millions of host objects."""
+    if net.prefixlen >= 31:
+        return net.num_addresses
+    return net.num_addresses - 2
+
+
 def usable_hosts(net):
-    """Subscriber addresses: usable hosts; /31 both, /32 the one."""
+    """Subscriber addresses: usable hosts; /31 both, /32 the one.
+    Only call after subscriber_count() passed the cap."""
+    if subscriber_count(net) > MAX_SUBSCRIBERS:
+        raise L2Error("private pool %s has %d subscribers, max %d per "
+                      "profile (split the pool)"
+                      % (net, subscriber_count(net), MAX_SUBSCRIBERS))
     if net.prefixlen >= 31:
         return list(net)
     return list(net.hosts())
@@ -182,11 +268,12 @@ class CgnatProfile(object):
         self.port_lo, self.port_hi = int(m.group(1)), int(m.group(2))
         if not (1 <= self.port_lo <= self.port_hi <= 65535):
             raise L2Error("ports out of range 1-65535: %s" % ports)
-        self.subscribers = usable_hosts(self.private)
-        if len(self.subscribers) > MAX_SUBSCRIBERS:
+        self.n_subscribers = subscriber_count(self.private)
+        if self.n_subscribers > MAX_SUBSCRIBERS:
             raise L2Error("private pool %s has %d subscribers, max %d per "
                           "profile (split the pool)" % (private,
-                          len(self.subscribers), MAX_SUBSCRIBERS))
+                          self.n_subscribers, MAX_SUBSCRIBERS))
+        self.subscribers = usable_hosts(self.private)
         self.n_pub = int(self.pub_hi) - int(self.pub_lo) + 1
         if block == "auto":
             self.block = self._auto_block()
@@ -281,6 +368,12 @@ def cgnat_profiles():
         if len(t) != 14 or t[0] != "profile":
             raise L2Error("corrupt cgnat.profiles line: %s" % ln)
         out.append(CgnatProfile(t[1], t[3], t[5], t[7], t[9], t[11], t[13]))
+    total = sum(p.n_subscribers for p in out)
+    if total > MAX_TOTAL_SUBSCRIBERS:
+        raise L2Error("cgnat profiles total %d subscribers (%d rendered "
+                      "rules), max %d subscribers / %d rules - delete "
+                      "or split profiles" % (total, 2 * total,
+                      MAX_TOTAL_SUBSCRIBERS, MAX_CGNAT_RULES))
     return out
 
 
@@ -308,8 +401,16 @@ def cgnat_validate(new, existing):
                 new.private.broadcast_address):
         raise L2Error("public pool overlaps its own private pool %s"
                       % new.private)
+    total = new.n_subscribers + sum(p.n_subscribers for p in existing)
+    if total > MAX_TOTAL_SUBSCRIBERS:
+        raise L2Error("cgnat total would be %d subscribers (%d rendered "
+                      "rules), max %d subscribers / %d rules across all "
+                      "profiles - split or delete profiles first"
+                      % (total, 2 * total, MAX_TOTAL_SUBSCRIBERS,
+                         MAX_CGNAT_RULES))
     # Conflict with plain firewall NAT: an snat whose srcnet overlaps
-    # the subscriber pool would shadow/steal CGNAT traffic.
+    # the subscriber pool would shadow/steal CGNAT traffic; an snat
+    # target or dnat target inside either pool steals addresses.
     for ln in read_lines("firewall.rules"):
         t = ln.split()
         if len(t) == 4 and t[0] == "snat":
@@ -320,6 +421,58 @@ def cgnat_validate(new, existing):
             if src.overlaps(new.private):
                 raise L2Error("snat %s overlaps CGNAT private pool %s - "
                               "delete that snat first" % (ln, new.private))
+            try:
+                tgt = ipaddress.IPv4Address(t[2])
+            except ValueError:
+                tgt = None
+            if tgt is not None and new.pub_lo <= tgt <= new.pub_hi:
+                raise L2Error("snat target %s is inside CGNAT public "
+                              "pool %s-%s - delete that snat first"
+                              % (tgt, new.pub_lo, new.pub_hi))
+        elif len(t) == 6 and t[0] == "dnat":
+            try:
+                tgt = ipaddress.IPv4Address(t[4])
+            except ValueError:
+                continue
+            if tgt in new.private or new.pub_lo <= tgt <= new.pub_hi:
+                raise L2Error("dnat target %s is inside CGNAT pool "
+                              "(private %s / public %s-%s) - delete "
+                              "that dnat first" % (tgt, new.private,
+                              new.pub_lo, new.pub_hi))
+    # Overlap vs other known pools in state: hotspot subnet and
+    # BRAS PPPoE/IPoE pools (bras.conf sits beside netstate).
+    known = []
+    for ln in read_lines("hotspot.conf"):
+        t = ln.split()
+        if len(t) == 13 and t[0] == "server":
+            known.append(("hotspot subnet", t[4]))
+    bras_conf = os.path.join(os.path.dirname(STATE_DIR.rstrip("/")),
+                             "bras.conf")
+    try:
+        with open(bras_conf) as f:
+            for ln in f:
+                t = ln.split()
+                if len(t) == 3 and t[0] in ("pool", "ipoe-pool"):
+                    known.append(("bras %s" % t[0],
+                                  "%s-%s" % (t[1], t[2])))
+    except OSError:
+        pass
+    for what, spec in known:
+        try:
+            if "-" in spec and "/" not in spec:
+                lo, hi = parse_range(spec, what)
+            else:
+                net = ipaddress.IPv4Network(spec, strict=False)
+                lo, hi = net.network_address, net.broadcast_address
+        except (L2Error, ValueError):
+            continue
+        if _overlap(lo, hi, new.private.network_address,
+                    new.private.broadcast_address):
+            raise L2Error("%s %s overlaps CGNAT private pool %s"
+                          % (what, spec, new.private))
+        if _overlap(lo, hi, new.pub_lo, new.pub_hi):
+            raise L2Error("%s %s overlaps CGNAT public pool %s-%s"
+                          % (what, spec, new.pub_lo, new.pub_hi))
     return "new"
 
 
@@ -333,6 +486,11 @@ def cgnat_add(args):
     check_iface(new.out_if, "out")
     if new.in_if == new.out_if:
         raise L2Error("in and out interface must differ")
+    with state_lock():
+        return _cgnat_add_locked(new)
+
+
+def _cgnat_add_locked(new):
     existing = cgnat_profiles()
     if cgnat_validate(new, existing) == "exists":
         print("cgnat: profile already exists (not added again): %s"
@@ -360,6 +518,11 @@ def cgnat_del(args):
     # Resolve auto the same way creation did so the canonical line
     # matches even when the operator repeats `block auto`.
     victim = CgnatProfile(*args)
+    with state_lock():
+        return _cgnat_del_locked(victim)
+
+
+def _cgnat_del_locked(victim):
     old = read_lines("cgnat.profiles")
     if victim.canonical() not in old:
         print("cgnat: profile does not exist (nothing deleted): %s"
@@ -399,13 +562,28 @@ def cgnat_show(args):
                       a["public_ip"], a["port_lo"], a["port_hi"]))
 
 
+def _parse_lookup_port(s):
+    try:
+        port = int(s)
+    except (TypeError, ValueError):
+        raise L2Error("lookup port invalid: %s" % s)
+    if not 1 <= port <= 65535:
+        raise L2Error("lookup port out of range 1-65535: %s" % s)
+    return port
+
+
+def _parse_lookup_ip(s):
+    try:
+        return ipaddress.IPv4Address(s)
+    except ValueError:
+        raise L2Error("lookup public IP invalid: %s" % s)
+
+
 def cgnat_lookup(args):
     if len(args) != 2:
         raise L2Error("usage: show cgnat lookup <public-ip> <port>")
-    try:
-        port = int(args[1])
-    except ValueError:
-        raise L2Error("lookup port invalid: %s" % args[1])
+    port = _parse_lookup_port(args[1])
+    _parse_lookup_ip(args[0])
     for p in cgnat_profiles():
         hit = p.lookup(args[0], port)
         if hit:
@@ -448,12 +626,14 @@ def cgnat_json(args):
         else:
             raise L2Error("cgnat profile not found: %s" % args[1])
     elif what == "lookup" and len(args) == 3:
+        _parse_lookup_ip(args[1])
+        port = _parse_lookup_port(args[2])
         hit = None
         for p in profiles:
-            hit = p.lookup(args[1], int(args[2]))
+            hit = p.lookup(args[1], port)
             if hit:
                 break
-        data = {"public_ip": args[1], "port": int(args[2]),
+        data = {"public_ip": args[1], "port": port,
                 "allocation": hit}
     elif what == "export" and len(args) == 2:
         for p in profiles:
@@ -627,10 +807,11 @@ def snmp_apply():
     if os.path.isfile(path) and not os.path.isfile(path + ".titian-bak"):
         import shutil
         shutil.copyfile(path, path + ".titian-bak")
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    tmp = "%s.tmp-%s" % (path, secrets.token_hex(8))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.fchmod(fd, 0o600)  # contains community strings
+    with os.fdopen(fd, "w") as f:
         f.write(snmp_render_conf(st))
-    os.chmod(tmp, 0o600)  # contains community strings
     if not IS_LINUX:
         # FreeBSD net-snmp drops to user snmpd and must read the
         # config; root-owned 600 is silently ignored there (lab
@@ -675,6 +856,11 @@ def _rc_conf_enable(key):
 
 
 def _snmp_mutate(new_lines):
+    with state_lock():
+        return _snmp_mutate_locked(new_lines)
+
+
+def _snmp_mutate_locked(new_lines):
     old = read_lines("snmp.conf")
     write_lines("snmp.conf", new_lines)
     try:
@@ -941,11 +1127,9 @@ def _write_secrets(sec):
         r = sec["radius"]
         lines.append("radius %s port %d secret %s"
                      % (r["server"], r["port"], r["secret"]))
-    write_lines("hotspot-secrets.conf", lines)
-    try:
-        os.chmod(state_path("hotspot-secrets.conf"), 0o600)
-    except OSError:
-        pass
+    _atomic_write(state_path("hotspot-secrets.conf"),
+                  lambda f: [f.write(ln + "\n") for ln in lines],
+                  mode=0o600)
 
 
 def _hash_secret(salt, value):
@@ -965,12 +1149,10 @@ def hotspot_sessions():
 
 
 def _write_sessions(sessions):
-    os.makedirs(STATE_DIR, exist_ok=True)
-    p = state_path("hotspot-sessions.json")
-    tmp = p + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(sessions, f, indent=1, sort_keys=True)
-    os.replace(tmp, p)
+    _atomic_write(state_path("hotspot-sessions.json"),
+                  lambda f: json.dump(sessions, f, indent=1,
+                                      sort_keys=True),
+                  mode=0o600)
 
 
 def _session_expired(sess, now=None):
@@ -983,17 +1165,48 @@ def _session_expired(sess, now=None):
     return None
 
 
+def _live_sessions(now=None):
+    """Unexpired sessions, read-only. Renderers use this: they run
+    inside fw_apply() while a login may hold state_lock, so they
+    must never lock, write, or send accounting."""
+    now = now or time.time()
+    return [s for s in hotspot_sessions()
+            if not _session_expired(s, now)]
+
+
 def hotspot_prune_sessions(now=None):
     """Drop expired/idle sessions; return (kept, dropped)."""
     now = now or time.time()
-    kept, dropped = [], []
-    for s in hotspot_sessions():
-        (dropped if _session_expired(s, now) else kept).append(s)
-    if dropped:
-        _write_sessions(kept)
-        for _s in dropped:
-            radius_acct(_s, "stop")
+    with state_lock():
+        kept, dropped = [], []
+        for s in hotspot_sessions():
+            (dropped if _session_expired(s, now) else kept).append(s)
+        if dropped:
+            _write_sessions(kept)
+    for _s in dropped:
+        radius_acct(_s, "stop")
     return kept, dropped
+
+
+def hotspot_touch(session_id, now=None):
+    """Refresh last_seen under lock (portal status page / reaper)."""
+    with state_lock():
+        sessions = hotspot_sessions()
+        for s in sessions:
+            if s["id"] == session_id:
+                s["last_seen"] = int(now or time.time())
+        _write_sessions(sessions)
+
+
+def hotspot_refresh_last_seen(session_ids, now=None):
+    if not session_ids:
+        return
+    with state_lock():
+        sessions = hotspot_sessions()
+        for s in sessions:
+            if s["id"] in session_ids:
+                s["last_seen"] = int(now or time.time())
+        _write_sessions(sessions)
 
 
 # --- RADIUS PAP client (own implementation, RFC 2865) ---
@@ -1047,14 +1260,26 @@ def radius_auth(server, port, secret, username, password, client_ip,
     packet = packet[:-16] + ma
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(timeout)
+    data = None
     try:
-        sock.sendto(packet, (server, port))
-        data, _ = sock.recvfrom(4096)
+        # Retransmit the identical packet (same Identifier +
+        # Request Authenticator) on timeout, RFC 2865 style: one
+        # lost UDP datagram must not fail the login.
+        for _attempt in range(3):
+            sock.sendto(packet, (server, port))
+            try:
+                data, _ = sock.recvfrom(4096)
+                break
+            except socket.timeout:
+                continue
     except OSError as e:
         raise L2Error("RADIUS server %s:%d unreachable: %s"
                       % (server, port, e))
     finally:
         sock.close()
+    if data is None:
+        raise L2Error("RADIUS server %s:%d unreachable: no reply "
+                      "after 3 attempts" % (server, port))
     if len(data) < 20:
         raise L2Error("RADIUS reply too short")
     code, rident, length = struct.unpack(">BBH", data[:4])
@@ -1196,8 +1421,9 @@ def hotspot_authenticate(username, password, voucher, client_ip,
         if v["used_by"] not in ("-", client_mac or "-"):
             raise L2Error("voucher sudah dipakai perangkat lain")
         profile_name, auth_kind, display = v["profile"], "voucher", "voucher"
-        v["used_by"] = client_mac or "-"
-        _write_secrets(sec)
+        # NOT consumed here: hotspot_login claims it atomically
+        # under state_lock and rolls the claim back if fw_apply
+        # fails, so a failed login never burns a voucher.
     elif username:
         display = username
         local = sec["users"].get(username)
@@ -1226,8 +1452,11 @@ def hotspot_authenticate(username, password, voucher, client_ip,
     now = int(time.time())
     session_seconds = overrides.get("session_seconds") \
         or prof["session_seconds"]
-    return {"id": hashlib.sha256(("%s|%s|%d" % (client_ip, client_mac,
-            now)).encode()).hexdigest()[:12],
+    return {"id": hashlib.sha256(("%s|%s|%d|%s" % (client_ip,
+            client_mac, now, os.urandom(8).hex())).encode()
+            ).hexdigest()[:12],
+            "_voucher_hash": (_hash_secret("voucher", voucher)
+                              if voucher else None),
             "user": display, "ip": client_ip, "mac": client_mac or "",
             "profile": profile_name, "auth": auth_kind,
             "download_kbps": overrides.get("download_kbps")
@@ -1243,51 +1472,86 @@ def hotspot_authenticate(username, password, voucher, client_ip,
 def hotspot_login(username, password, voucher, client_ip, client_mac):
     sess = hotspot_authenticate(username, password, voucher,
                                 client_ip, client_mac)
-    kept, _ = hotspot_prune_sessions()
-    # One session per IP+MAC: re-login replaces the old session.
-    kept = [s for s in kept
-            if not (s["ip"] == client_ip and s.get("mac") == sess["mac"])]
-    kept.append(sess)
-    _write_sessions(kept)
-    try:
-        fw_apply()
-    except L2Error:
-        _write_sessions([s for s in kept if s["id"] != sess["id"]])
-        raise
+    voucher_hash = sess.pop("_voucher_hash", None)
+    hotspot_prune_sessions()
+    with state_lock():
+        prev_used_by = None
+        if voucher_hash:
+            sec = _hotspot_secrets()
+            v = sec["vouchers"].get(voucher_hash)
+            if not v:
+                raise L2Error("voucher tidak dikenal")
+            if v["used_by"] not in ("-", client_mac or "-"):
+                raise L2Error("voucher sudah dipakai perangkat lain")
+            prev_used_by = v["used_by"]
+            v["used_by"] = client_mac or "-"
+            _write_secrets(sec)
+        kept = [x for x in hotspot_sessions()
+                if not (x["ip"] == client_ip
+                        and x.get("mac") == sess["mac"])]
+        kept.append(sess)
+        _write_sessions(kept)
+        try:
+            fw_apply()
+        except L2Error:
+            # Roll back session AND voucher claim: the voucher is
+            # only consumed once the firewall actually applied.
+            _write_sessions([x for x in hotspot_sessions()
+                             if x["id"] != sess["id"]])
+            if voucher_hash:
+                sec = _hotspot_secrets()
+                v = sec["vouchers"].get(voucher_hash)
+                if v and v["used_by"] == (client_mac or "-"):
+                    v["used_by"] = prev_used_by
+                    _write_secrets(sec)
+            raise
     radius_acct(sess, "start")
     return sess
 
 
 def hotspot_kick(ip):
-    kept, _ = hotspot_prune_sessions()
-    victim = [s for s in kept if s["ip"] == ip]
-    if not victim:
-        return None
-    _write_sessions([s for s in kept if s["ip"] != ip])
-    try:
-        fw_apply()
-    except L2Error:
-        _write_sessions(kept)
-        raise
+    hotspot_prune_sessions()
+    with state_lock():
+        kept = hotspot_sessions()
+        victim = [x for x in kept if x["ip"] == ip]
+        if not victim:
+            return None
+        _write_sessions([x for x in kept if x["ip"] != ip])
+        try:
+            fw_apply()
+        except L2Error:
+            _write_sessions(kept)
+            raise
     radius_acct(victim[0], "stop")
     return victim[0]
 
 
 def hotspot_logout(ip, mac):
-    kept = hotspot_sessions()
-    rest = [s for s in kept
-            if not (s["ip"] == ip and (not mac or s.get("mac") == mac))]
-    if len(rest) == len(kept):
-        return False
-    _write_sessions(rest)
-    fw_apply()
-    for _s in kept:
-        if _s not in rest:
-            radius_acct(_s, "stop")
+    with state_lock():
+        kept = hotspot_sessions()
+        rest = [x for x in kept
+                if not (x["ip"] == ip
+                        and (not mac or x.get("mac") == mac))]
+        if len(rest) == len(kept):
+            return False
+        dropped = [x for x in kept if x not in rest]
+        _write_sessions(rest)
+        try:
+            fw_apply()
+        except L2Error:
+            _write_sessions(kept)
+            raise
+    for _s in dropped:
+        radius_acct(_s, "stop")
     return True
 
 
 def _hotspot_mutate(new_lines):
+    with state_lock():
+        return _hotspot_mutate_locked(new_lines)
+
+
+def _hotspot_mutate_locked(new_lines):
     old = read_lines("hotspot.conf")
     write_lines("hotspot.conf", new_lines)
     try:
@@ -1409,6 +1673,11 @@ def hotspot_del_walled(args):
 
 
 def hotspot_add_user(args):
+    with state_lock():
+        return _hotspot_add_user_locked(args)
+
+
+def _hotspot_add_user_locked(args):
     # name password profile - password never printed/stored plain.
     if len(args) != 3 or not NAME_RE.match(args[0]):
         raise L2Error("usage: hotspot user <name> <password> <profile>")
@@ -1423,6 +1692,11 @@ def hotspot_add_user(args):
 
 
 def hotspot_del_user(args):
+    with state_lock():
+        return _hotspot_del_user_locked(args)
+
+
+def _hotspot_del_user_locked(args):
     sec = _hotspot_secrets()
     if not args or args[0] not in sec["users"]:
         print("hotspot: user does not exist (nothing deleted)")
@@ -1433,6 +1707,11 @@ def hotspot_del_user(args):
 
 
 def hotspot_add_voucher(args):
+    with state_lock():
+        return _hotspot_add_voucher_locked(args)
+
+
+def _hotspot_add_voucher_locked(args):
     if len(args) != 2:
         raise L2Error("usage: hotspot voucher <code> <profile>")
     if args[1] not in hotspot_state()["profiles"]:
@@ -1445,6 +1724,11 @@ def hotspot_add_voucher(args):
 
 
 def hotspot_del_voucher(args):
+    with state_lock():
+        return _hotspot_del_voucher_locked(args)
+
+
+def _hotspot_del_voucher_locked(args):
     sec = _hotspot_secrets()
     key = _hash_secret("voucher", args[0]) if args else ""
     if key not in sec["vouchers"]:
@@ -1456,6 +1740,11 @@ def hotspot_del_voucher(args):
 
 
 def hotspot_set_radius(args):
+    with state_lock():
+        return _hotspot_set_radius_locked(args)
+
+
+def _hotspot_set_radius_locked(args):
     # server port secret - secret never printed, not in startup-config.
     if len(args) != 3:
         raise L2Error("usage: hotspot radius <server-ip> <port> <secret>")
@@ -1474,6 +1763,11 @@ def hotspot_set_radius(args):
 
 
 def hotspot_del_radius(args):
+    with state_lock():
+        return _hotspot_del_radius_locked(args)
+
+
+def _hotspot_del_radius_locked(args):
     sec = _hotspot_secrets()
     sec["radius"] = None
     _write_secrets(sec)
@@ -1530,6 +1824,14 @@ def hotspot_apply():
     if not st["profiles"]:
         raise L2Error("hotspot enable needs at least one profile")
     srv = st["server"]
+    # Loud, not silent: a vanished server interface (epair/veth not
+    # recreated at boot, renamed NIC) used to apply "successfully"
+    # with no gateway address, no DHCP and a portal nobody reaches.
+    if not iface_exists(srv["interface"]):
+        raise L2Error("hotspot interface %s does not exist - hotspot "
+                      "NOT applied (recreate the interface or fix "
+                      "'hotspot server interface ...', then enable "
+                      "again)" % srv["interface"])
     ensure_forwarding()
     hotspot_prune_sessions()
     if os.environ.get("TITIAN_SKIP_SERVICE") == "1":
@@ -1545,18 +1847,32 @@ def hotspot_apply():
     # Gateway address on the hotspot interface (idempotent).
     net = ipaddress.IPv4Network(srv["subnet"])
     if IS_LINUX:
-        subprocess.run(["ip", "addr", "add",
-                        "%s/%d" % (srv["gateway"], net.prefixlen),
-                        "dev", srv["interface"]],
-                       capture_output=True)
-        subprocess.run(["ip", "link", "set", srv["interface"], "up"],
-                       capture_output=True)
+        p = subprocess.run(["ip", "addr", "add",
+                            "%s/%d" % (srv["gateway"], net.prefixlen),
+                            "dev", srv["interface"]],
+                           capture_output=True, text=True)
+        if p.returncode != 0 and "File exists" not in (p.stderr or "") \
+                and "Address already assigned" not in (p.stderr or ""):
+            raise L2Error("hotspot gateway %s add on %s FAILED: %s"
+                          % (srv["gateway"], srv["interface"],
+                             (p.stderr or "").strip().split("\n")[0]))
+        p = subprocess.run(["ip", "link", "set", srv["interface"],
+                            "up"], capture_output=True, text=True)
+        if p.returncode != 0:
+            raise L2Error("hotspot interface %s up FAILED: %s"
+                          % (srv["interface"],
+                             (p.stderr or "").strip().split("\n")[0]))
         conf = "/etc/dnsmasq.d/titian-hotspot.conf"
         os.makedirs("/etc/dnsmasq.d", exist_ok=True)
     else:
-        subprocess.run(["ifconfig", srv["interface"], "inet",
-                        srv["gateway"], "netmask", str(net.netmask),
-                        "alias"], capture_output=True)
+        p = subprocess.run(["ifconfig", srv["interface"], "inet",
+                            srv["gateway"], "netmask",
+                            str(net.netmask), "alias"],
+                           capture_output=True, text=True)
+        if p.returncode != 0 and "File exists" not in (p.stderr or ""):
+            raise L2Error("hotspot gateway %s alias on %s FAILED: %s"
+                          % (srv["gateway"], srv["interface"],
+                             (p.stderr or "").strip().split("\n")[0]))
         # FreeBSD rc.d runs dnsmasq -C /usr/local/etc/dnsmasq.conf
         # and that file has no conf-dir by default, so a drop-in in
         # dnsmasq.d/ is silently ignored (lab 2026-12-31). Write
@@ -1646,6 +1962,11 @@ def hotspot_enable(args):
 
 
 def hotspot_disable(args):
+    with state_lock():
+        return _hotspot_disable_locked(args)
+
+
+def _hotspot_disable_locked(args):
     lines = read_lines("hotspot.conf")
     if "enable" not in lines:
         print("hotspot: already disabled")
@@ -1675,7 +1996,13 @@ def hotspot_status_data():
     st = hotspot_state()
     kept, _ = hotspot_prune_sessions()
     sec = _hotspot_secrets()
+    srv = st["server"]
+    warning = None
+    if st["enabled"] and srv and not iface_exists(srv["interface"]):
+        warning = ("hotspot interface %s does not exist - hotspot "
+                   "is NOT serving clients" % srv["interface"])
     return {"enabled": st["enabled"], "server": st["server"],
+            "warning": warning,
             "profiles": [st["profiles"][k] for k in sorted(st["profiles"])],
             "walled_domains": st["walled"],
             "radius": st["radius"],
@@ -1702,6 +2029,8 @@ def hotspot_show(args):
     d = hotspot_status_data()
     srv = d["server"]
     print("hotspot: %s" % ("enabled" if d["enabled"] else "disabled"))
+    if d.get("warning"):
+        print("  WARNING: %s" % d["warning"])
     if srv:
         print("  server interface %s subnet %s gateway %s pool %s "
               "dns %s uplink %s portal http://%s:%d/"
@@ -1765,7 +2094,7 @@ def _hotspot_nft(chain):
     if not st["enabled"] or not st["server"]:
         return []
     srv = st["server"]
-    kept, _ = hotspot_prune_sessions()
+    kept = _live_sessions()
     gw, subnet, iface, uplink = (srv["gateway"], srv["subnet"],
                                  srv["interface"], srv["uplink"])
     lines = []
@@ -1780,12 +2109,26 @@ def _hotspot_nft(chain):
     if chain == "sets":
         lines.append("add set inet titian hotspot_auth "
                      "{ type ipv4_addr . ether_addr; flags timeout; }")
+        # nft flush table does NOT clear set elements: without this,
+        # a kicked/expired client's element (and transit) survives
+        # until its timeout (live lab proof 2027-01-01).
+        lines.append("flush set inet titian hotspot_auth")
         now = int(time.time())
         for s in kept:
             if MAC_RE.match(s.get("mac") or ""):
-                timeout = ""
+                # Element timeout is the captive expiry gate: the
+                # forward accept below matches this set, so transit
+                # stops at min(session expiry, idle deadline) even
+                # if no fw rebuild/reaper runs again. The portal
+                # reaper re-applies on traffic to extend idle.
+                deadlines = []
                 if s.get("expires"):
-                    timeout = " timeout %ds" % max(1, s["expires"] - now)
+                    deadlines.append(s["expires"])
+                if s.get("idle_seconds"):
+                    deadlines.append(s.get("last_seen", now)
+                                     + s["idle_seconds"])
+                timeout = (" timeout %ds" % max(1, min(deadlines) - now)
+                           if deadlines else "")
                 lines.append("add element inet titian hotspot_auth "
                              "{ %s . %s%s }" % (s["ip"], s["mac"], timeout))
     elif chain == "input":
@@ -1835,13 +2178,27 @@ def _hotspot_nft(chain):
                     'comment "hotspot-%s-down"'
                     % (uplink, iface, s["ip"],
                        max(1, s["download_kbps"] // 8), s["id"]))
-            lines.append(
-                'add rule inet titian forward iif "%s" oif "%s" '
-                'ip saddr %s%s accept comment "hotspot-%s"'
-                % (iface, uplink, s["ip"], bind, s["id"]))
-            lines.append(
-                'add rule inet titian forward iif "%s" oif "%s" '
-                'ip daddr %s accept' % (uplink, iface, s["ip"]))
+            if not bind:
+                # No MAC known: cannot use the auth set, fall back
+                # to a plain per-IP accept (reaper rebuild expires
+                # it; documented weaker path).
+                lines.append(
+                    'add rule inet titian forward iif "%s" oif "%s" '
+                    'ip saddr %s accept comment "hotspot-%s"'
+                    % (iface, uplink, s["ip"], s["id"]))
+                lines.append(
+                    'add rule inet titian forward iif "%s" oif "%s" '
+                    'ip daddr %s accept' % (uplink, iface, s["ip"]))
+        # MAC-bound sessions: accept only while the auth-set element
+        # lives (its timeout = session/idle deadline, see "sets").
+        lines.append(
+            'add rule inet titian forward iif "%s" oif "%s" '
+            'ip saddr . ether saddr @hotspot_auth accept'
+            % (iface, uplink))
+        lines.append(
+            'add rule inet titian forward iif "%s" oif "%s" '
+            'ip daddr . ether daddr @hotspot_auth accept'
+            % (uplink, iface))
         # Everyone else on the subnet: no transit.
         lines.append('add rule inet titian forward iif "%s" '
                      'ip saddr %s drop' % (iface, subnet))
@@ -1853,7 +2210,7 @@ def _hotspot_pf(kind):
     if not st["enabled"] or not st["server"]:
         return []
     srv = st["server"]
-    kept, _ = hotspot_prune_sessions()
+    kept = _live_sessions()
     gw, subnet, iface, uplink = (srv["gateway"], srv["subnet"],
                                  srv["interface"], srv["uplink"])
     lines = []

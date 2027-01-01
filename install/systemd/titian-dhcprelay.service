@@ -6,6 +6,7 @@ Wants=network-online.target
 Type=simple
 ExecStart=/usr/bin/python3 /opt/titian/sbin/titian-dhcprelay.py
 Restart=on-failure
+RestartPreventExitStatus=2
 RestartSec=5
 [Install]
 WantedBy=multi-user.target
