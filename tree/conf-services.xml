@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CLISH_MODULE xmlns="http://clish.sourceforge.net/XMLSchema"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://clish.sourceforge.net/XMLSchema
+                        http://clish.sourceforge.net/XMLSchema/clish.xsd">
+<!-- Layer 2 remaining services: DHCP relay, DNS cache, DHCPv6-PD,
+     IPv6 firewall, WireGuard, VRRP/CARP, flow export, cloud seed.
+     Canonical lines replayed from startup-config; state in
+     netstate/services.conf; helper titian-services.py. -->
+
+<VIEW name="configure-view">
+    <COMMAND name="dhcp-relay" help="DHCP relay with Option 82 circuit/remote ID" view="configure-dhcp-relay-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="dns-cache" help="DNS cache (unbound forwarder with ACL)" view="configure-dns-cache-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="dhcpv6" help="DHCPv6 prefix delegation (IA_PD)" view="configure-dhcpv6-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="firewall6" help="IPv6 firewall filter (nft ip6 / pf inet6)" view="configure-firewall6-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="wireguard" help="WireGuard VPN (site-to-site / remote access)" view="configure-wireguard-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="vrrp" help="VRRP (Linux keepalived) / CARP (FreeBSD, not wire-compatible)" view="configure-vrrp-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="flow" help="NetFlow/IPFIX export (softflowd)" view="configure-flow-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+    <COMMAND name="cloud" help="Cloud-init seed (hostname/mgmt for fresh image)" view="configure-cloud-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="enable-view">
+    <COMMAND name="show dhcp-relay" help="DHCP relay with Option 82 circuit/remote ID status">
+        <ACTION>${RT_SBIN}/titian-services.sh dhcp-relay show</ACTION>
+    </COMMAND>
+    <COMMAND name="show dns-cache" help="DNS cache (unbound forwarder with ACL) status">
+        <ACTION>${RT_SBIN}/titian-services.sh dns-cache show</ACTION>
+    </COMMAND>
+    <COMMAND name="show dhcpv6" help="DHCPv6 prefix delegation (IA_PD) status">
+        <ACTION>${RT_SBIN}/titian-services.sh dhcpv6 show</ACTION>
+    </COMMAND>
+    <COMMAND name="show firewall6" help="IPv6 firewall filter (nft ip6 / pf inet6) status">
+        <ACTION>${RT_SBIN}/titian-services.sh firewall6 show</ACTION>
+    </COMMAND>
+    <COMMAND name="show wireguard" help="WireGuard VPN (site-to-site / remote access) status">
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard show</ACTION>
+    </COMMAND>
+    <COMMAND name="show vrrp" help="VRRP (Linux keepalived) / CARP (FreeBSD, not wire-compatible) status">
+        <ACTION>${RT_SBIN}/titian-services.sh vrrp show</ACTION>
+    </COMMAND>
+    <COMMAND name="show flow" help="NetFlow/IPFIX export (softflowd) status">
+        <ACTION>${RT_SBIN}/titian-services.sh flow show</ACTION>
+    </COMMAND>
+    <COMMAND name="show cloud" help="Cloud-init seed (hostname/mgmt for fresh image) status">
+        <ACTION>${RT_SBIN}/titian-services.sh cloud show</ACTION>
+    </COMMAND>
+    <COMMAND name="show update" help="Atomic update status and rollback availability">
+        <ACTION>${RT_SBIN}/titian-update.sh show</ACTION>
+    </COMMAND>
+    <COMMAND name="show services" help="All Layer 2 services status">
+        <ACTION>${RT_SBIN}/titian-services.sh all</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-dhcp-relay-view" prompt="${SYSTEM_NAME}(config-dhcp-relay)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="server" help="DHCP relay with Option 82 circuit/remote ID">
+        <PARAM name="ip" help="DHCP server IPv4" ptype="IP_ADDR"/>
+        <PARAM name="iface" help="client-side interface" ptype="IFACE_SYS"/>
+        <PARAM name="circuit" help="Option 82 circuit-id" ptype="L2_TOKEN"/>
+        <PARAM name="remote" help="Option 82 remote-id" ptype="L2_TOKEN"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcp-relay server ${ip} ${iface} ${circuit} ${remote}</ACTION>
+    </COMMAND>
+    <COMMAND name="no server" help="DHCP relay with Option 82 circuit/remote ID">
+        <PARAM name="ip" help="DHCP server IPv4" ptype="IP_ADDR"/>
+        <PARAM name="iface" help="client-side interface" ptype="IFACE_SYS"/>
+        <PARAM name="circuit" help="Option 82 circuit-id" ptype="L2_TOKEN"/>
+        <PARAM name="remote" help="Option 82 remote-id" ptype="L2_TOKEN"/>
+        <CONFIG operation="unset" pattern="^server ${ip} ${iface} ${circuit} ${remote}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcp-relay no-server ${ip} ${iface} ${circuit} ${remote}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable dhcp-relay">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcp-relay enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable dhcp-relay">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcp-relay disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-dns-cache-view" prompt="${SYSTEM_NAME}(config-dns-cache)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="listen" help="DNS cache (unbound forwarder with ACL)">
+        <PARAM name="ip" help="listen IPv4" ptype="IP_ADDR"/>
+        <PARAM name="upstream" help="upstream resolver" ptype="IP_ADDR"/>
+        <PARAM name="cache" help="cache size MB" ptype="UINT"/>
+        <PARAM name="allow" help="allowed client CIDR" ptype="IP_ADDR_MASK"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dns-cache listen ${ip} ${upstream} ${cache} ${allow}</ACTION>
+    </COMMAND>
+    <COMMAND name="no listen" help="DNS cache (unbound forwarder with ACL)">
+        <PARAM name="ip" help="listen IPv4" ptype="IP_ADDR"/>
+        <PARAM name="upstream" help="upstream resolver" ptype="IP_ADDR"/>
+        <PARAM name="cache" help="cache size MB" ptype="UINT"/>
+        <PARAM name="allow" help="allowed client CIDR" ptype="IP_ADDR_MASK"/>
+        <CONFIG operation="unset" pattern="^listen ${ip} ${upstream} ${cache} ${allow}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dns-cache no-listen ${ip} ${upstream} ${cache} ${allow}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable dns-cache">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dns-cache enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable dns-cache">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dns-cache disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-dhcpv6-view" prompt="${SYSTEM_NAME}(config-dhcpv6)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="pool" help="DHCPv6 prefix delegation (IA_PD)">
+        <PARAM name="pool" help="delegation pool prefix ex 2001:db8:100::/48" ptype="STRING"/>
+        <PARAM name="delegate" help="delegated prefix length ex 56" ptype="UINT"/>
+        <PARAM name="iface" help="client interface" ptype="IFACE_SYS"/>
+        <PARAM name="dns" help="DNS IPv6 address" ptype="STRING"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcpv6 pool ${pool} ${delegate} ${iface} ${dns}</ACTION>
+    </COMMAND>
+    <COMMAND name="no pool" help="DHCPv6 prefix delegation (IA_PD)">
+        <PARAM name="pool" help="delegation pool prefix ex 2001:db8:100::/48" ptype="STRING"/>
+        <PARAM name="delegate" help="delegated prefix length ex 56" ptype="UINT"/>
+        <PARAM name="iface" help="client interface" ptype="IFACE_SYS"/>
+        <PARAM name="dns" help="DNS IPv6 address" ptype="STRING"/>
+        <CONFIG operation="unset" pattern="^pool ${pool} ${delegate} ${iface} ${dns}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcpv6 no-pool ${pool} ${delegate} ${iface} ${dns}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable dhcpv6">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcpv6 enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable dhcpv6">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh dhcpv6 disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-firewall6-view" prompt="${SYSTEM_NAME}(config-firewall6)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="filter" help="IPv6 firewall filter (nft ip6 / pf inet6)">
+        <PARAM name="chain" help="forward|input|output" ptype="FW_CHAIN"/>
+        <PARAM name="act" help="permit|deny" ptype="FW_ACTION"/>
+        <PARAM name="proto" help="tcp|udp|icmpv6|all" ptype="STRING"/>
+        <PARAM name="src" help="source CIDR6 or any" ptype="STRING"/>
+        <PARAM name="dst" help="destination CIDR6 or any" ptype="STRING"/>
+        <PARAM name="iif" help="in interface or any" ptype="FW_IFACE_OR_ANY"/>
+        <PARAM name="oif" help="out interface or any" ptype="FW_IFACE_OR_ANY"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh firewall6 filter ${chain} ${act} ${proto} ${src} ${dst} ${iif} ${oif}</ACTION>
+    </COMMAND>
+    <COMMAND name="no filter" help="IPv6 firewall filter (nft ip6 / pf inet6)">
+        <PARAM name="chain" help="forward|input|output" ptype="FW_CHAIN"/>
+        <PARAM name="act" help="permit|deny" ptype="FW_ACTION"/>
+        <PARAM name="proto" help="tcp|udp|icmpv6|all" ptype="STRING"/>
+        <PARAM name="src" help="source CIDR6 or any" ptype="STRING"/>
+        <PARAM name="dst" help="destination CIDR6 or any" ptype="STRING"/>
+        <PARAM name="iif" help="in interface or any" ptype="FW_IFACE_OR_ANY"/>
+        <PARAM name="oif" help="out interface or any" ptype="FW_IFACE_OR_ANY"/>
+        <CONFIG operation="unset" pattern="^filter ${chain} ${act} ${proto} ${src} ${dst} ${iif} ${oif}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh firewall6 no-filter ${chain} ${act} ${proto} ${src} ${dst} ${iif} ${oif}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable firewall6">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh firewall6 enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable firewall6">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh firewall6 disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-wireguard-view" prompt="${SYSTEM_NAME}(config-wireguard)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="interface" help="WireGuard VPN (site-to-site / remote access)">
+        <PARAM name="name" help="wgN" ptype="L2_TOKEN"/>
+        <PARAM name="addr" help="tunnel address CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="port" help="listen UDP port" ptype="UINT"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard interface ${name} ${addr} ${port}</ACTION>
+    </COMMAND>
+    <COMMAND name="no interface" help="WireGuard VPN (site-to-site / remote access)">
+        <PARAM name="name" help="wgN" ptype="L2_TOKEN"/>
+        <PARAM name="addr" help="tunnel address CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="port" help="listen UDP port" ptype="UINT"/>
+        <CONFIG operation="unset" pattern="^interface ${name} ${addr} ${port}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard no-interface ${name} ${addr} ${port}</ACTION>
+    </COMMAND>
+    <COMMAND name="peer" help="WireGuard VPN (site-to-site / remote access)">
+        <PARAM name="name" help="wgN" ptype="L2_TOKEN"/>
+        <PARAM name="pub" help="peer public key" ptype="STRING"/>
+        <PARAM name="endpoint" help="endpoint ip:port or none" ptype="STRING"/>
+        <PARAM name="allowed" help="allowed-ips CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="keep" help="persistent keepalive seconds" ptype="UINT"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard peer ${name} ${pub} ${endpoint} ${allowed} ${keep}</ACTION>
+    </COMMAND>
+    <COMMAND name="no peer" help="WireGuard VPN (site-to-site / remote access)">
+        <PARAM name="name" help="wgN" ptype="L2_TOKEN"/>
+        <PARAM name="pub" help="peer public key" ptype="STRING"/>
+        <PARAM name="endpoint" help="endpoint ip:port or none" ptype="STRING"/>
+        <PARAM name="allowed" help="allowed-ips CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="keep" help="persistent keepalive seconds" ptype="UINT"/>
+        <CONFIG operation="unset" pattern="^peer ${name} ${pub} ${endpoint} ${allowed} ${keep}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard no-peer ${name} ${pub} ${endpoint} ${allowed} ${keep}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable wireguard">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable wireguard">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh wireguard disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-vrrp-view" prompt="${SYSTEM_NAME}(config-vrrp)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="group" help="VRRP (Linux keepalived) / CARP (FreeBSD, not wire-compatible)">
+        <PARAM name="gid" help="group/vhid 1-255" ptype="UINT"/>
+        <PARAM name="iface" help="interface" ptype="IFACE_SYS"/>
+        <PARAM name="vip" help="virtual IP CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="prio" help="priority 1-254" ptype="UINT"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh vrrp group ${gid} ${iface} ${vip} ${prio}</ACTION>
+    </COMMAND>
+    <COMMAND name="no group" help="VRRP (Linux keepalived) / CARP (FreeBSD, not wire-compatible)">
+        <PARAM name="gid" help="group/vhid 1-255" ptype="UINT"/>
+        <PARAM name="iface" help="interface" ptype="IFACE_SYS"/>
+        <PARAM name="vip" help="virtual IP CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="prio" help="priority 1-254" ptype="UINT"/>
+        <CONFIG operation="unset" pattern="^group ${gid} ${iface} ${vip} ${prio}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh vrrp no-group ${gid} ${iface} ${vip} ${prio}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable vrrp">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh vrrp enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable vrrp">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh vrrp disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-flow-view" prompt="${SYSTEM_NAME}(config-flow)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="exporter" help="NetFlow/IPFIX export (softflowd)">
+        <PARAM name="ip" help="collector IPv4" ptype="IP_ADDR"/>
+        <PARAM name="port" help="collector UDP port" ptype="UINT"/>
+        <PARAM name="ver" help="5|9|ipfix" ptype="STRING"/>
+        <PARAM name="iface" help="export interface" ptype="IFACE_SYS"/>
+        <PARAM name="sampling" help="sampling 1-in-N" ptype="UINT"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh flow exporter ${ip} ${port} ${ver} ${iface} ${sampling}</ACTION>
+    </COMMAND>
+    <COMMAND name="no exporter" help="NetFlow/IPFIX export (softflowd)">
+        <PARAM name="ip" help="collector IPv4" ptype="IP_ADDR"/>
+        <PARAM name="port" help="collector UDP port" ptype="UINT"/>
+        <PARAM name="ver" help="5|9|ipfix" ptype="STRING"/>
+        <PARAM name="iface" help="export interface" ptype="IFACE_SYS"/>
+        <PARAM name="sampling" help="sampling 1-in-N" ptype="UINT"/>
+        <CONFIG operation="unset" pattern="^exporter ${ip} ${port} ${ver} ${iface} ${sampling}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh flow no-exporter ${ip} ${port} ${ver} ${iface} ${sampling}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable flow">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh flow enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable flow">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh flow disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-cloud-view" prompt="${SYSTEM_NAME}(config-cloud)# " depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit" help="Back to configure-view" view="configure-view"/>
+        <COMMAND name="end" help="Back to enable-view" view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+    <COMMAND name="hostname" help="Cloud-init seed (hostname/mgmt for fresh image)">
+        <PARAM name="host" help="hostname" ptype="L2_TOKEN"/>
+        <PARAM name="mgmt" help="mgmt address CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="gw" help="gateway" ptype="IP_ADDR"/>
+        <PARAM name="dns" help="DNS server" ptype="IP_ADDR"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh cloud hostname ${host} ${mgmt} ${gw} ${dns}</ACTION>
+    </COMMAND>
+    <COMMAND name="no hostname" help="Cloud-init seed (hostname/mgmt for fresh image)">
+        <PARAM name="host" help="hostname" ptype="L2_TOKEN"/>
+        <PARAM name="mgmt" help="mgmt address CIDR" ptype="IP_ADDR_MASK"/>
+        <PARAM name="gw" help="gateway" ptype="IP_ADDR"/>
+        <PARAM name="dns" help="DNS server" ptype="IP_ADDR"/>
+        <CONFIG operation="unset" pattern="^hostname ${host} ${mgmt} ${gw} ${dns}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh cloud no-hostname ${host} ${mgmt} ${gw} ${dns}</ACTION>
+    </COMMAND>
+    <COMMAND name="enable" help="Enable/disable cloud">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh cloud enable</ACTION>
+    </COMMAND>
+    <COMMAND name="no enable" help="Enable/disable cloud">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>${RT_SBIN}/titian-services.sh cloud disable</ACTION>
+    </COMMAND>
+</VIEW>
+
+</CLISH_MODULE>

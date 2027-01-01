@@ -45,6 +45,26 @@
         help="List firewall/NAT rules (order = priority) + live backend dump + forwarding status">
         <ACTION>${RT_SBIN}/titian-fw.sh show</ACTION>
     </COMMAND>
+    <COMMAND name="show cgnat"
+        help="List CGNAT deterministic port-block profiles">
+        <ACTION>${RT_SBIN}/titian-cgnat.sh show</ACTION>
+    </COMMAND>
+    <COMMAND name="show cgnat profile"
+        help="Show one CGNAT profile with every subscriber allocation">
+        <PARAM name="name" help="profile name" ptype="L2_NAME"/>
+        <ACTION>${RT_SBIN}/titian-cgnat.sh show profile "${name}"</ACTION>
+    </COMMAND>
+    <COMMAND name="show cgnat lookup"
+        help="Reverse lookup: which subscriber owned public IP + port (deterministic, no flow log needed)">
+        <PARAM name="public_ip" help="public IPv4 address" ptype="IP_ADDR"/>
+        <PARAM name="port" help="public port 1-65535" ptype="DSTPORT"/>
+        <ACTION>${RT_SBIN}/titian-cgnat.sh lookup "${public_ip}" "${port}"</ACTION>
+    </COMMAND>
+    <COMMAND name="show cgnat export"
+        help="Export CGNAT allocations as CSV (profile,private_ip,public_ip,port_lo,port_hi)">
+        <PARAM name="name" help="profile name" ptype="L2_NAME"/>
+        <ACTION>${RT_SBIN}/titian-cgnat.sh export "${name}"</ACTION>
+    </COMMAND>
 </VIEW>
 
 <VIEW name="configure-firewall-view"
@@ -334,6 +354,58 @@
         <CONFIG operation="unset" pattern="^dnat ${proto} in ${in_val} dport ${dport_val} to ${to_val} port ${toport_val}$"/>
         <ACTION>
             ${RT_SBIN}/titian-fw.sh del-dnat "${proto}" "${in_val}" "${dport_val}" "${to_val}" "${toport_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="cgnat profile"
+        help="CGNAT deterministic port-block profile (RFC 6431 style): every subscriber in private pool gets a fixed public IP + port block; overflow is rejected">
+        <PARAM name="name" help="profile name" ptype="L2_NAME"/>
+        <PARAM name="private" help="private" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="private_val" help="subscriber pool CIDR (ex: 100.64.0.0/24)" ptype="IP_ADDR_MASK"/>
+        </PARAM>
+        <PARAM name="public" help="public" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="public_val" help="public IP range start-end" ptype="L2_IP_RANGE"/>
+        </PARAM>
+        <PARAM name="in" help="in" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="in_val" help="subscriber-side interface" ptype="IFACE_SYS"/>
+        </PARAM>
+        <PARAM name="out" help="out" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="out_val" help="uplink interface" ptype="IFACE_SYS"/>
+        </PARAM>
+        <PARAM name="block" help="block" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="block_val" help="ports per subscriber block, or auto" ptype="L2_BLOCK"/>
+        </PARAM>
+        <PARAM name="ports" help="ports" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="ports_val" help="usable public port range lo-hi" ptype="L2_PORT_RANGE"/>
+        </PARAM>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-cgnat.sh add "${name}" "${private_val}" "${public_val}" "${in_val}" "${out_val}" "${block_val}" "${ports_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no cgnat profile"
+        help="Delete CGNAT profile (full syntax identical to the one that created it)">
+        <PARAM name="name" help="profile name" ptype="L2_NAME"/>
+        <PARAM name="private" help="private" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="private_val" help="subscriber pool CIDR (ex: 100.64.0.0/24)" ptype="IP_ADDR_MASK"/>
+        </PARAM>
+        <PARAM name="public" help="public" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="public_val" help="public IP range start-end" ptype="L2_IP_RANGE"/>
+        </PARAM>
+        <PARAM name="in" help="in" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="in_val" help="subscriber-side interface" ptype="IFACE_SYS"/>
+        </PARAM>
+        <PARAM name="out" help="out" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="out_val" help="uplink interface" ptype="IFACE_SYS"/>
+        </PARAM>
+        <PARAM name="block" help="block" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="block_val" help="ports per subscriber block, or auto" ptype="L2_BLOCK"/>
+        </PARAM>
+        <PARAM name="ports" help="ports" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="ports_val" help="usable public port range lo-hi" ptype="L2_PORT_RANGE"/>
+        </PARAM>
+        <CONFIG operation="unset" pattern="^cgnat profile ${name} private ${private_val} public ${public_val} in ${in_val} out ${out_val} block ${block_val} ports ${ports_val}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-cgnat.sh del "${name}" "${private_val}" "${public_val}" "${in_val}" "${out_val}" "${block_val}" "${ports_val}"
         </ACTION>
     </COMMAND>
 </VIEW>

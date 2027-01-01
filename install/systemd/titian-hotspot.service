@@ -1,0 +1,19 @@
+[Unit]
+Description=Titian captive-portal hotspot (login page + session reaper)
+# Binds the hotspot gateway IP on port 8880; that address is added by
+# titian-hotspot.sh apply-all (boot safety net / CLI enable). If the
+# bind fails because the address is not there yet, Restart=on-failure
+# retries; when hotspot is disabled the daemon exits 0 and stays down.
+After=network-online.target
+Wants=network-online.target titian.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/titian/sbin/titian-hotspot-portal.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

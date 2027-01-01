@@ -713,6 +713,9 @@ firewall, `show firewall` = Unknown command — `exit` dulu.
   FreeBSD. Setiap load dicek dulu (`nft -c` / `pfctl -n`).
 - Persistensi: rule disimpan di netstate firewall dan di-replay saat
   boot (`titian-fw.sh apply-all`); checkpoint ikut menyalin netstate.
+- **Jumlah rule bukan bawaan paket.** Paket tidak menetapkan jumlah
+  rule tetap; yang ada adalah isi netstate mesin itu sendiri (bisa
+  0, 5, 8, atau berapa pun sesuai konfigurasi operator).
 
 ### 8.2 Filter
 
@@ -779,9 +782,311 @@ Batasan pf yang ditolak mentah-mentah (bukan diem-diem diubah):
 
 Tanpa IPv6, tanpa redirect, tanpa shaping/scrub di versi ini.
 
+### 8.6 CGNAT — alokasi port-block deterministik
+
+CGNAT untuk pelanggan di belakang NAT skala besar: tiap alamat
+pelanggan di pool privat mendapat **satu IP publik + satu blok port
+tetap** (gaya RFC 6431). Alokasi adalah fungsi murni dari profil,
+jadi pertanyaan "IP publik X port Y saat itu milik pelanggan siapa"
+dijawab tanpa log per-flow: cukup `show cgnat lookup`.
+
+```
+configure terminal
+firewall
+cgnat profile <nama> private <cidr-pelanggan> public <awal-akhir> in <iface-pelanggan> out <iface-uplink> block <auto|N> ports <lo-hi>
+no cgnat profile <nama> private <cidr> public <awal-akhir> in <iface> out <iface> block <auto|N> ports <lo-hi>
+```
+```
+show cgnat                              # daftar profil + kapasitas
+show cgnat profile <nama>               # profil + semua alokasi
+show cgnat lookup <ip-publik> <port>    # lookup balik -> pelanggan
+show cgnat export <nama>                # CSV semua alokasi
+```
+
+Contoh: 254 pelanggan `100.64.0.0/24` berbagi 2 IP publik, blok
+otomatis, port 1024-65535:
+
+```
+cgnat profile utama private 100.64.0.0/24 public 203.0.113.1-203.0.113.2 in br-bras out enp9s0 block auto ports 1024-65535
+```
+
+Semantik dan batas (jujur, bukan janji):
+
+- Urutan pelanggan = urutan alamat usable di pool privat (network
+  dan broadcast tidak dihitung, kecuali /31 dan /32). Blok ke-k di
+  IP publik ke-j milik pelanggan indeks `j * blok-per-IP + k`.
+- `block auto` memilih blok pangkat-dua terbesar (64..4096) yang
+  masih muat untuk semua pelanggan; nilai hasil resolusi yang
+  disimpan, jadi alokasi tidak berubah diam-diam. Blok eksplisit
+  boleh bukan pangkat dua (16..65535).
+- **Overflow ditolak saat profil dibuat** dengan pesan jelas
+  (pelanggan > IP publik x blok-per-IP) — tidak ada pelanggan yang
+  diam-diam tidak ter-NAT. Maksimum 8192 pelanggan per profil;
+  pool lebih besar dipecah jadi beberapa profil.
+- Pool privat/publik yang tumpang tindih antar-profil, pool publik
+  yang menimpa pool privatnya sendiri, dan `snat` biasa yang
+  srcnet-nya menimpa pool pelanggan CGNAT semuanya ditolak.
+  Interface `in`/`out` tidak boleh interface manajemen (rute
+  default) atau terproteksi, sama seperti rule firewall lain.
+- TCP/UDP di-SNAT ke IP publik + blok portnya; protokol lain
+  (mis. ICMP) di-SNAT ke IP publik yang sama tanpa port. Transit
+  pelanggan diizinkan `in -> out` untuk pool privat; rule
+  `filter forward deny` operator yang eksplisit tetap menang
+  (rule CGNAT dipasang sesudah rule filter operator di Linux;
+  di FreeBSD `pass in quick` CGNAT berada di anchor yang sama —
+  urutan terhadap deny operator mengikuti urutan anchor, uji di
+  lab sebelum produksi).
+- Port ekor sesudah blok penuh terakhir (sisa rentang port yang
+  tidak membentuk blok utuh) tidak dialokasikan ke siapa pun;
+  lookup-nya menjawab "no allocation".
+- State profil tersimpan di netstate dan dirender ulang oleh
+  rebuild firewall yang sama (nftables `inet titian` di Linux,
+  anchor pf `titian` di FreeBSD), jadi reboot, `apply-all`, dan
+  replay startup-config memulihkan CGNAT yang sama. `no firewall`
+  menghapus rule firewall biasa, **bukan** profil CGNAT.
+- Ganti parameter profil = hapus lalu buat lagi; alokasi pelanggan
+  bisa berubah — catat waktu perubahan untuk keperluan lookup
+  historis.
+
+### 8.7 SNMP agent — monitoring interface dan host
+
+Agent SNMP memakai **net-snmp `snmpd`** (pasang dulu: Debian
+`apt install snmpd`, FreeBSD `pkg install net-snmp`); Titian
+men-generate `snmpd.conf`-nya dari konfigurasi CLI. MIB yang
+tersedia: system group (SNMPv2-MIB), **IF-MIB `ifTable`/`ifXTable`
+dengan counter 64-bit** (`ifHCInOctets`/`ifHCOutOctets`, penting
+untuk link >1 Gbps agar counter tidak wrap tiap menit), dan
+**HOST-RESOURCES-MIB** (CPU, memori, disk, proses).
+
+```
+configure terminal
+snmp
+community <string> source <cidr-manager>
+listen <ip-manajemen> port 161
+location <token-tanpa-spasi>
+contact <token-tanpa-spasi>
+enable
+```
+```
+show snmp     # status enabled/running, listen, community, MIB
+no enable     # matikan agent (konfigurasi tetap tersimpan)
+```
+
+Semantik dan batas:
+
+- Community **read-only** dan hanya diterima dari `source` CIDR
+  yang didaftarkan (ACL per community). String community adalah
+  kredensial: file config hasil generate mode 600, nilai community
+  tidak pernah tampil di API JSON/dashboard (yang tampil hanya
+  daftar sumber yang diizinkan). SNMPv1/v2c tidak terenkripsi —
+  batasi `source` ke jaringan manajemen dan jangan buka ke
+  internet; SNMPv3 belum didukung ronde ini.
+- `listen` default `127.0.0.1 port 161` (hanya lokal). Untuk
+  polling dari server monitoring, set `listen` ke IP manajemen
+  router. `enable` tanpa community ditolak; `enable` tanpa
+  `snmpd` terpasang ditolak dengan pesan cara pasangnya.
+- Config lama `snmpd.conf` di-backup sekali ke
+  `snmpd.conf.titian-bak` sebelum pertama kali ditimpa. Sesudah
+  itu file itu milik Titian — edit lewat CLI, bukan manual.
+- Di Debian, opsi daemon di `/etc/default/snmpd` (`SNMPDOPTS`)
+  bisa menimpa alamat listen dari config; bila polling tidak
+  menjawab padahal `show snmp` bilang running, cek file itu.
+- State tersimpan di netstate + replay startup-config + safety
+  net boot, jadi agent kembali sesudah reboot dengan konfigurasi
+  yang sama.
+
+### 8.8 Hotspot — captive portal
+
+Hotspot untuk klien WiFi/LAN yang harus login dulu sebelum bisa
+internet: DHCP + DNS dari **dnsmasq** (pasang dulu: Debian
+`apt install dnsmasq`, FreeBSD `pkg install dnsmasq`), halaman
+login portal di gateway, dan penegakan di firewall yang sama
+(nftables Linux / pf FreeBSD, CLI identik).
+
+```
+configure terminal
+hotspot
+profile umum download 10000 upload 5000 session 3600 idle 600
+server interface eth2 subnet 10.10.10.0/24 gateway 10.10.10.1 pool 10.10.10.10-10.10.10.200 dns 1.1.1.1 uplink eth1
+walled payment.example.net
+user budi password <password> profile umum
+voucher KODE123 profile umum
+radius 192.0.2.53 port 1812 secret <secret>
+enable
+```
+```
+show hotspot            # status server/profil/walled/RADIUS
+show hotspot sessions   # sesi aktif: user, IP, MAC, profil, uptime
+hotspot kick 10.10.10.50
+no enable               # matikan (sesi dibersihkan, config tetap)
+```
+
+Alur klien: dapat IP DHCP (gateway+DNS = IP portal) → sebelum
+login hanya boleh DHCP, DNS ke gateway, portal, dan domain
+walled-garden → HTTP apa pun di-redirect ke
+`http://<gateway>:8880/` → login username/password (user lokal
+atau RADIUS myRadDASH), atau kode voucher → transit dibuka
+sesuai profil → logout dari halaman status, `hotspot kick`, atau
+timeout sesi/idle menutup lagi.
+
+Semantik dan batas (jujur):
+
+- **HTTPS tidak bisa di-redirect** secara sah (sertifikat/HSTS):
+  situs HTTPS yang dibuka sebelum login akan gagal/timeout, bukan
+  menampilkan portal. Yang membuka portal adalah probe deteksi
+  captive-portal sistem operasi klien lewat HTTP
+  (`generate_204` dan sejenisnya dijawab redirect sebelum login,
+  jawaban sukses sesudah login). Ini batas semua captive portal,
+  bukan bug.
+- Auth: user lokal (password disimpan hash), voucher satu
+  perangkat (terikat MAC pertama yang memakai, disimpan hash),
+  dan/atau RADIUS PAP ke server myRadDASH. Atribut RADIUS
+  `Session-Timeout`, `Idle-Timeout`, dan batas bandwidth
+  (WISPr / rate-limit vendor) menimpa nilai profil. Password,
+  kode voucher, dan secret RADIUS **tidak pernah** masuk
+  running/startup-config (perintahnya tanpa CONFIG, sama seperti
+  password BRAS) dan tidak ditampilkan lagi.
+- Batas bandwidth per profil: Linux = policing `limit rate` di
+  nftables (kelebihan trafik di-drop, bukan diantrekan/shaping —
+  throughput rata-rata sesuai batas, burst tidak dihaluskan);
+  FreeBSD = pipe dummynet per sesi. `0` = tanpa batas.
+- Binding sesi IP+MAC di Linux (set nftables
+  `ipv4_addr . ether_addr`): ganti IP atau MAC = harus login
+  lagi. Di FreeBSD tabel pf hanya IP, jadi binding MAC tidak
+  ditegakkan di firewall (MAC tetap dicatat dan voucher tetap
+  terikat MAC) — perbedaan per-OS yang disengaja dan dicatat.
+- Walled-garden: domain di-resolve ke IP saat apply; bila IP
+  domain berubah (CDN), jalankan ulang `enable`/apply agar daftar
+  IP segar. Domain dengan banyak IP bergilir bisa lolos sebagian.
+- Idle timeout dihitung dari trafik forward terakhir (counter
+  nftables, diperiksa daemon portal tiap 30 detik) dan aktivitas
+  halaman status. Sesi tersimpan di netstate dan dirender ulang
+  saat rebuild firewall/reboot, jadi reboot tidak memaksa semua
+  klien login ulang selama sesi belum kedaluwarsa.
+- Interface hotspot/uplink tidak boleh interface manajemen.
+  Alamat gateway ditambahkan ke interface hotspot saat enable.
+  NAT keluar untuk subnet hotspot tetap tanggung jawab operator
+  (`snat`/CGNAT di view firewall) — hotspot hanya membuka/menutup
+  transit, tidak men-NAT.
+
 ---
 
-## 9. Checkpoint, rollback, dan rename (mode exec)
+
+### 8.9 DHCP relay + Option 82
+```
+configure terminal
+dhcp-relay
+server 192.0.2.10 eth1 circuit1 remote1
+enable
+show dhcp-relay
+```
+Daemon relay bawaan (`titian-dhcprelay.py`, kedua OS): broadcast
+klien diteruskan unicast ke server dengan `giaddr` = IP interface
+relay + Option 82 circuit-id/remote-id; balasan server dikembalikan
+ke klien. Server DHCP harus punya pool untuk subnet giaddr.
+
+### 8.10 DNS cache (unbound)
+```
+configure terminal
+dns-cache
+listen 10.10.10.1 1.1.1.1 64 10.10.10.0/24
+enable
+show dns-cache
+```
+Unbound sebagai forwarder cache (pasang dulu: `apt install unbound`
+/ `pkg install unbound`), ACL hanya subnet yang diizinkan, prefetch
+aktif, serve-expired mati. Port 53 di IP listen — jangan tabrakan
+dengan dnsmasq hotspot di IP yang sama.
+
+### 8.11 DHCPv6-PD
+```
+configure terminal
+dhcpv6
+pool 2001:db8:100::/48 56 eth1 2001:db8::53
+enable
+show dhcpv6
+```
+Server IA_PD bawaan: tiap DUID klien dapat prefix delegasi tetap
+(dari pool, tersimpan di netstate), route ke prefix delegasi
+dipasang via link-local klien, opsi DNS dikirim. `show dhcpv6`
+menampilkan lease.
+
+### 8.12 Firewall IPv6
+```
+configure terminal
+firewall6
+filter forward permit tcp 2001:db8::/32 any eth1 any
+filter forward deny all any any eth1 any
+enable
+show firewall6
+```
+Render ke rebuild yang sama (nft `ip6` / pf `inet6`). Bila ada
+rule v6, ICMPv6 (ND/MLD) selalu di-accept lebih dulu agar neighbor
+discovery tidak putus. Tanpa rule v6, transit v6 tidak difilter
+(perilaku lama, disengaja). NAT66 tidak ada.
+
+### 8.13 WireGuard VPN
+```
+configure terminal
+wireguard
+interface wg0 10.99.0.1/24 51820
+peer wg0 <pubkey-peer> 192.0.2.2:51820 10.98.0.0/24 25
+enable
+show wireguard
+```
+Private key dibuat otomatis, disimpan mode 600 di netstate, tidak
+pernah masuk startup-config/API/dashboard (yang ditampilkan hanya
+public key). Route allowed-ips dipasang via tunnel. Pasang
+`wireguard-tools` dulu. Endpoint `none` untuk peer road-warrior
+yang dial-in.
+
+### 8.14 VRRP / CARP
+```
+configure terminal
+vrrp
+group 10 eth1 192.0.2.100/24 150
+enable
+show vrrp
+```
+Linux = keepalived VRRP; FreeBSD = CARP native dengan bentuk CLI
+sama. **CARP dan VRRP tidak kompatibel di wire** — pasangan
+failover harus OS yang sama. Priority lebih tinggi = master.
+
+### 8.15 NetFlow / IPFIX
+```
+configure terminal
+flow
+exporter 192.0.2.50 2055 ipfix eth1 1
+enable
+show flow
+```
+Exporter bawaan (`titian-flowd.py`, AF_PACKET/BPF) ekspor NetFlow v5/v9 atau IPFIX (v10) ke
+collector; sampling 1-in-N.
+
+### 8.16 Cloud image / cloud-init seed
+```
+configure terminal
+cloud
+hostname titian1 192.0.2.10/24 192.0.2.1 192.0.2.53
+enable
+show cloud
+```
+Seed cloud-init (meta-data/user-data/network-config) ditulis ke
+netstate; buat ISO + image dengan `titian-cloud-image.sh seed|iso|image`.
+Tidak ada kredensial yang dibakar: user `lab` sudo tanpa password
+SSH (inject public key operator saat build seed).
+
+### 8.17 Atomic update + rollback
+```
+show update
+```
+`titian-update.sh apply <paket>`: snapshot config, install paket,
+health gate (konfd + titian-api); gate gagal = reinstall paket
+rollback yang ter-cache + restore snapshot otomatis.
+`titian-update.sh rollback` untuk rollback manual. Seed paket
+rollback lewat `TITIAN_ROLLBACK_PKG=<paket-lama>` saat apply pertama.
+
+## 12. Troubleshooting, rollback, dan rename (mode exec)
 
 ### 9.1 Checkpoint — titik simpan bernama
 

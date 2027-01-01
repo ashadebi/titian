@@ -257,7 +257,8 @@ def page(title, user, body, active=""):
     nav = ""
     if user:
         items = [("dashboard", "Dashboard", "/"), ("sessions", "Sesi Aktif", "/sessions"),
-                 ("clients", "Klien", "/clients"), ("audit", "Audit Log", "/audit")]
+                 ("clients", "Klien", "/clients"), ("layer2", "CGNAT/SNMP/Hotspot", "/layer2"),
+                 ("audit", "Audit Log", "/audit")]
         if user["role"] == "admin":
             # Menu NAS/Pengguna khusus admin; operator tidak ditawari
             # tautan yang ujungnya 403.
@@ -485,6 +486,8 @@ class Handler(BaseHTTPRequestHandler):
             self._sessions_json(user, qs)
         elif path == "/clients":
             self._clients(user, sess, qs)
+        elif path == "/layer2":
+            self._layer2(user, sess, qs)
         elif path == "/nas":
             self._nas_list(user, sess)
         elif path == "/nas/test":
@@ -604,6 +607,155 @@ class Handler(BaseHTTPRequestHandler):
                        "application/json")
         except ApiError as e:
             self._send(200, json.dumps({"ok": False, "error": str(e)}), "application/json")
+
+
+    def _layer2(self, user, sess, qs):
+        # Layer 2 visibility: CGNAT profiles (SNMP/hotspot sections are
+        # added with those features). Read-only; config stays in CLI.
+        nas, nases = self._pick_nas(user, qs)
+        if not nas:
+            body = ("<h1>CGNAT / SNMP / Hotspot</h1><div class=\"card\">"
+                    "<p>Belum ada NAS aktif.</p></div>")
+            self._send(200, self._render("Layer 2", user, sess, body,
+                                         "layer2"))
+            return
+        sections = ""
+        try:
+            st, b = api_call(nas, "GET", "/cgnat")
+            profs = b.get("data", {}).get("profiles", []) \
+                if b.get("status") == "ok" else []
+            rows = "".join(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"
+                "<td>%s</td><td>%s/%s</td></tr>"
+                % (esc(p.get("name")), esc(p.get("private_pool")),
+                   esc(p.get("public_pool")), esc(p.get("block_size")),
+                   esc(p.get("port_range")), esc(p.get("subscribers")),
+                   esc(p.get("capacity"))) for p in profs)
+            sections += ("<h2>CGNAT (port-block deterministik)</h2>"
+                         "<table><thead><tr><th>Profil</th><th>Pool privat</th>"
+                         "<th>Pool publik</th><th>Blok</th><th>Port</th>"
+                         "<th>Pelanggan/Kapasitas</th></tr></thead>"
+                         "<tbody>%s</tbody></table>"
+                         % (rows or '<tr><td colspan="6">Tidak ada profil '
+                            'CGNAT. Buat via CLI: configure &gt; firewall '
+                            '&gt; cgnat profile ...</td></tr>'))
+        except ApiError as e:
+            sections += ('<p class="warn">CGNAT tidak terjangkau: %s</p>'
+                         % esc(str(e)))
+        try:
+            st, b = api_call(nas, "GET", "/snmp")
+            d = b.get("data", {}) if b.get("status") == "ok" else {}
+            listen = d.get("listen") or {}
+            sections += ("<h2>SNMP agent</h2><div class=\"card\">"
+                         "<p>Status: <b>%s</b> &middot; listen udp:%s:%s "
+                         "&middot; community: %s (sumber diizinkan: %s)</p>"
+                         "<p class=\"muted\">MIB: %s. Nilai community tidak "
+                         "ditampilkan di web/API.</p></div>"
+                         % ("aktif" if d.get("enabled") else "nonaktif",
+                            esc(listen.get("ip")), esc(listen.get("port")),
+                            esc(d.get("community_count")),
+                            esc(", ".join(d.get("community_sources") or [])
+                                or "-"),
+                            esc("; ".join(d.get("mibs") or []))))
+        except ApiError as e:
+            sections += ('<p class="warn">SNMP tidak terjangkau: %s</p>'
+                         % esc(str(e)))
+        try:
+            st, b = api_call(nas, "GET", "/hotspot")
+            d = b.get("data", {}) if b.get("status") == "ok" else {}
+            srv = d.get("server") or {}
+            rows = ""
+            for sess_h in d.get("sessions") or []:
+                rows += ("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"
+                         "<td>%s</td><td>%s/%s kbps</td>"
+                         "<td><form method=\"post\" action=\"/layer2/kick\">"
+                         "<input type=\"hidden\" name=\"csrf\" value=\"%s\">"
+                         "<input type=\"hidden\" name=\"nas\" value=\"%d\">"
+                         "<input type=\"hidden\" name=\"ip\" value=\"%s\">"
+                         "<input name=\"reason\" placeholder=\"alasan kick\" required>"
+                         "<button class=\"btn kick\" type=\"submit\">Kick</button>"
+                         "</form></td></tr>"
+                         % (esc(sess_h.get("user")), esc(sess_h.get("ip")),
+                            esc(sess_h.get("mac") or "-"),
+                            esc(sess_h.get("profile")),
+                            esc(sess_h.get("auth")),
+                            esc(sess_h.get("download_kbps")),
+                            esc(sess_h.get("upload_kbps")),
+                            esc(sess["csrf"]), nas["id"],
+                            esc(sess_h.get("ip"))))
+            sections += ("<h2>Hotspot captive portal</h2>"
+                         "<div class=\"card\"><p>Status: <b>%s</b>"
+                         "%s</p></div>"
+                         "<table><thead><tr><th>Pengguna</th><th>IP</th>"
+                         "<th>MAC</th><th>Profil</th><th>Auth</th>"
+                         "<th>Unduh/Unggah</th><th>Aksi</th></tr></thead>"
+                         "<tbody>%s</tbody></table>"
+                         % ("aktif" if d.get("enabled") else "nonaktif",
+                            (" &middot; %s subnet %s gateway %s portal "
+                             "http://%s:%s/" % (esc(srv.get("interface")),
+                             esc(srv.get("subnet")), esc(srv.get("gateway")),
+                             esc(srv.get("gateway")),
+                             esc(d.get("portal_port")))) if srv else "",
+                            rows or '<tr><td colspan="7">Tidak ada sesi '
+                            'hotspot aktif.</td></tr>'))
+        except ApiError as e:
+            sections += ('<p class="warn">Hotspot tidak terjangkau: %s</p>'
+                         % esc(str(e)))
+        try:
+            st, b = api_call(nas, "GET", "/layer2/services")
+            svcs = b.get("data", {}) if b.get("status") == "ok" else {}
+            rows = "".join(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                % (esc(name),
+                   "aktif" if d.get("enabled") else "nonaktif",
+                   esc(d.get("running")),
+                   esc("; ".join(d.get("config") or []) or "-"))
+                for name, d in sorted(svcs.items()))
+            sections += ("<h2>Layanan Layer 2 lain</h2>"
+                         "<table><thead><tr><th>Layanan</th><th>Status</th>"
+                         "<th>Berjalan</th><th>Konfigurasi</th></tr>"
+                         "</thead><tbody>%s</tbody></table>"
+                         "<p class=\"muted\">DHCP relay+Option82, DNS "
+                         "cache, DHCPv6-PD, firewall IPv6, WireGuard, "
+                         "VRRP/CARP, NetFlow/IPFIX, cloud seed, update "
+                         "atomik. Konfigurasi via CLI.</p>"
+                         % (rows or '<tr><td colspan="4">-</td></tr>'))
+        except ApiError as e:
+            sections += ('<p class="warn">Layanan tidak terjangkau: %s</p>'
+                         % esc(str(e)))
+        body = ('<h1>CGNAT / SNMP / Hotspot</h1>'
+                '<form method="get" action="/layer2" class="row">'
+                '<label>NAS <select name="nas" onchange="this.form.submit()">'
+                '%s</select></label></form>%s'
+                % (self._nas_options(nases, nas), sections))
+        self._send(200, self._render("Layer 2", user, sess, body, "layer2"))
+
+
+    def _layer2_kick(self, user, sess, form):
+        nas_id = self._val(form, "nas")
+        ip = self._val(form, "ip")
+        reason = self._val(form, "reason")
+        nas = None
+        for n in nas_visible_to(user):
+            if str(n["id"]) == nas_id and n["enabled"]:
+                nas = n
+        if not nas or not reason:
+            self._send(400, self._render(
+                "Layer 2", user, sess,
+                "<h1>Kick gagal</h1><p>NAS/alasan tidak valid.</p>",
+                "layer2"))
+            return
+        try:
+            api_call(nas, "POST", "/hotspot/sessions/%s/kick" % ip,
+                     {"reason": reason})
+            msg = "Sesi hotspot %s di-kick." % esc(ip)
+        except ApiError as e:
+            msg = "Kick gagal: %s" % esc(str(e))
+        body = ('<h1>CGNAT / SNMP / Hotspot</h1><div class="card">'
+                '<p>%s</p><p><a href="/layer2?nas=%d">Kembali</a></p>'
+                '</div>' % (msg, nas["id"]))
+        self._send(200, self._render("Layer 2", user, sess, body,
+                                     "layer2"))
 
     def _clients(self, user, sess, qs):
         nas, nases = self._pick_nas(user, qs)
@@ -920,6 +1072,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/sessions/action":
             self._action(user, form)
+        elif path == "/layer2/kick":
+            self._layer2_kick(user, sess, form)
         elif path == "/nas/add" and user["role"] == "admin":
             self._nas_add(user, form)
         elif path == "/nas/edit" and user["role"] == "admin":

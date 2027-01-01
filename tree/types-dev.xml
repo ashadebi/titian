@@ -116,4 +116,27 @@
         pattern="^(masquerade|((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))$"
         help="IPv4 address or masquerade"/>
     <!--=======================================================-->
+    <!-- Layer 2 (CGNAT/SNMP/hotspot): canonical forms forced here so
+         running-config lines always match their `no` form. -->
+    <PTYPE name="L2_NAME"
+        pattern="^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+        help="name [A-Za-z0-9_-], max 32 chars"/>
+    <PTYPE name="L2_IP_RANGE"
+        pattern="^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)-((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
+        help="IPv4 range start-end (ex: 203.0.113.1-203.0.113.4)"/>
+    <PTYPE name="L2_BLOCK"
+        pattern="^(auto|[0-9]+)$"
+        help="port block size per subscriber, or auto"/>
+    <PTYPE name="L2_PORT_RANGE"
+        pattern="^[0-9]+-[0-9]+$"
+        help="port range lo-hi (ex: 1024-65535)"/>
+    <PTYPE name="L2_TOKEN"
+        pattern="^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$"
+        help="single token, no spaces (letters/digits/_.@-)"/>
+    <PTYPE name="L2_DOMAIN"
+        pattern="^[a-z0-9][a-z0-9.-]{1,253}$"
+        help="domain name (lowercase, ex: payment.example.net)"/>
+    <PTYPE name="L2_SECRET"
+        pattern="^[^\s]+$"
+        help="single token, no spaces"/>
 </CLISH_MODULE>

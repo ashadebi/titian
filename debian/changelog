@@ -1,3 +1,110 @@
+titian (0.3.6) unstable; urgency=medium
+
+  * Layer 2 remaining services (CLI + JSON API + dashboard):
+    DHCP relay with Option 82, DNS cache (unbound), DHCPv6-PD
+    (IA_PD server with route injection), IPv6 firewall (nft ip6 /
+    pf inet6, ICMPv6 ND always accepted), WireGuard VPN (keys
+    generated, private key mode 600 in netstate, never in
+    startup-config/API), VRRP (keepalived) / CARP (FreeBSD),
+    NetFlow/IPFIX export (own titian-flowd), cloud-init seed + image
+    builder, atomic update with health-gate rollback. New
+    sbin/titian-services.py + titian-dhcprelay.py +
+    titian-dhcpv6.py + titian-update.sh + titian-cloud-image.sh,
+    tree/conf-services.xml, API GET /api/v1/layer2/services[/<name>],
+    dashboard /layer2 services section, panduan 8.9-8.17.
+  * FreeBSD Layer 2 fixes from lab proof: python3.12 resolution,
+    net-snmp config path + snmpd-owned 600, dnsmasq main config,
+    portal daemon fd handling, pf table syntax, dummynet via
+    dnctl (never load ipfw), kernel forwarding on CGNAT/hotspot
+    enable, client MAC from matching arp line.
+
+ -- Titian Project <titian@localhost>  Thu, 31 Dec 2026 21:00:00 +0700
+
+titian (0.3.5) unstable; urgency=medium
+
+  * Layer 2 CGNAT: deterministic port-block allocation (RFC 6431
+    style). CLI in firewall view: cgnat profile <name> private
+    <cidr> public <start-end> in <iface> out <iface> block
+    <auto|N> ports <lo-hi>; show cgnat [profile <name>|lookup
+    <public-ip> <port>|export <name>] (CSV). Every subscriber gets
+    a fixed public IP + port block as a pure function of the
+    profile, so reverse lookup needs no per-flow log. Overflow
+    (subscribers > public IPs x blocks) is rejected at creation;
+    overlapping private/public pools and overlapping plain snat
+    are rejected. Rendered into the existing backend rebuild
+    (nftables inet titian postrouting/forward on Linux, pf anchor
+    titian nat/filter on FreeBSD) by new sbin/titian-layer2.py +
+    titian-cgnat.sh, so flush/reboot/startup-config replay keep
+    CGNAT state. JSON API: GET /api/v1/cgnat, /cgnat/profiles/<n>,
+    /cgnat/lookup, /cgnat/export; dashboard page /layer2.
+  * titian-fw.sh nft rebuild: check-before-flush (a bad new
+    ruleset now leaves live intact) and one atomic skeleton +
+    add-rule load for a fresh table; Layer 2 state alone (zero
+    plain firewall rules) keeps the table/anchor alive.
+
+  * Layer 2 SNMP agent: configure > snmp view (community <string>
+    source <cidr> read-only ACL, listen <ip> port <port>,
+    location/contact, enable/no enable; show snmp). Generates
+    net-snmp snmpd.conf (mode 600, one-time .titian-bak of the
+    previous config) and restarts snmpd; IF-MIB ifXTable 64-bit
+    counters, HOST-RESOURCES and system group come from the
+    agent. Enable without a community or without snmpd installed
+    is rejected. JSON API GET /api/v1/snmp (community values
+    never returned) + dashboard section on /layer2. New tree
+    conf-layer2.xml, sbin/titian-snmp.sh, boot safety net.
+
+  * Layer 2 captive-portal hotspot: configure > hotspot view
+    (profile download/upload/session/idle, server interface/
+    subnet/gateway/pool/dns/uplink, walled <domain>, user/
+    voucher/radius secrets never in startup-config, enable;
+    show hotspot [sessions], hotspot kick <ip>). dnsmasq DHCP+DNS,
+    portal daemon on gateway:8880 (login username/password,
+    one-device voucher, RADIUS PAP client for myRadDASH with
+    Session/Idle-Timeout and WISPr/vendor rate-limit overrides,
+    captive-probe answers, session/idle reaper). Unauthenticated
+    clients get DHCP/DNS/portal/walled-garden only, HTTP redirects
+    to the portal (HTTPS cannot be redirected - documented);
+    per-profile policing (nft limit rate) / dummynet pipes (pf),
+    IP+MAC session binding on Linux, IP table on FreeBSD.
+    Sessions persist in netstate across firewall rebuild/reboot.
+    JSON API GET /api/v1/hotspot, /hotspot/sessions,
+    POST /hotspot/sessions/<ip>/kick (reason + audit); dashboard
+    hotspot section with kick on /layer2. New
+    sbin/titian-hotspot.sh, titian-hotspot-portal.py,
+    titian-hotspot.service.
+
+ -- Titian Project <titian@localhost>  Thu, 31 Dec 2026 18:30:00 +0700
+
+titian (0.3.4) unstable; urgency=medium
+
+  * Layer 1 items 3+6: Linux read backends for the remaining API
+    endpoints (previously HTTP 500 on Debian because the backend
+    scripts only existed on the other platform). New sbin scripts:
+    titian-protocol.sh (BIRD protocol views filtered by type via
+    titian-birdc.sh show-protocols) plus per-protocol wrappers
+    (bgp/ospf/rip/bfd/babel/direct/pipe/l3vpn/mrt/bmp/aggregator/
+    radv/rpki), titian-global.sh (status + routing tables from
+    birdc show symbols), titian-static.sh (kernel proto-static
+    routes + BIRD Static), titian-traffic-shape.sh (Linux tc
+    qdisc/class/filter; pipe/queue/rule/profile views empty),
+    titian-monitoring.sh (exporter service state + /proc/net/dev
+    bandwidth sampling), titian-frr.sh (vtysh when present, else
+    structured not-running) and titian-wireguard.sh (wg show /
+    netstate when present, else empty). A protocol or subsystem
+    that is not configured answers 200 with available:false +
+    reason; a backend script missing on Linux no longer produces
+    HTTP 500. Auth behaviour unchanged.
+  * Layer 1 item 4 (docs): firewall rule count is netstate content,
+    not a package constant -- the lab guest held 5 rules in the
+    2026-12-10 test notes and 8 rules when re-checked on
+    2026-12-31 (three IPoE forward permits added since). Dated
+    correction added to doc/titian-api-linux.md; the historical
+    2026-12-10 figures are kept as dated test records.
+  * Note: version 0.3.3 is reserved for a separate change set that
+    is not included in this release, hence 0.3.4.
+
+ -- Titian Project <titian@localhost>  Thu, 31 Dec 2026 16:30:00 +0700
+
 titian (0.3.2) unstable; urgency=medium
 
   * Layer 1 item 1: IPoE bridge member no longer detaches on service

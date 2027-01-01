@@ -1,0 +1,387 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CLISH_MODULE xmlns="http://clish.sourceforge.net/XMLSchema"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://clish.sourceforge.net/XMLSchema
+                        http://clish.sourceforge.net/XMLSchema/clish.xsd">
+
+<!-- Layer 2 services: SNMP agent + captive-portal hotspot.
+     Same model as firewall: canonical CLI lines are replayed from
+     startup-config, state lives in netstate, helpers render the
+     backend (snmpd.conf / nftables / pf anchor titian). -->
+
+<VIEW name="configure-view">
+    <COMMAND name="snmp"
+        help="SNMP agent (net-snmp snmpd): read-only communities with source ACL, listen address, system location/contact"
+        view="configure-snmp-view">
+        <CONFIG priority="0x2002" pattern="^${__line}$"/>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="enable-view">
+    <COMMAND name="show snmp"
+        help="SNMP agent status: enabled/running, listen, communities, MIBs">
+        <ACTION>${RT_SBIN}/titian-snmp.sh show</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-snmp-view"
+    prompt="${SYSTEM_NAME}(config-snmp)# "
+    depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit"
+            help="Back to configure-view"
+            view="configure-view"/>
+        <COMMAND name="end"
+            help="Back to enable-view"
+            view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+
+    <COMMAND name="community"
+        help="Read-only SNMP community allowed only from source CIDR (IF-MIB/ifXTable 64-bit counters + HOST-RESOURCES + system group)">
+        <PARAM name="name"
+            help="community string (credential - treat like a password)"
+            ptype="L2_TOKEN"/>
+        <PARAM name="source"
+            help="source"
+            mode="subcommand"
+            ptype="SUBCOMMAND">
+            <PARAM name="source_val"
+                help="allowed manager network CIDR (ex: 198.51.100.0/24)"
+                ptype="IP_ADDR_MASK"/>
+        </PARAM>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh community "${name}" "${source_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no community"
+        help="Delete SNMP community (full syntax identical to the one that created it)">
+        <PARAM name="name"
+            help="community string"
+            ptype="L2_TOKEN"/>
+        <PARAM name="source"
+            help="source"
+            mode="subcommand"
+            ptype="SUBCOMMAND">
+            <PARAM name="source_val"
+                help="allowed manager network CIDR"
+                ptype="IP_ADDR_MASK"/>
+        </PARAM>
+        <CONFIG operation="unset" pattern="^community ${name} source ${source_val}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh no-community "${name}" "${source_val}"
+        </ACTION>
+    </COMMAND>
+
+    <COMMAND name="listen"
+        help="SNMP agent listen address (udp; default 127.0.0.1 port 161 - set a management IP to poll remotely)">
+        <PARAM name="ip"
+            help="listen IPv4 address"
+            ptype="IP_ADDR"/>
+        <PARAM name="port"
+            help="port"
+            mode="subcommand"
+            ptype="SUBCOMMAND">
+            <PARAM name="port_val"
+                help="udp port 1-65535 (standard 161)"
+                ptype="DSTPORT"/>
+        </PARAM>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh listen "${ip}" "${port_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no listen"
+        help="Delete listen address (back to default 127.0.0.1 port 161)">
+        <PARAM name="ip"
+            help="listen IPv4 address"
+            ptype="IP_ADDR"/>
+        <PARAM name="port"
+            help="port"
+            mode="subcommand"
+            ptype="SUBCOMMAND">
+            <PARAM name="port_val"
+                help="udp port"
+                ptype="DSTPORT"/>
+        </PARAM>
+        <CONFIG operation="unset" pattern="^listen ${ip} port ${port_val}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh no-listen "${ip}" "${port_val}"
+        </ACTION>
+    </COMMAND>
+
+    <COMMAND name="location"
+        help="sysLocation (single token, no spaces)">
+        <PARAM name="value"
+            help="location token (ex: Surabaya-DC1)"
+            ptype="L2_TOKEN"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh location "${value}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no location"
+        help="Delete sysLocation">
+        <PARAM name="value"
+            help="location token"
+            ptype="L2_TOKEN"/>
+        <CONFIG operation="unset" pattern="^location ${value}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh no-location "${value}"
+        </ACTION>
+    </COMMAND>
+
+    <COMMAND name="contact"
+        help="sysContact (single token, no spaces)">
+        <PARAM name="value"
+            help="contact token (ex: noc@example.net)"
+            ptype="L2_TOKEN"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh contact "${value}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no contact"
+        help="Delete sysContact">
+        <PARAM name="value"
+            help="contact token"
+            ptype="L2_TOKEN"/>
+        <CONFIG operation="unset" pattern="^contact ${value}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh no-contact "${value}"
+        </ACTION>
+    </COMMAND>
+
+    <COMMAND name="enable"
+        help="Enable SNMP agent (generates snmpd.conf + restarts snmpd; needs at least one community and net-snmp installed)">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh enable
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no enable"
+        help="Disable SNMP agent (stops snmpd, keeps configuration)">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-snmp.sh disable
+        </ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-view">
+    <COMMAND name="hotspot"
+        help="Captive-portal hotspot: DHCP/DNS, login page (username/password, voucher, RADIUS), walled garden, per-profile bandwidth/session/idle limits"
+        view="configure-hotspot-view">
+        <CONFIG priority="0x2003" pattern="^${__line}$"/>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="enable-view">
+    <COMMAND name="show hotspot"
+        help="Hotspot status: server, profiles, walled garden, RADIUS, active session count">
+        <ACTION>${RT_SBIN}/titian-hotspot.sh show</ACTION>
+    </COMMAND>
+    <COMMAND name="show hotspot sessions"
+        help="Active hotspot sessions (user, IP, MAC, profile, uptime, limits)">
+        <ACTION>${RT_SBIN}/titian-hotspot.sh show sessions</ACTION>
+    </COMMAND>
+    <COMMAND name="hotspot kick"
+        help="Kick a hotspot session by client IP (client returns behind the portal)">
+        <PARAM name="ip" help="client IPv4 address" ptype="IP_ADDR"/>
+        <ACTION>${RT_SBIN}/titian-hotspot.sh kick "${ip}"</ACTION>
+    </COMMAND>
+</VIEW>
+
+<VIEW name="configure-hotspot-view"
+    prompt="${SYSTEM_NAME}(config-hotspot)# "
+    depth="1">
+    <NAMESPACE ref="configure-view">
+        <COMMAND name="exit"
+            help="Back to configure-view"
+            view="configure-view"/>
+        <COMMAND name="end"
+            help="Back to enable-view"
+            view="enable-view"/>
+    </NAMESPACE>
+    <HOTKEY key="^Z" cmd="exit"/>
+
+    <COMMAND name="profile"
+        help="Hotspot profile: bandwidth + session/idle timeouts">
+        <PARAM name="name" help="profile name" ptype="L2_NAME"/>
+        <PARAM name="download" help="download" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="download_val" help="download limit kbps (0 = unlimited)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="upload" help="upload" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="upload_val" help="upload limit kbps (0 = unlimited)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="session" help="session" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="session_val" help="session timeout seconds (0 = no limit)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="idle" help="idle" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="idle_val" help="idle timeout seconds (0 = no limit)" ptype="UINT"/>
+        </PARAM>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh profile "${name}" "${download_val}" "${upload_val}" "${session_val}" "${idle_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no profile"
+        help="Delete hotspot profile (full syntax identical)">
+        <PARAM name="name" help="profile name" ptype="L2_NAME"/>
+        <PARAM name="download" help="download" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="download_val" help="download limit kbps (0 = unlimited)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="upload" help="upload" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="upload_val" help="upload limit kbps (0 = unlimited)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="session" help="session" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="session_val" help="session timeout seconds (0 = no limit)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="idle" help="idle" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="idle_val" help="idle timeout seconds (0 = no limit)" ptype="UINT"/>
+        </PARAM>
+        <CONFIG operation="unset" pattern="^profile ${name} download ${download_val} upload ${upload_val} session ${session_val} idle ${idle_val}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh no-profile "${name}" "${download_val}" "${upload_val}" "${session_val}" "${idle_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="server"
+        help="Hotspot server: client interface, subnet, gateway/portal IP, DHCP pool, upstream DNS, uplink">
+        <PARAM name="interface" help="interface" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="interface_val" help="hotspot client interface" ptype="IFACE_SYS"/>
+        </PARAM>
+        <PARAM name="subnet" help="subnet" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="subnet_val" help="hotspot subnet CIDR (ex: 10.10.10.0/24)" ptype="IP_ADDR_MASK"/>
+        </PARAM>
+        <PARAM name="gateway" help="gateway" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="gateway_val" help="gateway/portal IPv4 in subnet" ptype="IP_ADDR"/>
+        </PARAM>
+        <PARAM name="pool" help="pool" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="pool_val" help="DHCP pool range start-end" ptype="L2_IP_RANGE"/>
+        </PARAM>
+        <PARAM name="dns" help="dns" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="dns_val" help="upstream DNS server IPv4" ptype="IP_ADDR"/>
+        </PARAM>
+        <PARAM name="uplink" help="uplink" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="uplink_val" help="uplink interface to internet" ptype="IFACE_SYS"/>
+        </PARAM>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh server "${interface_val}" "${subnet_val}" "${gateway_val}" "${pool_val}" "${dns_val}" "${uplink_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no server"
+        help="Delete hotspot server config (full syntax identical)">
+        <PARAM name="interface" help="interface" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="interface_val" help="hotspot client interface" ptype="IFACE_SYS"/>
+        </PARAM>
+        <PARAM name="subnet" help="subnet" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="subnet_val" help="hotspot subnet CIDR (ex: 10.10.10.0/24)" ptype="IP_ADDR_MASK"/>
+        </PARAM>
+        <PARAM name="gateway" help="gateway" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="gateway_val" help="gateway/portal IPv4 in subnet" ptype="IP_ADDR"/>
+        </PARAM>
+        <PARAM name="pool" help="pool" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="pool_val" help="DHCP pool range start-end" ptype="L2_IP_RANGE"/>
+        </PARAM>
+        <PARAM name="dns" help="dns" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="dns_val" help="upstream DNS server IPv4" ptype="IP_ADDR"/>
+        </PARAM>
+        <PARAM name="uplink" help="uplink" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="uplink_val" help="uplink interface to internet" ptype="IFACE_SYS"/>
+        </PARAM>
+        <CONFIG operation="unset" pattern="^server interface ${interface_val} subnet ${subnet_val} gateway ${gateway_val} pool ${pool_val} dns ${dns_val} uplink ${uplink_val}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh no-server "${interface_val}" "${subnet_val}" "${gateway_val}" "${pool_val}" "${dns_val}" "${uplink_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="walled"
+        help="Walled-garden domain reachable before login (resolved to IPs at apply time)">
+        <PARAM name="domain" help="domain name (ex: payment.example.net)" ptype="L2_DOMAIN"/>
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh walled "${domain}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no walled"
+        help="Delete walled-garden domain">
+        <PARAM name="domain" help="domain name" ptype="L2_DOMAIN"/>
+        <CONFIG operation="unset" pattern="^walled ${domain}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh no-walled "${domain}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="user"
+        help="Local hotspot user (password stored hashed, never in startup-config)">
+        <PARAM name="name" help="username" ptype="L2_NAME"/>
+        <PARAM name="password" help="password" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="password_val" help="password (not shown, not saved in config)" ptype="L2_SECRET"/>
+        </PARAM>
+        <PARAM name="profile" help="profile" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="profile_val" help="profile name" ptype="L2_NAME"/>
+        </PARAM>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh user "${name}" "${password_val}" "${profile_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no user"
+        help="Delete local hotspot user">
+        <PARAM name="name" help="username" ptype="L2_NAME"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh no-user "${name}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="voucher"
+        help="One-device voucher code (stored hashed, never in startup-config)">
+        <PARAM name="code" help="voucher code" ptype="L2_TOKEN"/>
+        <PARAM name="profile" help="profile" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="profile_val" help="profile name" ptype="L2_NAME"/>
+        </PARAM>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh voucher "${code}" "${profile_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no voucher"
+        help="Delete voucher code">
+        <PARAM name="code" help="voucher code" ptype="L2_TOKEN"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh no-voucher "${code}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="radius"
+        help="RADIUS auth server (myRadDASH RADIUS; secret stored mode-600, never in startup-config)">
+        <PARAM name="server" help="RADIUS server IPv4" ptype="IP_ADDR"/>
+        <PARAM name="port" help="port" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="port_val" help="auth port (standard 1812)" ptype="UINT"/>
+        </PARAM>
+        <PARAM name="secret" help="secret" mode="subcommand" ptype="SUBCOMMAND">
+            <PARAM name="secret_val" help="shared secret (not shown, not saved in config)" ptype="L2_SECRET"/>
+        </PARAM>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh radius "${server}" "${port_val}" "${secret_val}"
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no radius"
+        help="Delete RADIUS auth (local users/vouchers only)">
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh no-radius
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="enable"
+        help="Enable hotspot (DHCP/DNS + portal + firewall redirect; needs server + profile + dnsmasq)">
+        <CONFIG pattern="^${__line}$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh enable
+        </ACTION>
+    </COMMAND>
+    <COMMAND name="no enable"
+        help="Disable hotspot (sessions cleared, config kept)">
+        <CONFIG operation="unset" pattern="^enable$"/>
+        <ACTION>
+            ${RT_SBIN}/titian-hotspot.sh disable
+        </ACTION>
+    </COMMAND>
+</VIEW>
+
+</CLISH_MODULE>

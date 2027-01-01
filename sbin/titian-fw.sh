@@ -52,6 +52,15 @@ STATE_DIR=${TITIAN_STATE_DIR:-$ROOT/etc/netstate}
 RULES="$STATE_DIR/firewall.rules"
 PROT="$ROOT/etc/protected-ifaces"
 PF_ANCHOR_FILE=/etc/pf.titian.conf
+# Layer 2 (CGNAT/SNMP/hotspot): state + rendering in titian-layer2.py;
+# this script stays the single backend rebuild so a flush/reboot can
+# never wipe Layer 2 rules while their state files remain.
+L2="$ROOT/sbin/titian-layer2.py"
+l2_has_state() { [ -f "$L2" ] && _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11) && [ -n "$_py" ] && "$_py" "$L2" has-state >/dev/null 2>&1; }
+l2_render() { if [ -f "$L2" ]; then _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11); [ -n "$_py" ] && "$_py" "$L2" "$1" "$2"; fi; }
+SVC="$ROOT/sbin/titian-services.py"
+svc_has_state() { [ -f "$SVC" ] && _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11) && [ -n "$_py" ] && "$_py" "$SVC" has-state >/dev/null 2>&1; }
+svc_render() { if [ -f "$SVC" ]; then _py=$(command -v python3 || command -v python3.13 || command -v python3.12 || command -v python3.11); [ -n "$_py" ] && "$_py" "$SVC" "$1" "$2"; fi; }
 
 err() { echo "Error(firewall): $*" >&2; exit 33; }
 warn() { echo "Warning(firewall): $*" >&2; }
@@ -270,124 +279,79 @@ nft_filter_terms() {
 nft_apply() {
     local tmpfull tmpadd exists=0
     if nft list table inet titian >/dev/null 2>&1; then exists=1; fi
-    if [ ! -s "$RULES" ]; then
+    if [ ! -s "$RULES" ] && ! l2_has_state && ! svc_has_state; then
         if [ "$exists" = "1" ]; then nft delete table inet titian 2>/dev/null || warn "failed to delete inet titian table"; fi
         return 0
     fi
     tmpfull=$(mktemp /tmp/titian-fw-nft.XXXXXX) || return 1
     tmpadd=$(mktemp /tmp/titian-fw-add.XXXXXX) || { rm -f "$tmpfull"; return 1; }
-    # JALUR EXISTING (insiden bar1 2 Nov 2026): `nft flush table`
-    # menghapus SEMUA rule termasuk established/related di forward —
-    # jadi daftar add-rule HARUS membukanya lagi PALING ATAS, kalau
-    # tidak trafik balik putus (policy drop) meski request lolos.
-    # (Di chain forward, add-rule menempel urut per chain, jadi baris
-    # ini tetap pertama di forward apa pun urutan rule user.)
-    if [ "$exists" = "1" ]; then
-        echo "add rule inet titian forward ct state established,related accept" > "$tmpadd"
+    # One add-rule file for both paths. Established/related goes FIRST
+    # in forward (incident bar1 2 Nov 2026: flush removes it and return
+    # traffic dies on policy drop). Layer 2 sets are (re)created before
+    # any rule referencing them; Layer 2 forward rules go LAST so an
+    # explicit operator deny still wins over CGNAT/hotspot transit.
+    echo "add rule inet titian forward ct state established,related accept" > "$tmpadd"
+    l2_render render-nft sets >> "$tmpadd" || { rm -f "$tmpfull" "$tmpadd"; return 1; }
+    if [ -s "$RULES" ]; then
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            set -- $line
+            case "$1" in
+                filter)
+                    _act=accept; [ "$3" = "deny" ] && _act=drop
+                    echo "add rule inet titian $2$(nft_filter_terms "$4" "$5" "$6" "$7" "$8" "$9" "${10}") $_act" >> "$tmpadd"
+                    ;;
+                snat)
+                    _t=""
+                    [ "$2" != "any" ] && _t=" ip saddr $2"
+                    if [ "$4" != "any" ]; then _t="$_t oif \"$4\""; fi
+                    if [ "$3" = "masquerade" ]; then
+                        echo "add rule inet titian postrouting$_t masquerade" >> "$tmpadd"
+                    else
+                        echo "add rule inet titian postrouting$_t snat to $3" >> "$tmpadd"
+                    fi
+                    ;;
+                dnat)
+                    _t="iif \"$3\" $2 dport $4 dnat ip to $5"
+                    [ "$6" != "same" ] && _t="$_t:$6"
+                    echo "add rule inet titian prerouting $_t" >> "$tmpadd"
+                    ;;
+            esac
+        done < "$RULES"
     fi
-    {
-        echo "table inet titian {"
-        echo "  chain input { type filter hook input priority 0; policy accept;"
-        echo "  }"
-        echo "  chain forward { type filter hook forward priority 0; policy drop;"
-        echo "    ct state established,related accept"
-        echo "  }"
-        echo "  chain output { type filter hook output priority 0; policy accept;"
-        echo "  }"
-        echo "  chain prerouting { type nat hook prerouting priority -100; policy accept;"
-        echo "  }"
-        echo "  chain postrouting { type nat hook postrouting priority 100; policy accept;"
-        echo "  }"
-        echo "}"
-    } > "$tmpfull"
-    # aturan-aturan sebagai add rule (dipakai sesudah flush bila tabel ada)
-    while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        set -- $line
-        case "$1" in
-            filter)
-                _act=accept; [ "$3" = "deny" ] && _act=drop
-                echo "add rule inet titian $2$(nft_filter_terms "$4" "$5" "$6" "$7" "$8" "$9" "${10}") $_act" >> "$tmpadd"
-                ;;
-            snat)
-                _t=""
-                [ "$2" != "any" ] && _t=" ip saddr $2"
-                if [ "$4" != "any" ]; then _t="$_t oif \"$4\""; fi
-                if [ "$3" = "masquerade" ]; then
-                    echo "add rule inet titian postrouting$_t masquerade" >> "$tmpadd"
-                else
-                    echo "add rule inet titian postrouting$_t snat to $3" >> "$tmpadd"
-                fi
-                ;;
-            dnat)
-                _t="iif \"$3\" $2 dport $4 dnat ip to $5"
-                [ "$6" != "same" ] && _t="$_t:$6"
-                echo "add rule inet titian prerouting $_t" >> "$tmpadd"
-                ;;
-        esac
-    done < "$RULES"
+    for _c in input forward prerouting postrouting; do
+        l2_render render-nft "$_c" >> "$tmpadd" || { rm -f "$tmpfull" "$tmpadd"; return 1; }
+    done
+    # IPv6 firewall (firewall6): ND/MLD icmpv6 always accepted first
+    # when v6 rules exist, so neighbor discovery never breaks.
+    if svc_has_state; then
+        echo "add rule inet titian input icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert, mld-listener-query, mld-listener-report, mld-listener-done } accept" >> "$tmpadd"
+        echo "add rule inet titian forward icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert, mld-listener-query, mld-listener-report, mld-listener-done } accept" >> "$tmpadd"
+        for _c in input forward output; do
+            svc_render render-nft6 "$_c" >> "$tmpadd" || { rm -f "$tmpfull" "$tmpadd"; return 1; }
+        done
+    fi
     if [ "$exists" = "1" ]; then
-        # fail-closed selama refill: flush mempertahanankan chain +
-        # policy (forward drop), lalu tambah aturan.
-        nft flush table inet titian 2>/dev/null || { rm -f "$tmpfull" "$tmpadd"; return 1; }
+        # Check BEFORE flush: a bad new ruleset must leave live intact.
         if ! nft -c -f "$tmpadd" 2>/dev/null; then
-            warn "nft check failed for the new rules (live = flushed empty table; run apply-all again after fixing netstate)"
+            warn "nft check failed for the new rules - live unchanged"
             rm -f "$tmpfull" "$tmpadd"; return 1
         fi
+        # fail-closed during refill: flush keeps chains + policy
+        # (forward drop), then the checked rules are loaded.
+        nft flush table inet titian 2>/dev/null || { rm -f "$tmpfull" "$tmpadd"; return 1; }
         nft -f "$tmpadd" 2>/dev/null || { rm -f "$tmpfull" "$tmpadd"; return 1; }
     else
-        # tabel belum ada: gabung definisi + aturan jadi satu -f
+        # Fresh table: skeleton + add-rules in ONE atomic nft -f load.
         {
             echo "table inet titian {"
-            echo "  chain input { type filter hook input priority 0; policy accept;"
-            while IFS= read -r line; do
-                set -- $line
-                [ "${1:-}" = "filter" ] && [ "${2:-}" = "input" ] || continue
-                _act=accept; [ "$3" = "deny" ] && _act=drop
-                echo "    $(nft_filter_terms "$4" "$5" "$6" "$7" "$8" "$9" "${10}" | sed 's/^ //') $_act"
-            done < "$RULES"
-            echo "  }"
-            echo "  chain forward { type filter hook forward priority 0; policy drop;"
-            echo "    ct state established,related accept"
-            while IFS= read -r line; do
-                set -- $line
-                [ "${1:-}" = "filter" ] && [ "${2:-}" = "forward" ] || continue
-                _act=accept; [ "$3" = "deny" ] && _act=drop
-                echo "    $(nft_filter_terms "$4" "$5" "$6" "$7" "$8" "$9" "${10}" | sed 's/^ //') $_act"
-            done < "$RULES"
-            echo "  }"
-            echo "  chain output { type filter hook output priority 0; policy accept;"
-            while IFS= read -r line; do
-                set -- $line
-                [ "${1:-}" = "filter" ] && [ "${2:-}" = "output" ] || continue
-                _act=accept; [ "$3" = "deny" ] && _act=drop
-                echo "    $(nft_filter_terms "$4" "$5" "$6" "$7" "$8" "$9" "${10}" | sed 's/^ //') $_act"
-            done < "$RULES"
-            echo "  }"
-            echo "  chain prerouting { type nat hook prerouting priority -100; policy accept;"
-            while IFS= read -r line; do
-                set -- $line
-                [ "${1:-}" = "dnat" ] || continue
-                _t="iif \"$3\" $2 dport $4 dnat ip to $5"
-                [ "$6" != "same" ] && _t="$_t:$6"
-                echo "    $_t"
-            done < "$RULES"
-            echo "  }"
-            echo "  chain postrouting { type nat hook postrouting priority 100; policy accept;"
-            while IFS= read -r line; do
-                set -- $line
-                [ "${1:-}" = "snat" ] || continue
-                _t=""
-                [ "$2" != "any" ] && _t=" ip saddr $2"
-                if [ "$4" != "any" ]; then _t="$_t oif \"$4\""; fi
-                if [ "$3" = "masquerade" ]; then
-                    echo "    $_t masquerade" | sed 's/^ *//'
-                else
-                    echo "    $_t snat to $3" | sed 's/^ *//'
-                fi
-            done < "$RULES"
-            echo "  }"
+            echo "  chain input { type filter hook input priority 0; policy accept; }"
+            echo "  chain forward { type filter hook forward priority 0; policy drop; }"
+            echo "  chain output { type filter hook output priority 0; policy accept; }"
+            echo "  chain prerouting { type nat hook prerouting priority -100; policy accept; }"
+            echo "  chain postrouting { type nat hook postrouting priority 100; policy accept; }"
             echo "}"
+            cat "$tmpadd"
         } > "$tmpfull"
         if ! nft -c -f "$tmpfull" 2>/dev/null; then
             rm -f "$tmpfull" "$tmpadd"; return 1
@@ -444,13 +408,17 @@ pf_ensure_main() {
 
 pf_apply() {
     local tmp fwd_ifaces f line
-    if [ ! -s "$RULES" ]; then
+    if [ ! -s "$RULES" ] && ! l2_has_state && ! svc_has_state; then
         pfctl -a titian -F rules 2>/dev/null || true
         pfctl -a titian -F nat 2>/dev/null || true
         return 0
     fi
     tmp=$(mktemp /tmp/titian-fw-pf.XXXXXX) || return 1
+    l2_render render-pf tables > "$tmp.l2tables" || { rm -f "$tmp" "$tmp.l2tables"; return 1; }
+    l2_render render-pf nat > "$tmp.l2nat" || { rm -f "$tmp" "$tmp.l2tables" "$tmp.l2nat"; return 1; }
+    l2_render render-pf filter > "$tmp.l2filter" || { rm -f "$tmp" "$tmp.l2tables" "$tmp.l2nat" "$tmp.l2filter"; return 1; }
     {
+        cat "$tmp.l2tables"
         echo "# generated by titian-fw.sh — do not edit manually (source: netstate/firewall.rules)"
         # --- translation dulu (grup order pf: nat/rdr sebelum filter) ---
         while IFS= read -r line; do
@@ -472,6 +440,7 @@ pf_apply() {
                     ;;
             esac
         done < "$RULES"
+        cat "$tmp.l2nat"
         # --- filter (semua quick = menang-pertama, sama dengan nft) ---
         while IFS= read -r line; do
             set -- $line
@@ -496,6 +465,12 @@ pf_apply() {
             fi
             echo "$_t"
         done < "$RULES"
+        cat "$tmp.l2filter"
+        # IPv6 firewall: icmpv6 (ND/MLD) first, then operator rules
+        if svc_has_state; then
+            echo "pass in quick inet6 proto ipv6-icmp from any to any icmp6-type { 130, 131, 132, 133, 134, 135, 136 }"
+            svc_render render-pf6 x
+        fi
         # --- trailing block per in-iface (default deny) ---
         # In-iface dikumpulkan dari filter-forward DAN dnat: dnat saja (tanpa
         # forward rule) sebelumnya tidak menutup iface -> koneksi DNAT lolos
@@ -520,10 +495,14 @@ pf_apply() {
         # warning iface-hilang (stderr dari subshell di atas) diteruskan
         cat /tmp/titian-fw-pf.warn >&2
     fi
+    rm -f "$tmp.l2tables" "$tmp.l2nat" "$tmp.l2filter"
     cp -f "$tmp" "$PF_ANCHOR_FILE" 2>/dev/null || { rm -f "$tmp"; return 1; }
     pf_ensure_main
     # modul pf + main ruleset + anchor, lalu enable
     if ! kldstat -q -m pf 2>/dev/null; then kldload pf 2>/dev/null || true; fi
+    # pf dnpipe (hotspot shaping) needs dummynet; never load ipfw
+    # (default deny would cut mgmt). Harmless when no dnpipe rules.
+    if grep -q dnpipe "$tmp" 2>/dev/null && ! kldstat -q -m dummynet 2>/dev/null; then kldload dummynet 2>/dev/null || true; fi
     pfctl -f /etc/pf.conf 2>/dev/null || warn "pfctl -f /etc/pf.conf failed (anchor may not be evaluated)"
     if ! pfctl -a titian -n -f "$tmp" 2>/dev/null; then
         warn "pf anchor FAILED parse-check — live unchanged"
@@ -536,6 +515,9 @@ pf_apply() {
 }
 
 apply_live() {
+    # Layer 2 state can exist with zero plain firewall rules; the
+    # generators read $RULES unconditionally on the pf path.
+    mkdir -p "$STATE_DIR" 2>/dev/null; touch "$RULES" 2>/dev/null || true
     if [ "$OS" = "FreeBSD" ]; then pf_apply; else nft_apply; fi
 }
 

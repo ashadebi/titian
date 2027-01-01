@@ -113,4 +113,16 @@ fi
 if [ -x "$ROOT/sbin/titian-persist.sh" ]; then
     "$ROOT/sbin/titian-persist.sh" apply-bridge 2>/dev/null || true
 fi
+
+# Layer 2 safety nets: SNMP agent config + hotspot state re-applied
+# from netstate (no-op when not configured; never fail boot).
+if [ -x "$ROOT/sbin/titian-snmp.sh" ]; then
+    "$ROOT/sbin/titian-snmp.sh" apply-all 2>/dev/null || true
+fi
+if [ -x "$ROOT/sbin/titian-hotspot.sh" ]; then
+    "$ROOT/sbin/titian-hotspot.sh" apply-all 2>/dev/null || true
+fi
+if [ -x "$ROOT/sbin/titian-services.sh" ]; then
+    "$ROOT/sbin/titian-services.sh" all apply-all 2>/dev/null || true
+fi
 exit 0

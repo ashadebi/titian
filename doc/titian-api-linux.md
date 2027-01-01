@@ -57,16 +57,35 @@ branch `titian-api`).
 | System | `sysctl` BSD, `w` BSD | `titian-sys.sh storage` + `service-ssh` baru; parser `system summary`/`sysctl`/`checkpoint` terima label Indonesia DAN English; `parse_human_size` terima sufiks IEC (`3.8Gi`); header `ps axf` menjorok; `w -h` sesi tanpa TTY (kolom geser, PCPU kadang hilang) |
 | `check` | semua backend wajib | OS-aware: core vs opsional (Linux: openssl, w, ip, nft, birdc) |
 
-## 4. Endpoint yang belum di-port (Tier 3)
+## 4. Endpoint Tier 3 di Linux (di-port 31 Des 2026, 0.3.4)
 
-Tetap terdaftar, menjawab 500 `internal_error` yang bersih (bukan crash)
-sampai backend-nya ada di Linux:
+Sampai 0.3.2 endpoint berikut menjawab 500 di Debian karena script
+backend-nya hanya ada di platform lain. Sejak 0.3.4 semuanya punya
+backend baca Linux dan menjawab 200:
 
-- `traffic-shape` (dummynet/pf — tidak ada padanan Linux)
-- `frr/*` (FRR tidak dipakai di `main`)
-- Tier-T `titian-bgp/ospf/rip/bfd/babel/direct/pipe/protocol/l3vpn/mrt/bmp/
-  aggregator/radv/global/static/rpki/wireguard`
-- `routing/static`, `monitoring/*` (+ `bandwidth`)
+- Tier-T protokol BIRD (`bird/bgp`, `bird/global`, `ospf`, `rip`,
+  `bfd`, `babel`, `direct`, `pipe`, `device`, `kernel`, `l3vpn`,
+  `mrt`, `bmp`, `aggregator`, `radv`, `rpki`): `titian-protocol.sh`
+  menyaring `titian-birdc.sh show-protocols` per tipe protokol.
+  Protokol yang belum dikonfigurasi → 200 `available: false` +
+  `reason`, bukan 500. `bird/tables` dari `birdc show symbols`.
+- `routing/static`: `titian-static.sh` — route kernel
+  `proto static` + instance protokol Static BIRD.
+- `traffic-shape/*`: `titian-traffic-shape.sh` membaca state `tc`
+  (qdisc/class/filter) untuk `show`/`sched`/`statistics`; view
+  `profiles`/`pipes`/`queues`/`rules` menjawab kosong (objek
+  tersebut tidak punya padanan langsung di `tc`).
+- `monitoring` + `monitoring/bandwidth`: `titian-monitoring.sh` —
+  state service exporter (systemd/proses) dan sampling counter
+  `/proc/net/dev`.
+- `frr/*`: `titian-frr.sh` memakai `vtysh` bila terpasang; bila
+  tidak, 200 `available: false` + `reason` (BIRD adalah daemon
+  routing bawaan paket Debian).
+- `wireguard`: `titian-wireguard.sh` membaca `wg show`/netstate
+  bila ada; bila tidak ada interface, 200 `available: false`.
+- Script backend yang hilang di Linux tidak lagi menghasilkan 500:
+  endpoint terkait menjawab 200 `available: false` + `reason`.
+  Auth tidak berubah (401 tanpa token, 403 token salah).
 
 ## 5. Hasil verifikasi lab (titian-debian 192.168.122.50, 10 Des 2026)
 
@@ -132,7 +151,42 @@ Guest di-reboot; kembali up dalam ~3 menit.
 ## 7. Sisa pekerjaan
 
 - Packaging `.deb` untuk API (daemon + unit + contoh config).
-- Wiring NAS produksi (host 84 / myRadDASH / NAS id 26) — langkah terpisah.
+- Wiring NAS produksi (host manajemen / myRadDASH / NAS produksi) — langkah terpisah.
 - Isolir web belum persisten lewati reboot (proses manual
   `nohup python3 /opt/titian/isolir-web.py`) — butuh unit systemd/boot hook.
-- Tier 3 (lihat §4) bila backend-nya di-port ke Linux.
+- ~~Tier 3 (lihat §4)~~ — selesai di 0.3.4 (31 Des 2026).
+
+## 8. Koreksi jumlah rule firewall (31 Des 2026)
+
+Angka "5 rules" di §5-§6 adalah catatan uji bertanggal 10 Des 2026
+dan dipertahankan apa adanya sebagai catatan historis. Jumlah rule
+firewall BUKAN konstanta paket: isinya adalah netstate guest
+(`firewall.rules`) yang di-replay `titian-fw.sh apply-all` saat
+boot. Saat dicek ulang 31 Des 2026 di guest lab yang sama, isinya
+**8 rule**: 5 rule awal (forward permit tcp/udp/icmp
+10.99.44.0/24, forward deny 203.0.113.0/24, input permit tcp
+dport 22) ditambah 3 forward permit tcp/udp/icmp 10.99.45.0/24
+(subnet IPoE). Jadi tidak ada pertentangan 5 vs 8 — keduanya benar
+pada tanggalnya masing-masing.
+
+## 9. Coverage menu CLI -> route API (31 Des 2026)
+
+Inventaris: `tree/*.xml` 39 file, 448 COMMAND; API 83 route GET
+exact + route berparameter (`sessions/:id`, `services/:name`,
+`interfaces/:name` + `/tuning`, `vxlan/:name`,
+`bird/protocols/:name`, `wireguard/:name`,
+`traffic-shape/profiles/:name`) + 3 POST aksi sesi
+(disconnect/isolate/unisolate, `reason` wajib). Semua menu baca
+ter-cover; tulis lewat API hanya pola sesi yang sudah ada,
+konfigurasi tetap lewat CLI/klish.
+
+| Menu CLI | Route API baca |
+|---|---|
+| BRAS PPPoE/IPoE/sesi (`conf-bras.xml`) | `sessions`, `sessions/:id`, `nas/status`, `pppoe`, `pppoe/users`, `ipoe`, `ipoe/leases`, `ipoe/blocked` |
+| Interface/bond/VLAN/VXLAN/loopback (`conf-if-*.xml`, `en-show-if-*.xml`) | `interfaces`, `interfaces/:name`, `interfaces/:name/tuning`, `bridges`, `vxlan`, `vxlan/:name`, `neighbors` |
+| Routing statik (`conf-route.xml`, `conf-route6.xml`) | `routes`, `routing`, `routing/static` |
+| BIRD (`bird.xml`) | `bird/bgp`, `bird/bgp/summary`, `bird/protocols`, `bird/protocols/summary`, `bird/protocols/:name`, `bird/routes`, `bird/routes/stats`, `bird/status`, `bird/symbols`, `bird/tables`, `bird/global`, `bird/interfaces`, `ospf/*`, `rip/*`, `bfd`, `bfd/sessions`, `rpki`, `babel`, `direct`, `pipe`, `device`, `kernel`, `l3vpn`, `mrt`, `bmp`, `aggregator`, `radv` |
+| FRR / WireGuard / traffic-shape / monitoring | `frr/*`, `wireguard`, `wireguard/:name`, `traffic-shape/*`, `monitoring`, `monitoring/bandwidth` |
+| Firewall (`conf-fw.xml`) | `firewall`, `firewall/filter`, `firewall/nat`, `firewall/isolated` |
+| Sistem/DNS/SSH (`conf-sys*.xml`, `conf-serv-ssh.xml`, `en-show*.xml`) | `system/*`, `services`, `services/:name`, `services/ssh`, `health` |
+| Checkpoint/config (`en-checkpoint.xml`, configure/enable) | `checkpoints`, `config/running`, `config/startup` |

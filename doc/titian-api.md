@@ -71,7 +71,7 @@ Isi file (lihat juga `titian-api.conf.example`):
 ```ini
 bind 127.0.0.1
 port 8443
-isolir-web 103.50.129.84:80
+isolir-web 203.0.113.10:80
 rate-limit 60
 # cert /etc/titian/titian-api-cert.pem
 # key /etc/titian/titian-api-key.pem
@@ -132,8 +132,11 @@ systemctl status titian-api.service
 ```
 
 Catatan aktivasi Linux lengkap (path, unit systemd, langkah instal,
-adaptasi backend, hasil verifikasi, endpoint yang belum di-port):
-**`doc/titian-api-linux.md`**.
+adaptasi backend, hasil verifikasi): **`doc/titian-api-linux.md`**.
+Sejak 0.3.4 semua endpoint Tier 3 punya backend baca Linux;
+subsistem yang belum dikonfigurasi/terpasang (mis. protokol BIRD
+yang belum ada, FRR, WireGuard) menjawab 200 `available: false` +
+`reason`, bukan 500.
 
 ## 4. Auth & rate limit
 
@@ -331,7 +334,7 @@ Respons sukses (200):
 { "status": "ok",
   "data": { "session_id": "pppoe-agus", "type": "pppoe", "user": "agus",
             "ip": "10.99.42.101", "action": "isolate",
-            "isolir_web": "103.50.129.84:80",
+            "isolir_web": "203.0.113.10:80",
             "reason": "tunggakan 2 bulan", "verified": true },
   "meta": {} }
 ```
@@ -379,7 +382,7 @@ Respons sukses (200):
     "pppoe_enabled": true, "pppoe_interface": "ge1",
     "pf_enabled": true, "firewall_enabled": true,
     "sessions_pppoe": 12, "sessions_ipoe": 3, "sessions_total": 15,
-    "isolated_count": 1, "isolir_web": "103.50.129.84:80",
+    "isolated_count": 1, "isolir_web": "203.0.113.10:80",
     "time_utc": "2026-11-24T11:18:52Z"
   },
   "meta": { "warnings": [] } }
@@ -2111,6 +2114,65 @@ sementara: judul fallback + em0 ~71–74 Kbps saat trafik ping, cocok
 dengan `netstat -ib`; bwm-ng dikembalikan → jalur bwm-ng lagi). Untuk
 update live per detik yang halus, pasang `net-mgmt/bwm-ng`.
 
+### 6.95 `GET /api/v1/cgnat` — profil CGNAT (Layer 2)
+Backend: `titian-layer2.py cgnat json profiles`. `data`:
+`{profiles: [{name, private_pool, public_pool, in_interface,
+out_interface, block_size, port_range, subscribers, capacity,
+blocks_per_public_ip}]}`. Profil kosong = `profiles: []` (200).
+
+### 6.96 `GET /api/v1/cgnat/profiles/:name` — profil + alokasi
+`data` = ringkasan profil §6.95 plus `allocations:
+[{profile, private_ip, public_ip, port_lo, port_hi, block_index}]`
+(deterministik, urut alamat privat). Nama tidak dikenal → 400
+`validation_error` dengan pesan backend.
+
+### 6.97 `GET /api/v1/cgnat/lookup?public=&port=` — lookup balik
+`data`: `{public_ip, port, allocation: {...}|null}`. `null` =
+port/IP tidak teralokasi (termasuk port ekor sesudah blok penuh
+terakhir). Query tidak valid → 400.
+
+### 6.98 `GET /api/v1/cgnat/export?profile=` — CSV alokasi
+`data`: `{profile, csv}` dengan header
+`profile,private_ip,public_ip,port_lo,port_hi`, satu baris per
+pelanggan, urutan sama dengan §6.96.
+
+
+### 6.99 `GET /api/v1/snmp` — status SNMP agent (Layer 2)
+Backend: `titian-layer2.py snmp json`. `data`: `{enabled, running
+(true|false|null), listen: {ip, port}, community_sources: [cidr],
+community_count, location, contact, config_path, mibs: [...]}`.
+Nilai community TIDAK pernah dikembalikan (kredensial).
+
+
+### 6.100 `GET /api/v1/hotspot` — status captive portal (Layer 2)
+Backend: `titian-layer2.py hotspot json`. `data`: `{enabled,
+server: {interface, subnet, gateway, pool, dns, uplink}|null,
+profiles: [{name, download_kbps, upload_kbps, session_seconds,
+idle_seconds}], walled_domains, radius: {server, port}|null,
+local_users: [nama], voucher_count, portal_port, sessions: [...]}`.
+Password/secret/kode voucher tidak pernah dikembalikan.
+
+### 6.101 `GET /api/v1/hotspot/sessions` — sesi hotspot aktif
+`data`: `{sessions: [{id, user, ip, mac, profile, auth
+(local|voucher|radius), download_kbps, upload_kbps, idle_seconds,
+started, last_seen, expires}]}` (epoch detik).
+
+### 6.102 `POST /api/v1/hotspot/sessions/:ip/kick` — kick sesi
+Body JSON `{reason}` wajib (diaudit seperti kick BRAS). `data`:
+`{ip, kicked: bool, message}`. Klien kembali di belakang portal.
+
+
+### 6.103 `GET /api/v1/layer2/services` — semua layanan Layer 2 lain
+Backend: `titian-services.py all json`. `data`: objek per layanan
+(`dhcp-relay`, `dns-cache`, `dhcpv6`, `firewall6`, `wireguard`,
+`vrrp`, `flow`, `cloud`, `update`): `{enabled, running, config:
+[baris kanonis]}`; dhcpv6 menambah `leases`, wireguard menambah
+`interfaces` (public key saja, private key tidak pernah keluar),
+update menambah `version`, `history`, `rollback_available`.
+
+### 6.104 `GET /api/v1/layer2/services/:name` — satu layanan
+Sama seperti §6.103 untuk satu nama; nama tak dikenal = 404.
+
 **Error umum.**
 401 `unauthorized` (tanpa token) · 403 `forbidden` (token salah) ·
 404 `not_found` (endpoint/profile tidak ada) · 400 `validation_error`
@@ -2230,8 +2292,8 @@ menghapus barisnya dari config lalu restart service.
 
 ## 13. Notes (terbuka)
 
-- **Alamat web isolir: `103.50.129.84:80`** — myradash-isolir-web di
-  host 84 (container 172.30.0.22:8080 internal, dipublish 0.0.0.0:8080,
+- **Alamat web isolir: `203.0.113.10:80`** — myradash-isolir-web di
+  host manajemen (container 172.30.0.22:8080 internal, dipublish 0.0.0.0:8080,
   dijangkau lewat NPM default server di port 80). Diputuskan user
   25 Nov 2026 ("ok webisolir ngikut"). Diverifikasi live dari guest
   bhyve 25 Nov 2026 (ronde 5, dengan SNAT pool PPPoE di guest):
@@ -2250,7 +2312,7 @@ menghapus barisnya dari config lalu restart service.
 - **Perluasan semua-menu CLI (25 Nov 2026)** — 87 endpoint GET baru (§6.8–6.94): D1 system/config/checkpoints (15), D2 interfaces/IP/routes (10), D3 BIRD/routing-protocols (41), D4a firewall/WireGuard (6), D4b traffic-shape/BRAS/monitoring (15). Total API kini 94 endpoint (7 lama + 87 baru). Satu-satunya backend baru: subcommand `titian-sys.sh storage`. Mock gabungan (daemon asli + backend stub + HTTPS asli): **213/213 PASS** (212 awal + 1 check baru T2; 3 check neighbors diperbarui untuk entri permanent).
 - **Verifikasi guest bhyve (25 Nov 2026, backend klish asli, daemon `38b84dd9…` = commit `68d32c2`)** — sweep penuh ronde 3: **121 pemanggilan, 101×200, 2×400, 1×401, 1×403, 13×404, 3×500**; 93 dari 94 pola rute teruji langsung. 94/94 pola rute TERBUKTI teruji — "1 pola belum terpetakan" di laporan r3 adalah artefak hitung: diff literal daftar uji vs §6 dokumen menunjukkan 83 pola fixed + 8 pola parametrik (diuji dengan nilai konkret) + 3 POST (disconnect/isolate/unisolate, 404) semua teruji. Smoke 401/403/200 LOLOS semua ronde; log daemon tanpa Traceback. Yang 500: 1× `/config/running` sebelum save (T2, sudah diperbaiki) + 2× `/monitoring/bandwidth` (T3, sudah diperbaiki — akar: deteksi PATH, bukan biner hilang). 404 yang benar: interface/vxlan/wireguard/traffic-profile/service tak dikenal, sesi tak ada. BGP Established TIDAK bisa diverifikasi di guest standalone (butuh peer live — expected). Log: `guest-verify-full-api-r3.log` (sha256 `5b83f6c3…`), 121 body mentah di `api-bodies-r3/api-bodies-full/`, laporan `laporan-akhir-verifikasi-full-api.md` (semua di `~/workspace/titian-api-work/`).
 - **Perbaikan pasca-verifikasi guest (commit `ad2a287`, 25 Nov 2026).** T2: `/config/running` tanpa save → 200 `available: false` (bukan 500). T3: `monitoring/bandwidth` fallback sampling counter netstat bila bwm-ng tidak terpasang. T5: entri ARP `permanent`/`expired` FreeBSD kini ter-parse (`state: permanent`, `expires_seconds: null`) — sebelumnya jadi `raw`. T4 (diputuskan BUKAN bug): `/bird/protocols/:name` → 200 `available: false` bila BIRD down, 404 bila BIRD up + nama tak ada. Mock sesudah perbaikan: **213/213 PASS**; verify.py tetap 3 error pre-existing yang sama, 0 baru. **Verifikasi guest ulang (ronde 8, 25 Nov ~14:37): T2 ✅** (200 `available: false` fresh; 200 + redaksi sesudah save), **T5 ✅** (permanent ter-parse, tanpa warning), **T4 ✅** (200 `available: false`, keputusan dikonfirmasi), regresi 6/6 ✅, smoke ✅; T1 terulang (lihat di bawah). **Perbaikan lanjutan commit `40ae9d3` (T3a/T3b):** bwm-ng ternyata ADA di image (`bwm-ng-0.6.3_1`) — 500 di r3 adalah deteksi PATH-dependent, bukan biner hilang; backend kini meresolusi bwm-ng via PATH + lokasi absolut. Kolom fallback diperbaiki ($7/$10 → $8/$11 Ibytes/Obytes + kupas `*` enc0). **Verifikasi guest ronde 9 (25 Nov ~15:05): T3a ✅ + T3b ✅ TERBUKTI** — backend langsung PATH minimal → judul bwm-ng; bwm-ng dipindah sementara → judul "netstat fallback" + em0 ~71–74 Kbps saat trafik ping (tiga pengukuran independen sepakat; `enc0` kini muncul di tabel); API fallback em0 rx_bps=71740, tx_bps=72490; bwm-ng dikembalikan → jalur bwm-ng lagi. 20/22 CHECK PASS (2 FAIL artefak grep harness, terbukti bukan backend).
-- **TERBUKA — sesi PPPoE flap di guest (T1, di luar daemon API).** Di ronde guest 25 Nov 2026, sesi PPPoE klien userland `ppp` hidup ~2 detik lalu server mpd5 mengirim Terminate-Request (CCP → IPCP → LCP); `show sessions` kosong, `ngctl` tanpa node `ppp`/`iface`, server tidak mengeluarkan syslog sama sekali. `/sessions` → 200 `[]` adalah jawaban BENAR (daemon dibebaskan). Akibat: `disconnect`/`isolate`/`unisolate` via API BELUM PERNAH teruji BERHASIL di ronde ini (selalu 404 `not_found`) — ketiganya SUDAH terbukti berhasil 24 Nov 2026 (ronde isolir, sesi stabil waktu itu). Diagnosis terarah r7 TERBLOKIR cek keamanan eksekusi sebelum guest dimulai (butuh persetujuan eksplisit user untuk melanjutkan eksekusi skrip verifikasi bhyve/kopler); T1 terulang persis di ronde 8 (flap ~1–2 dtk, `Connect time` 34→36). Petunjuk baru dari log r6: syslog klien `ipcp_InterfaceUp: unable to set ip address` dan server menolak IPV6CP (`Protocol 0x8057 was rejected`) sesaat sebelum terminate — kemungkinan pemicu, belum terbukti. Hipotesis H1 (matikan kompresi bundle), H2 (`set iface up`), H3 (IPCP ranges langsung) tetap BELUM diuji.
+- **TERBUKA — sesi PPPoE flap di guest (T1, di luar daemon API).** Di ronde guest 25 Nov 2026, sesi PPPoE klien userland `ppp` hidup ~2 detik lalu server mpd5 mengirim Terminate-Request (CCP → IPCP → LCP); `show sessions` kosong, `ngctl` tanpa node `ppp`/`iface`, server tidak mengeluarkan syslog sama sekali. `/sessions` → 200 `[]` adalah jawaban BENAR (daemon dibebaskan). Akibat: `disconnect`/`isolate`/`unisolate` via API BELUM PERNAH teruji BERHASIL di ronde ini (selalu 404 `not_found`) — ketiganya SUDAH terbukti berhasil 24 Nov 2026 (ronde isolir, sesi stabil waktu itu). Diagnosis terarah r7 TERBLOKIR cek keamanan eksekusi sebelum guest dimulai (butuh persetujuan eksplisit user untuk melanjutkan eksekusi skrip verifikasi bhyve lab); T1 terulang persis di ronde 8 (flap ~1–2 dtk, `Connect time` 34→36). Petunjuk baru dari log r6: syslog klien `ipcp_InterfaceUp: unable to set ip address` dan server menolak IPV6CP (`Protocol 0x8057 was rejected`) sesaat sebelum terminate — kemungkinan pemicu, belum terbukti. Hipotesis H1 (matikan kompresi bundle), H2 (`set iface up`), H3 (IPCP ranges langsung) tetap BELUM diuji.
 - **`titian-ipoe-acct.py` — lokasi TERKONFIRMASI (25 Nov 2026).** File ini hidup di repo-root `sbin/` (bukan `titian/sbin/` — pola yang sama dengan 3 error pre-existing verify.py), terpasang di `/opt/titian/sbin/` guest. Fungsi `read_active_leases` daemon adalah salinan setia dari fungsi yang sama di script itu (logika "last block per IP" + parsing lease-block sama). Parsing lease IPoE sendiri BELUM terbukti (T6 — butuh lease DHCP nyata di guest).
 - **Asumsi format yang masih butuh bukti guest.** D2: format tabel `titian-show.sh interfaces`/`terse` dan `netstat -rn` FreeBSD, baris FDB vxlan; cabang parser Linux hanya diuji unit (mock §17b), bukan lewat HTTP; entri ARP `permanent`/`expired` SUDAH terbukti di guest (T5). D3: format `show route stats`, `show symbols`, blok OSPF/RIP/LSADB, `show bfd sessions`, `show ip bgp` 5 kolom. D4a: format `wg show` standar. D4b: `traffic-shape statistics` saat ini seksi-teks (kolom ipfw tidak di-parse — format ipfw tidak ada di referensi + quirk counter BKT); `monitoring/bandwidth` mode live >1 detik hanya diuji snapshot 1 detik di mock; fallback netstat cabang Linux diuji langsung di VM, cabang FreeBSD TERBUKTI di guest ronde 9 (judul fallback + counter ~71–74 Kbps cocok dengan `netstat -ib`).
 - **Usulan endpoint tulis (TERBUKA — tidak diimplementasikan di ronde GET ini).** D1: `POST /api/v1/system/sysctl`, `POST /api/v1/checkpoints` (+ rollback/delete), `POST /api/v1/services/:name/restart`. D2: `POST /api/v1/interfaces/:name/tuning`, `POST /api/v1/vxlan*`, `POST /api/v1/bridges*`, `POST /api/v1/routing/static/routes`. D3: `POST /api/v1/bird/protocols/:name/restart|enable|disable`, `POST /api/v1/bird/reload`, `POST /api/v1/frr/reload` (risiko TINGGI — mutual exclusion BIRD/FRR). D4a: `POST /api/v1/firewall/enable`, `POST /api/v1/firewall/filter|nat` (butuh anti-lockout + reason + audit), `POST /api/v1/wireguard/:name/peers` (private key tidak boleh masuk respons/log). D4b: `POST /api/v1/traffic-shape/profiles/:name/bind`, `POST|DELETE /api/v1/ipoe/blocked[/:mac]`, `POST /api/v1/monitoring/:service`. Semua butuh alasan + audit seperti disconnect/isolate; tulis konfigurasi tetap lewat klish sampai diputuskan.

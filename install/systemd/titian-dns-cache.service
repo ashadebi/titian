@@ -1,0 +1,11 @@
+[Unit]
+Description=Titian DNS cache (unbound)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+ExecStart=/usr/sbin/unbound -c /etc/unbound/titian-dns-cache.conf -d
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

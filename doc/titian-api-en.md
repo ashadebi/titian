@@ -71,7 +71,7 @@ File contents (see also `titian-api.conf.example`):
 ```ini
 bind 127.0.0.1
 port 8443
-isolir-web 103.50.129.84:80
+isolir-web 203.0.113.10:80
 rate-limit 60
 # cert /etc/titian/titian-api-cert.pem
 # key /etc/titian/titian-api-key.pem
@@ -134,8 +134,11 @@ systemctl status titian-api.service
 ```
 
 Full Linux activation notes (paths, systemd unit, install steps,
-backend adaptations, verification results, not-yet-ported endpoints):
-**`doc/titian-api-linux.md`**.
+backend adaptations, verification results):
+**`doc/titian-api-linux.md`**. Since 0.3.4 every Tier 3 endpoint
+has a Linux read backend; a subsystem that is not configured or
+installed (e.g. an absent BIRD protocol, FRR, WireGuard) answers
+200 `available: false` + `reason`, not 500.
 
 ## 4. Auth & rate limit
 
@@ -337,7 +340,7 @@ Success response (200):
 { "status": "ok",
   "data": { "session_id": "pppoe-agus", "type": "pppoe", "user": "agus",
             "ip": "10.99.42.101", "action": "isolate",
-            "isolir_web": "103.50.129.84:80",
+            "isolir_web": "203.0.113.10:80",
             "reason": "2 months in arrears", "verified": true },
   "meta": {} }
 ```
@@ -385,7 +388,7 @@ Success response (200):
     "pppoe_enabled": true, "pppoe_interface": "ge1",
     "pf_enabled": true, "firewall_enabled": true,
     "sessions_pppoe": 12, "sessions_ipoe": 3, "sessions_total": 15,
-    "isolated_count": 1, "isolir_web": "103.50.129.84:80",
+    "isolated_count": 1, "isolir_web": "203.0.113.10:80",
     "time_utc": "2026-11-24T11:18:52Z"
   },
   "meta": { "warnings": [] } }
@@ -2121,6 +2124,65 @@ fallback"). The fallback is PROVEN in guest round 9 (bwm-ng moved
 aside: fallback title + em0 ~71–74 Kbps under ping traffic, matching
 `netstat -ib`; bwm-ng restored → bwm-ng path again).
 
+### 6.95 `GET /api/v1/cgnat` — CGNAT profiles (Layer 2)
+Backend: `titian-layer2.py cgnat json profiles`. `data`:
+`{profiles: [{name, private_pool, public_pool, in_interface,
+out_interface, block_size, port_range, subscribers, capacity,
+blocks_per_public_ip}]}`. No profiles = `profiles: []` (200).
+
+### 6.96 `GET /api/v1/cgnat/profiles/:name` — profile + allocations
+`data` = the §6.95 profile summary plus `allocations:
+[{profile, private_ip, public_ip, port_lo, port_hi, block_index}]`
+(deterministic, private-address order). Unknown name → 400
+`validation_error` with the backend message.
+
+### 6.97 `GET /api/v1/cgnat/lookup?public=&port=` — reverse lookup
+`data`: `{public_ip, port, allocation: {...}|null}`. `null` =
+unallocated port/IP (including tail ports past the last full
+block). Invalid query → 400.
+
+### 6.98 `GET /api/v1/cgnat/export?profile=` — allocation CSV
+`data`: `{profile, csv}` with header
+`profile,private_ip,public_ip,port_lo,port_hi`, one row per
+subscriber, same order as §6.96.
+
+
+### 6.99 `GET /api/v1/snmp` — SNMP agent status (Layer 2)
+Backend: `titian-layer2.py snmp json`. `data`: `{enabled, running
+(true|false|null), listen: {ip, port}, community_sources: [cidr],
+community_count, location, contact, config_path, mibs: [...]}`.
+Community values are NEVER returned (credentials).
+
+
+### 6.100 `GET /api/v1/hotspot` — captive-portal status (Layer 2)
+Backend: `titian-layer2.py hotspot json`. `data`: `{enabled,
+server: {interface, subnet, gateway, pool, dns, uplink}|null,
+profiles: [{name, download_kbps, upload_kbps, session_seconds,
+idle_seconds}], walled_domains, radius: {server, port}|null,
+local_users: [names], voucher_count, portal_port, sessions: [...]}`.
+Passwords/secrets/voucher codes are never returned.
+
+### 6.101 `GET /api/v1/hotspot/sessions` — active hotspot sessions
+`data`: `{sessions: [{id, user, ip, mac, profile, auth
+(local|voucher|radius), download_kbps, upload_kbps, idle_seconds,
+started, last_seen, expires}]}` (epoch seconds).
+
+### 6.102 `POST /api/v1/hotspot/sessions/:ip/kick` — kick a session
+JSON body `{reason}` required (audited like BRAS kick). `data`:
+`{ip, kicked: bool, message}`. The client is back behind the portal.
+
+
+### 6.103 `GET /api/v1/layer2/services` — semua layanan Layer 2 lain
+Backend: `titian-services.py all json`. `data`: objek per layanan
+(`dhcp-relay`, `dns-cache`, `dhcpv6`, `firewall6`, `wireguard`,
+`vrrp`, `flow`, `cloud`, `update`): `{enabled, running, config:
+[baris kanonis]}`; dhcpv6 menambah `leases`, wireguard menambah
+`interfaces` (public key saja, private key tidak pernah keluar),
+update menambah `version`, `history`, `rollback_available`.
+
+### 6.104 `GET /api/v1/layer2/services/:name` — satu layanan
+Sama seperti §6.103 untuk satu nama; nama tak dikenal = 404.
+
 **Common errors.**
 401 `unauthorized` (no token) · 403 `forbidden` (wrong token) ·
 404 `not_found` (endpoint/profile missing) · 400 `validation_error`
@@ -2244,8 +2306,8 @@ removing its line from the config and restarting the service.
 
 ## 13. Notes (open)
 
-- **Isolir web address: `103.50.129.84:80`** — myradash-isolir-web on
-  host 84 (container 172.30.0.22:8080 internal, published 0.0.0.0:8080,
+- **Isolir web address: `203.0.113.10:80`** — myradash-isolir-web on
+  the management host (container 172.30.0.22:8080 internal, published 0.0.0.0:8080,
   reached via the NPM default server on port 80). Decided by the user
   25 Nov 2026 ("ok webisolir ngikut"). Verified live from a bhyve
   guest 25 Nov 2026 (round 5, with PPPoE-pool SNAT in the guest):
@@ -2264,7 +2326,7 @@ removing its line from the config and restarting the service.
 - **Read-all-CLI-menus expansion (25 Nov 2026)** — 87 new GET endpoints (§6.8–6.94): D1 system/config/checkpoints (15), D2 interfaces/IP/routes (10), D3 BIRD/routing-protocols (41), D4a firewall/WireGuard (6), D4b traffic-shape/BRAS/monitoring (15). The API now has 94 endpoints in total (7 old + 87 new). The only new backend is the `titian-sys.sh storage` subcommand. Combined mock suite (real daemon + stub backends + real HTTPS): **213/213 PASS** (212 initial + 1 new T2 check; 3 neighbors checks updated for permanent entries).
 - **Guest bhyve verification (25 Nov 2026, real klish backend, daemon `38b84dd9…` = commit `68d32c2`)** — full round-3 sweep: **121 calls, 101×200, 2×400, 1×401, 1×403, 13×404, 3×500**; 93 of 94 route patterns tested directly. 94/94 route patterns are PROVEN tested — the "1 pattern not mapped" in the r3 report was a counting artifact: a literal diff of the test list vs §6 of the doc shows 83 fixed patterns + 8 parametric patterns (tested with concrete values) + 3 POSTs (disconnect/isolate/unisolate, 404) all tested. 401/403/200 smoke checks PASSED every round; the daemon log has no Traceback. The 500s: 1× `/config/running` before save (T2, fixed) + 2× `/monitoring/bandwidth` (T3, fixed — root cause: PATH detection, not a missing binary). Correct 404s: unknown interface/vxlan/wireguard/traffic-profile/service, nonexistent session. BGP Established CANNOT be verified in a standalone guest (needs a live peer — expected). Logs: `guest-verify-full-api-r3.log` (sha256 `5b83f6c3…`), 121 raw bodies in `api-bodies-r3/api-bodies-full/`, report `laporan-akhir-verifikasi-full-api.md` (all under `~/workspace/titian-api-work/`).
 - **Post-guest-verification fixes (commit `ad2a287`, 25 Nov 2026).** T2: `/config/running` with no save → 200 `available: false` (not 500). T3: `monitoring/bandwidth` falls back to netstat counter sampling when bwm-ng is not installed. T5: FreeBSD ARP `permanent`/`expired` entries now parse (`state: permanent`, `expires_seconds: null`) — previously they came back as unparsed `raw`. T4 (decided NOT a bug): `/bird/protocols/:name` → 200 `available: false` when BIRD is down, 404 when BIRD is up and the name is unknown. Mock after the fixes: **213/213 PASS**; verify.py still shows the same 3 pre-existing errors, 0 new. **Repeat guest verification (round 8, 25 Nov ~14:37): T2 ✅** (200 `available: false` when fresh; 200 + redaction after save), **T5 ✅** (permanent parsed, no warning), **T4 ✅** (200 `available: false`, decision confirmed), regression 6/6 ✅, smoke ✅; T1 repeated (see below). **Follow-up fix, commit `40ae9d3` (T3a/T3b):** bwm-ng turned out to BE in the image (`bwm-ng-0.6.3_1`) — the r3 500 was PATH-dependent detection, not a missing binary; the backend now resolves bwm-ng via PATH + absolute locations. Fallback columns fixed ($7/$10 → $8/$11 Ibytes/Obytes + strip the `*` on enc0). **Guest verification round 9 (25 Nov ~15:05): T3a ✅ + T3b ✅ PROVEN** — direct backend run with minimal PATH → bwm-ng title; bwm-ng moved aside → "netstat fallback" title + em0 ~71–74 Kbps under ping traffic (three independent measurements agree; `enc0` now appears in the table); API fallback em0 rx_bps=71740, tx_bps=72490; bwm-ng restored → bwm-ng path again. 20/22 CHECK PASS (2 FAILs are harness grep artifacts, proven not backend).
-- **OPEN — PPPoE session flap in the guest (T1, outside the API daemon).** In the 25 Nov 2026 guest round, a userland `ppp` PPPoE session lived ~2 seconds before the mpd5 server sent Terminate-Request (CCP → IPCP → LCP); `show sessions` was empty, `ngctl` showed no `ppp`/`iface` nodes, and the server emitted no syslog at all. `/sessions` → 200 `[]` is the CORRECT answer (the daemon is exonerated). Consequence: `disconnect`/`isolate`/`unisolate` via the API have NEVER been tested SUCCESSFULLY in this round (always 404 `not_found`) — all three WERE proven successful on 24 Nov 2026 (isolir round, when the session was stable). Targeted diagnosis round 7 was BLOCKED by an execution-risk check before the guest started (explicit user approval is needed to continue running the bhyve/kopler verification scripts); T1 repeated exactly in round 8 (flap ~1–2 s, `Connect time` 34→36). New clues from the r6 log: client syslog `ipcp_InterfaceUp: unable to set ip address` and the server rejecting IPV6CP (`Protocol 0x8057 was rejected`) just before terminate — possible triggers, unproven. Hypotheses H1 (disable bundle compression), H2 (`set iface up`), H3 (direct IPCP ranges) remain UNTESTED. The mpd5 client in a vnet jail also never connected in this round (T7, cause undetermined).
+- **OPEN — PPPoE session flap in the guest (T1, outside the API daemon).** In the 25 Nov 2026 guest round, a userland `ppp` PPPoE session lived ~2 seconds before the mpd5 server sent Terminate-Request (CCP → IPCP → LCP); `show sessions` was empty, `ngctl` showed no `ppp`/`iface` nodes, and the server emitted no syslog at all. `/sessions` → 200 `[]` is the CORRECT answer (the daemon is exonerated). Consequence: `disconnect`/`isolate`/`unisolate` via the API have NEVER been tested SUCCESSFULLY in this round (always 404 `not_found`) — all three WERE proven successful on 24 Nov 2026 (isolir round, when the session was stable). Targeted diagnosis round 7 was BLOCKED by an execution-risk check before the guest started (explicit user approval is needed to continue running the bhyve lab verification scripts); T1 repeated exactly in round 8 (flap ~1–2 s, `Connect time` 34→36). New clues from the r6 log: client syslog `ipcp_InterfaceUp: unable to set ip address` and the server rejecting IPV6CP (`Protocol 0x8057 was rejected`) just before terminate — possible triggers, unproven. Hypotheses H1 (disable bundle compression), H2 (`set iface up`), H3 (direct IPCP ranges) remain UNTESTED. The mpd5 client in a vnet jail also never connected in this round (T7, cause undetermined).
 - **`titian-ipoe-acct.py` — location CONFIRMED (25 Nov 2026).** The file lives in repo-root `sbin/` (not `titian/sbin/` — the same pattern as the 3 pre-existing verify.py errors), installed in the guest at `/opt/titian/sbin/`. The daemon's `read_active_leases` is a faithful copy of the same function in that script (same "last block per IP" logic + lease-block parsing). IPoE lease parsing itself is UNPROVEN (T6 — needs a real DHCP lease in the guest).
 - **Format assumptions still needing guest evidence.** D2: the `titian-show.sh interfaces`/`terse` table format and FreeBSD `netstat -rn`, vxlan FDB lines; the Linux parser branches were only unit-tested (mock §17b), not over HTTP; ARP `permanent`/`expired` entries are PROVEN in the guest (T5). D3: `show route stats`, `show symbols`, OSPF/RIP/LSADB blocks, `show bfd sessions`, the 5-column `show ip bgp`. D4a: the standard `wg show` format. D4b: `traffic-shape statistics` is currently text sections (ipfw columns not parsed — no ipfw format in the reference + the BKT counter quirk); `monitoring/bandwidth` live mode >1 second was only tested as a 1-second snapshot in mock; the netstat fallback's Linux branch was tested directly in the VM, its FreeBSD branch is PROVEN in guest round 9 (fallback title + counters ~71–74 Kbps matching `netstat -ib`).
 - **Proposed write endpoints (OPEN — not implemented in this GET round).** D1: `POST /api/v1/system/sysctl`, `POST /api/v1/checkpoints` (+ rollback/delete), `POST /api/v1/services/:name/restart`. D2: `POST /api/v1/interfaces/:name/tuning`, `POST /api/v1/vxlan*`, `POST /api/v1/bridges*`, `POST /api/v1/routing/static/routes`. D3: `POST /api/v1/bird/protocols/:name/restart|enable|disable`, `POST /api/v1/bird/reload`, `POST /api/v1/frr/reload` (HIGH risk — BIRD/FRR mutual exclusion). D4a: `POST /api/v1/firewall/enable`, `POST /api/v1/firewall/filter|nat` (needs anti-lockout + reason + audit), `POST /api/v1/wireguard/:name/peers` (the private key must never enter a response/log). D4b: `POST /api/v1/traffic-shape/profiles/:name/bind`, `POST|DELETE /api/v1/ipoe/blocked[/:mac]`, `POST /api/v1/monitoring/:service`. All need a reason + audit like disconnect/isolate; config writes stay in klish until decided otherwise.

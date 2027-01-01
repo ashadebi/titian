@@ -14,13 +14,13 @@ port 8443
 # isolir-web <ip>:<port> -- alamat web isolir (portal bayar), tujuan
 # dst-nat saat operator menekan Isolir. WAJIB diisi sebelum memakai
 # endpoint isolate (bila kosong, isolate mengembalikan 400).
-# Alamat ini = myradash-isolir-web di host 84 (103.50.129.84:80):
+# Alamat ini = myradash-isolir-web di host manajemen (203.0.113.10:80):
 # container myradash-isolir-web (172.30.0.22:8080 internal, dipublish
-# 0.0.0.0:8080) dijangkau lewat NPM di host 84 — NPM menjawab halaman
+# 0.0.0.0:8080) dijangkau lewat NPM di host manajemen — NPM menjawab halaman
 # isolir untuk Host apa pun (default server,
 # /root/NPM/data/nginx/custom/http_top.conf). Diputuskan user
 # 25 Nov 2026 ("ok webisolir ngikut").
-isolir-web 103.50.129.84:80
+isolir-web 203.0.113.10:80
 #
 # rate-limit: request per menit per token (429 rate_limited bila lewat).
 rate-limit 60

@@ -95,16 +95,16 @@ systemctl restart titian.service || { echo "Error: titian.service restart failed
 sleep 2
 [ -S /tmp/konfd.socket ] || { echo "Error: konfd socket did not appear" >&2; exit 2; }
 echo "show interfaces" | /usr/local/bin/titian 2>&1 | head -12
-for f in conf-fw.xml conf-if-vxlan.xml conf-bras.xml en-show-if-vxlan.xml en-checkpoint.xml en-rename.xml; do
+for f in conf-fw.xml conf-layer2.xml conf-services.xml conf-if-vxlan.xml conf-bras.xml en-show-if-vxlan.xml en-checkpoint.xml en-rename.xml; do
     [ -f "/opt/titian/etc/clish-en/$f" ] || { echo "Error: new tree file missing: $f" >&2; exit 2; }
 done
-for f in titian-checkpoint.sh titian-fw.sh titian-rename.sh titian-sysctl.sh titian-tune.sh titian-tune-recommend.sh titian-vxlan.sh titian-bras.sh titian-birdc.sh titian-bridge.sh titian-show-config.sh; do
+for f in titian-checkpoint.sh titian-fw.sh titian-rename.sh titian-sysctl.sh titian-tune.sh titian-tune-recommend.sh titian-vxlan.sh titian-bras.sh titian-birdc.sh titian-bridge.sh titian-show-config.sh titian-protocol.sh titian-bgp.sh titian-ospf.sh titian-rip.sh titian-bfd.sh titian-babel.sh titian-direct.sh titian-pipe.sh titian-l3vpn.sh titian-mrt.sh titian-bmp.sh titian-aggregator.sh titian-radv.sh titian-rpki.sh titian-global.sh titian-static.sh titian-frr.sh titian-wireguard.sh titian-traffic-shape.sh titian-monitoring.sh titian-cgnat.sh titian-snmp.sh titian-hotspot.sh titian-services.sh titian-update.sh titian-cloud-image.sh; do
     [ -x "/opt/titian/sbin/$f" ] || { echo "Error: new sbin file missing: $f" >&2; exit 2; }
 done
-for f in titian-api.py isolir-web.py; do
+for f in titian-api.py isolir-web.py titian-layer2.py titian-hotspot-portal.py titian-services.py titian-dhcprelay.py titian-dhcpv6.py titian-flowd.py; do
     [ -x "/opt/titian/sbin/$f" ] || { echo "Error: new sbin file missing: $f" >&2; exit 2; }
 done
-for f in titian-api.service titian-isolir-web.service; do
+for f in titian-api.service titian-isolir-web.service titian-hotspot.service titian-dhcprelay.service titian-dhcpv6.service titian-dns-cache.service titian-flow.service; do
     [ -f "/etc/systemd/system/$f" ] || { echo "Error: new unit missing: $f" >&2; exit 2; }
 done
 echo "-- new tree + sbin ($VERSION) verified live"
@@ -125,7 +125,7 @@ cp -a /opt/titian/bin/* "$STAGE/opt/titian/bin/"
 cp -a /opt/titian/lib/*.so* "$STAGE/opt/titian/lib/"
 rm -f "$STAGE/opt/titian/lib/"*.a "$STAGE/opt/titian/lib/"*.la
 # tree (same list as the installer: COMMON + LINUX_ONLY + tree-nonroot)
-COMMON="bird.xml common.xml conf-fw.xml conf-route6.xml conf-serv-ssh.xml conf-sys-dns.xml conf-sys.xml configure-mode.xml en-checkpoint.xml en-rename.xml en-show.xml en-show-hw.xml enable-mode.xml ping.xml startup.xml types.xml types-dev.xml types-ip6.xml"
+COMMON="bird.xml common.xml conf-fw.xml conf-layer2.xml conf-services.xml conf-route6.xml conf-serv-ssh.xml conf-sys-dns.xml conf-sys.xml configure-mode.xml en-checkpoint.xml en-rename.xml en-show.xml en-show-hw.xml enable-mode.xml ping.xml startup.xml types.xml types-dev.xml types-ip6.xml"
 LINUX_ONLY="conf-if-bond.xml conf-if-eth.xml conf-if-eth-opt.xml conf-if-lo.xml conf-if-vlan.xml conf-if-vxlan.xml conf-route.xml conf-bras.xml en-show-if-vlan.xml en-show-if-bond.xml en-show-if-vxlan.xml"
 for f in $COMMON $LINUX_ONLY; do
     cp "$SRC/tree/$f" "$STAGE/opt/titian/etc/clish-en/$f" || { echo "Error: copy tree $f" >&2; exit 2; }
@@ -143,7 +143,7 @@ done
 chmod 755 "$STAGE"/opt/titian/sbin/*.sh "$STAGE"/opt/titian/bin/*
 # Python helpers (not *.sh, so the glob above misses them — copy explicit,
 # same as the installer does): titian-api daemon + isolir web.
-for f in titian-api.py isolir-web.py; do
+for f in titian-api.py isolir-web.py titian-layer2.py titian-hotspot-portal.py titian-services.py titian-dhcprelay.py titian-dhcpv6.py titian-flowd.py; do
     [ -f "$SRC/sbin/$f" ] && cp "$SRC/sbin/$f" "$STAGE/opt/titian/sbin/" || { echo "Error: copy sbin $f" >&2; exit 2; }
 done
 chmod 755 "$STAGE"/opt/titian/sbin/*.py
@@ -158,7 +158,7 @@ cp /usr/local/bin/titian-tune-recommend "$STAGE/usr/local/bin/titian-tune-recomm
 ln -sf titian "$STAGE/usr/local/bin/cli"
 # service + logrotate (from debian/) + API/isolir units (from install/)
 cp "$SRC/debian/titian.service" "$STAGE/etc/systemd/system/titian.service"
-for f in titian-api.service titian-isolir-web.service; do
+for f in titian-api.service titian-isolir-web.service titian-hotspot.service titian-dhcprelay.service titian-dhcpv6.service titian-dns-cache.service titian-flow.service; do
     cp "$SRC/install/systemd/$f" "$STAGE/etc/systemd/system/$f" || { echo "Error: copy unit $f" >&2; exit 2; }
 done
 cp "$SRC/debian/titian-bird" "$STAGE/etc/logrotate.d/titian-bird"
@@ -173,7 +173,7 @@ grep -q "^Maintainer: Titian Project\$" "$STAGE/DEBIAN/control" || { echo "Error
 cp "$SRC/debian/postinst" "$STAGE/DEBIAN/postinst"
 cp "$SRC/debian/prerm" "$STAGE/DEBIAN/prerm"
 chmod 755 "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm"
-printf '%s\n' "/etc/systemd/system/titian.service" "/etc/systemd/system/titian-api.service" "/etc/systemd/system/titian-isolir-web.service" "/etc/logrotate.d/titian-bird" > "$STAGE/DEBIAN/conffiles"
+printf '%s\n' "/etc/systemd/system/titian.service" "/etc/systemd/system/titian-api.service" "/etc/systemd/system/titian-isolir-web.service" "/etc/systemd/system/titian-hotspot.service" "/etc/systemd/system/titian-dhcprelay.service" "/etc/systemd/system/titian-dhcpv6.service" "/etc/systemd/system/titian-dns-cache.service" "/etc/systemd/system/titian-flow.service" "/etc/logrotate.d/titian-bird" > "$STAGE/DEBIAN/conffiles"
 # build the .deb
 dpkg-deb --build "$STAGE" "$OUT" || { echo "Error: dpkg-deb failed" >&2; exit 2; }
 echo "== RESULT =="
@@ -182,7 +182,7 @@ sha256sum "$OUT"
 dpkg-deb --info "$OUT"
 dpkg-deb --contents "$OUT" > "$BUILD/deb-contents.txt"
 echo "files in .deb: $(wc -l < "$BUILD/deb-contents.txt")"
-for f in conf-fw.xml conf-if-vxlan.xml conf-bras.xml en-show-if-vxlan.xml en-checkpoint.xml en-rename.xml titian-checkpoint.sh titian-fw.sh titian-rename.sh titian-sysctl.sh titian-tune.sh titian-tune-recommend.sh titian-vxlan.sh titian-bras.sh titian-birdc.sh titian-bridge.sh titian-show-config.sh titian-api.py isolir-web.py titian-api.service titian-isolir-web.service; do
+for f in conf-fw.xml conf-layer2.xml conf-services.xml conf-if-vxlan.xml conf-bras.xml en-show-if-vxlan.xml en-checkpoint.xml en-rename.xml titian-checkpoint.sh titian-fw.sh titian-rename.sh titian-sysctl.sh titian-tune.sh titian-tune-recommend.sh titian-vxlan.sh titian-bras.sh titian-birdc.sh titian-bridge.sh titian-show-config.sh titian-protocol.sh titian-bgp.sh titian-ospf.sh titian-rip.sh titian-bfd.sh titian-babel.sh titian-direct.sh titian-pipe.sh titian-l3vpn.sh titian-mrt.sh titian-bmp.sh titian-aggregator.sh titian-radv.sh titian-rpki.sh titian-global.sh titian-static.sh titian-frr.sh titian-wireguard.sh titian-traffic-shape.sh titian-monitoring.sh titian-cgnat.sh titian-snmp.sh titian-hotspot.sh titian-services.sh titian-update.sh titian-cloud-image.sh titian-api.py isolir-web.py titian-layer2.py titian-hotspot-portal.py titian-services.py titian-dhcprelay.py titian-dhcpv6.py titian-flowd.py titian-api.service titian-isolir-web.service titian-hotspot.service titian-dhcprelay.service titian-dhcpv6.service titian-dns-cache.service titian-flow.service; do
     grep -q "$f" "$BUILD/deb-contents.txt" && echo "   OK: $f" || { echo "   MISSING: $f" >&2; exit 2; }
 done
 echo "== BUILD DONE: $OUT =="

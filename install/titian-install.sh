@@ -47,7 +47,7 @@ mkdir -p "$ROOT/etc/clish-en" "$ROOT/etc/clish" "$ROOT/sbin" \
          "$ROOT/etc/netstate" "$ROOT/etc/checkpoints" || exit 33
 
 # --- rakit tree root (common + per-OS; file per-OS menimpa nama sama) ---
-COMMON="bird.xml common.xml conf-fw.xml conf-route6.xml conf-serv-ssh.xml conf-sys-dns.xml \
+COMMON="bird.xml common.xml conf-fw.xml conf-layer2.xml conf-services.xml conf-route6.xml conf-serv-ssh.xml conf-sys-dns.xml \
 conf-sys.xml configure-mode.xml en-checkpoint.xml en-rename.xml en-show.xml en-show-hw.xml enable-mode.xml \
 ping.xml startup.xml types.xml types-dev.xml types-ip6.xml"
 LINUX_ONLY="conf-if-bond.xml conf-if-eth.xml conf-if-eth-opt.xml conf-if-lo.xml \
@@ -97,6 +97,19 @@ if [ -f "$SRC/sbin/titian-api.py" ]; then
 fi
 # --- isolir web (halaman untuk klien terisolir; BRAS T6) ---
 # Daemon .py tidak ikut glob titian-*.sh di atas — copy eksplisit.
+# Layer 2 helper (CGNAT/SNMP/hotspot) — .py, copy eksplisit.
+for f in titian-services.py titian-dhcprelay.py titian-dhcpv6.py titian-flowd.py; do
+    if [ -f "$SRC/sbin/$f" ]; then
+        cp "$SRC/sbin/$f" "$ROOT/sbin/" || { echo "Error: copy $f" >&2; exit 33; }
+        chmod +x "$ROOT/sbin/$f"
+    fi
+done
+if [ -f "$SRC/sbin/titian-layer2.py" ]; then
+    cp "$SRC/sbin/titian-layer2.py" "$ROOT/sbin/" || { echo "Error: copy titian-layer2.py" >&2; exit 33; }
+    chmod +x "$ROOT/sbin/titian-layer2.py"
+    cp "$SRC/sbin/titian-hotspot-portal.py" "$ROOT/sbin/" || { echo "Error: copy titian-hotspot-portal.py" >&2; exit 33; }
+    chmod +x "$ROOT/sbin/titian-hotspot-portal.py"
+fi
 if [ -f "$SRC/sbin/isolir-web.py" ]; then
     cp "$SRC/sbin/isolir-web.py" "$ROOT/sbin/" || { echo "Error: copy isolir-web.py" >&2; exit 33; }
     chmod +x "$ROOT/sbin/isolir-web.py"
@@ -343,6 +356,19 @@ EOS
             systemctl enable titian-isolir-web.service >/dev/null 2>&1 || true
             echo "-- titian-isolir-web systemd unit installed + enabled (belum start — mulai sendiri sesudah boot / start manual)"
         fi
+    fi
+    # --- Layer 2 service units (Linux): enable saja; daemon jalan
+    # saat service di-enable via CLI / boot safety net.
+    for u in titian-hotspot titian-dhcprelay titian-dhcpv6 titian-dns-cache titian-flow; do
+        if [ -f "$SRC/install/systemd/$u.service" ]; then
+            cp "$SRC/install/systemd/$u.service" "/etc/systemd/system/$u.service" \
+                || echo "-- WARNING: failed to install $u.service" >&2
+        fi
+    done
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload
+        systemctl enable titian-hotspot titian-dhcprelay titian-dhcpv6 titian-dns-cache titian-flow >/dev/null 2>&1 || true
+        echo "-- Layer 2 systemd units installed + enabled"
     fi
 fi
 

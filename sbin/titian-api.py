@@ -141,6 +141,15 @@ class BackendError(Exception):
     pass
 
 
+class BackendUnavailable(BackendError):
+    # LINUX: backend script tidak ada di paket/OS ini. Endpoint
+    # terkait menjawab 200 available:false + reason, bukan 500
+    # (auth tetap diperiksa sebelum routing).
+    def __init__(self, script):
+        super().__init__(script)
+        self.script = script
+
+
 # ---------------------------------------------------------------- config
 class Config:
     def __init__(self, path):
@@ -291,6 +300,11 @@ def run_backend(argv, timeout=15):
     except subprocess.TimeoutExpired:
         raise BackendError("backend timeout sesudah %ds: %s"
                            % (timeout, argv[0]))
+    except FileNotFoundError:
+        if IS_LINUX:
+            raise BackendUnavailable(os.path.basename(argv[0]))
+        raise BackendError("backend tidak bisa dijalankan %s: "
+                           "file tidak ditemukan" % argv[0])
     except OSError as e:
         raise BackendError("backend tidak bisa dijalankan %s: %s"
                            % (argv[0], e))
@@ -2507,7 +2521,11 @@ def _text_response(argv, source, timeout=15):
                        "%s gagal: %s" % (source,
                                          sanitize_backend_text(err or out)))
     text, nlines, truncated, total = _cap_text(out)
-    data = {"config_text": text, "lines": nlines, "source": source}
+    data = {"config_text": text, "lines": nlines, "source": source,
+            "available": not ("(no static routes" in out
+                              and ("(no Static protocol" in out
+                                   or "(birdc tidak ada" in out
+                                   or "(BIRD tidak jalan" in out))}
     meta = {"warnings": []}
     if truncated:
         meta["truncated"] = True
@@ -3342,7 +3360,26 @@ def _parse_frr_version(out):
 # ---------------------------------------------------------- endpoint D3: T
 def _d3_text(script, sub, source, timeout=15, extra=None):
     out = _backend_or_500([sbin(script), sub], timeout=timeout)
-    return _text_result(out, source, extra=extra)
+    merged = dict(extra or {})
+    if _bird_down(out):
+        merged.setdefault("available", False)
+        merged.setdefault("reason", "BIRD tidak jalan")
+    elif "(no " in out and "protocol configured)" in out:
+        # Semua baris protokol kosong (mis. OSPF belum dikonfigurasi):
+        # endpoint sehat, subsistemnya yang belum ada.
+        rows = [ln for ln in out.splitlines()
+                if ln.strip() and not ln.startswith("Name")
+                and "protocol configured)" not in ln
+                and not ln.startswith("config:")]
+        if not rows:
+            merged.setdefault("available", False)
+            merged.setdefault("reason",
+                              "protokol belum dikonfigurasi")
+        else:
+            merged.setdefault("available", True)
+    else:
+        merged.setdefault("available", True)
+    return _text_result(out, source, extra=merged)
 
 
 def ep_bird_bgp(cfg, q):
@@ -3668,7 +3705,7 @@ def ep_bird_tables(cfg, q):
                           timeout=15)
     tables = _parse_global_tables(out, warnings)
     page, meta = _list_page(tables, q, warnings)
-    return 200, {"tables": page}, meta
+    return 200, {"available": bool(tables), "tables": page}, meta
 
 
 def ep_bird_interfaces(cfg, q):
@@ -3794,7 +3831,7 @@ def ep_rpki(cfg, q):
                  for p in protos if "name" in p]
     status, data, meta = _text_result(
         out, "show rpki",
-        extra={"available": True, "instances": instances})
+        extra={"available": bool(instances), "instances": instances})
     if not instances:
         meta["warnings"].append("tidak ada instance RPKI ter-parse dari "
                                 "output birdc (mungkin belum ada instance "
@@ -4272,8 +4309,11 @@ def ep_wireguard(cfg, q):
         warnings += w
     total = len(ifaces)
     page = ifaces[offset:offset + limit]
-    data = {"interfaces": page, "live": live,
-            "live_text": live_text}
+    data = {"available": bool(ifaces), "interfaces": page,
+            "live": live, "live_text": live_text}
+    if not ifaces:
+        data["reason"] = ("tidak ada interface WireGuard "
+                          "terkonfigurasi/aktif di Linux")
     meta = {"total": total, "count": len(page), "limit": limit,
             "offset": offset, "warnings": warnings}
     if truncated:
@@ -4735,6 +4775,10 @@ def ep_ts_statistics(cfg, q):
         del s["lines"]
     dummynet = "dummynet not loaded" not in out
     meta = {"warnings": warnings}
+    if IS_LINUX:
+        return 200, {"available": bool(sections), "backend": "tc",
+                     "dummynet_loaded": False, "sections": sections,
+                     "note": note}, meta
     if truncated:
         meta["truncated"] = True
         meta["lines_total"] = total
@@ -5170,6 +5214,110 @@ def ep_monitoring_bandwidth(cfg, q):
     return 200, data, {"warnings": warnings}
 
 
+
+# ------------------------------------------------------- Layer 2 (JSON)
+# CGNAT/SNMP/hotspot read endpoints. The helper prints one JSON
+# object; a missing helper answers available:false (Linux tier rule),
+# never HTTP 500. Write actions stay CLI-only in this round except
+# hotspot session kick (operator action, audited like disconnect).
+def _layer2_json(argv, timeout=15):
+    rc, out, err = run_backend([sys.executable, sbin("titian-layer2.py")] + argv,
+                               timeout=timeout)
+    if rc != 0:
+        raise ApiError(400, "validation_error",
+                       sanitize_backend_text(err or out)
+                       or "layer2 backend error")
+    try:
+        return json.loads(out)
+    except ValueError:
+        raise BackendError("layer2 backend returned non-JSON output")
+
+
+def ep_cgnat(cfg):
+    return 200, _layer2_json(["cgnat", "json", "profiles"]), {"warnings": []}
+
+
+def ep_cgnat_profile(cfg, name):
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$", name):
+        raise ApiError(400, "validation_error", "profile name invalid")
+    return 200, _layer2_json(["cgnat", "json", "profile", name]), \
+        {"warnings": []}
+
+
+def ep_cgnat_lookup(cfg, q):
+    public = (q.get("public") or [""])[0]
+    port = (q.get("port") or [""])[0]
+    if not valid_ip(public) or not port.isdigit() \
+            or not 1 <= int(port) <= 65535:
+        raise ApiError(400, "validation_error",
+                       "query public=<ipv4>&port=<1-65535> required")
+    return 200, _layer2_json(["cgnat", "json", "lookup", public, port]), \
+        {"warnings": []}
+
+
+def ep_cgnat_export(cfg, q):
+    name = (q.get("profile") or [""])[0]
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$", name):
+        raise ApiError(400, "validation_error",
+                       "query profile=<name> required")
+    return 200, _layer2_json(["cgnat", "json", "export", name]), \
+        {"warnings": []}
+
+
+def ep_snmp(cfg):
+    # Community values never leave the router via API (ACL only).
+    return 200, _layer2_json(["snmp", "json"]), {"warnings": []}
+
+
+def ep_hotspot(cfg):
+    return 200, _layer2_json(["hotspot", "json"]), {"warnings": []}
+
+
+def ep_hotspot_sessions(cfg):
+    return 200, _layer2_json(["hotspot", "json", "sessions"]), \
+        {"warnings": []}
+
+
+def ep_hotspot_kick(cfg, ip, body, token_name):
+    if not valid_ip(ip):
+        raise ApiError(400, "validation_error", "client IP invalid")
+    reason = parse_reason(body)
+    rc, out, err = run_backend([sys.executable, sbin("titian-layer2.py"), "hotspot",
+                                "kick", ip])
+    ok = rc == 0 and "kicked -" in out
+    audit(token_name, "hotspot-kick",
+          {"id": "hotspot-" + ip, "user": "-", "ip": ip}, reason, ok)
+    if rc != 0:
+        raise ApiError(400, "validation_error",
+                       sanitize_backend_text(err or out)
+                       or "hotspot kick failed")
+    return 200, {"ip": ip, "kicked": ok,
+                 "message": out.strip().split("\n")[0]}, {"warnings": []}
+
+
+SERVICE_NAMES = ("dhcp-relay", "dns-cache", "dhcpv6", "firewall6",
+                 "wireguard", "vrrp", "flow", "cloud", "update")
+
+def _services_json(argv):
+    rc, out, err = run_backend(
+        [sys.executable, sbin("titian-services.py")] + argv)
+    if rc != 0:
+        raise ApiError(400, "validation_error",
+                       sanitize_backend_text(err or out)
+                       or "services backend error")
+    try:
+        return json.loads(out)
+    except ValueError:
+        raise BackendError("services backend returned non-JSON")
+
+def ep_l2_services(cfg):
+    return 200, _services_json(["all", "json"]), {"warnings": []}
+
+def ep_l2_service(cfg, name):
+    if name not in SERVICE_NAMES:
+        raise ApiError(404, "not_found", "unknown service")
+    return 200, _services_json([name, "json"]), {"warnings": []}
+
 # ------------------------------------------------------------------- server
 START_TIME = time.time()
 RATE_BUCKETS = {}  # token-name -> [window_start_epoch, count]
@@ -5430,6 +5578,36 @@ class Handler(BaseHTTPRequestHandler):
             return ep_firewall_nat(cfg, q)
         if method == "GET" and path == "/api/v1/firewall/isolated":
             return ep_firewall_isolated(cfg, q)
+        # Layer 2 — CGNAT
+        if method == "GET" and path == "/api/v1/cgnat":
+            return ep_cgnat(cfg)
+        if method == "GET" and path == "/api/v1/cgnat/lookup":
+            return ep_cgnat_lookup(cfg, q)
+        if method == "GET" and path == "/api/v1/cgnat/export":
+            return ep_cgnat_export(cfg, q)
+        m_cgnat = re.match(r"^/api/v1/cgnat/profiles/([^/]+)$", path)
+        if method == "GET" and m_cgnat:
+            return ep_cgnat_profile(cfg, m_cgnat.group(1))
+        # Layer 2 - SNMP
+        if method == "GET" and path == "/api/v1/snmp":
+            return ep_snmp(cfg)
+        # Layer 2 - captive-portal hotspot
+        if method == "GET" and path == "/api/v1/hotspot":
+            return ep_hotspot(cfg)
+        if method == "GET" and path == "/api/v1/hotspot/sessions":
+            return ep_hotspot_sessions(cfg)
+        m_hs = re.match(r"^/api/v1/hotspot/sessions/([^/]+)/kick$", path)
+        if method == "POST" and m_hs:
+            return ep_hotspot_kick(cfg, m_hs.group(1),
+                                   self._read_json_body(),
+                                   self._token_name)
+        # Layer 2 remaining services (not /services: that is the
+        # pre-existing system-services route)
+        if method == "GET" and path == "/api/v1/layer2/services":
+            return ep_l2_services(cfg)
+        m_svc = re.match(r"^/api/v1/layer2/services/([^/]+)$", path)
+        if method == "GET" and m_svc:
+            return ep_l2_service(cfg, m_svc.group(1))
         if method == "GET" and path == "/api/v1/wireguard":
             return ep_wireguard(cfg, q)
         m_wg = re.match(r"^/api/v1/wireguard/([^/]+)$", path)
@@ -5481,6 +5659,11 @@ class Handler(BaseHTTPRequestHandler):
             self._ok(status, data, meta)
         except ApiError as e:
             self._err(e.http_status, e.code, e.message)
+        except BackendUnavailable as e:
+            self._ok(200, {"available": False,
+                           "reason": "backend %s tidak tersedia "
+                                     "di Linux" % e.script},
+                     {"warnings": []})
         except BackendError as e:
             self._err(500, "internal_error", str(e))
         except BrokenPipeError:
@@ -5563,7 +5746,9 @@ def cmd_check(args):
                     "titian-protocol.sh", "titian-l3vpn.sh",
                     "titian-mrt.sh", "titian-bmp.sh", "titian-aggregator.sh",
                     "titian-radv.sh", "titian-wireguard.sh",
-                    "titian-traffic-shape.sh", "titian-monitoring.sh")
+                    "titian-traffic-shape.sh", "titian-monitoring.sh",
+                    "titian-layer2.py", "titian-cgnat.sh",
+                    "titian-snmp.sh", "titian-hotspot.sh")
         tools = ("openssl", "w", "ip", "nft", "birdc")
     else:
         core = ("titian-pppoe.sh", "titian-dhcp.sh", "titian-fw.sh",
@@ -5599,7 +5784,7 @@ def cmd_check(args):
                                if cfg.isolir_web_ip else "BELUM DIKONFIGURASI"))
     print("cert: %s key: %s" % (cfg.cert, cfg.key))
     if missing_opt:
-        print("OPSIONAL (endpoint terkait 500): %s" % ", ".join(missing_opt))
+        print("OPSIONAL (endpoint terkait available:false): %s" % ", ".join(missing_opt))
     if missing:
         print("HILANG: %s" % ", ".join(missing))
         return 1
